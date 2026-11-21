@@ -1,4 +1,4 @@
-import { computed, onMounted, onUnmounted, shallowRef, watch, type Ref } from 'vue'
+import { onMounted, onUnmounted, shallowRef, watch, type Ref } from 'vue'
 import type { XYPosition } from '@vue-flow/core'
 import { separateGraphBoxes, type GraphBox } from './graphCollision'
 
@@ -12,6 +12,7 @@ export function useGraphBreathing(
   getBoxes: () => GraphBox[],
 ) {
   const motion = shallowRef({ time: 0, amplitude: 0, variation: 0 })
+  const offsets = shallowRef(new Map<string, XYPosition>())
   let request = 0
   let previous = 0
   let preference: MediaQueryList | undefined
@@ -42,6 +43,7 @@ export function useGraphBreathing(
       amplitude,
       variation: current.variation + (fraction - current.variation) * blend,
     }
+    updateOffsets(elapsed)
     if (goal || amplitude) request = requestAnimationFrame(tick)
   }
 
@@ -50,6 +52,7 @@ export function useGraphBreathing(
       cancelAnimationFrame(request)
       request = 0
       motion.value = { ...motion.value, amplitude: 0 }
+      offsets.value = new Map()
     } else schedule()
   }
 
@@ -65,10 +68,13 @@ export function useGraphBreathing(
     }
   }
 
-  const offsets = computed(() => {
+  function updateOffsets(elapsed: number) {
     const current = motion.value
     const result = new Map<string, XYPosition>()
-    if (!current.amplitude) return result
+    if (!current.amplitude) {
+      offsets.value = result
+      return
+    }
     const rest = getBoxes()
     const animated = rest.map(box => {
       const delta = driftOffset(box.id, current)
@@ -76,9 +82,17 @@ export function useGraphBreathing(
     })
     const gap = breathingClearance * Math.min(1, current.amplitude / baseAmplitude)
     separateGraphBoxes(animated, { rest, gap })
-    animated.forEach((box, index) => result.set(box.id, { x: box.x - rest[index].x, y: box.y - rest[index].y }))
-    return result
-  })
+    const follow = 1 - Math.exp(-elapsed / 75)
+    animated.forEach((box, index) => {
+      const prior = offsets.value.get(box.id) ?? { x: 0, y: 0 }
+      const target = { x: box.x - rest[index].x, y: box.y - rest[index].y }
+      result.set(box.id, {
+        x: prior.x + (target.x - prior.x) * follow,
+        y: prior.y + (target.y - prior.y) * follow,
+      })
+    })
+    offsets.value = result
+  }
 
   const offset = (id: string) => offsets.value.get(id)
 
