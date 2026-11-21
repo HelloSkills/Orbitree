@@ -68,10 +68,39 @@
 .topic-node, .note-node {
   display: flex; justify-content: center; align-items: center; box-sizing: border-box;
   border: 1px solid var(--node-border, var(--border));
+  transition: background-color 600ms ease-in-out, border-color 600ms ease-in-out, box-shadow 600ms ease-in-out;
 }
 .topic-node { position: relative; width: 116px; height: 116px; flex-direction: column; gap: 5px; padding: 12px; border-radius: 50%; background: var(--topic); }
 .topic-node[aria-expanded="true"] { border-color: var(--topic-open-border, var(--accent)); background: var(--topic-open, color-mix(in srgb, var(--accent) 32%, var(--surface))); }
 .topic-node small { color: var(--topic-meta, var(--muted)); }
+.topic-node.topic-completed {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 22%, var(--surface));
+}
+.topic-completion-ring {
+  position: absolute; inset: -9px; width: calc(100% + 18px); height: calc(100% + 18px);
+  overflow: visible; pointer-events: none; color: var(--success);
+  animation: topic-ring-fade 310ms ease 760ms forwards;
+}
+.topic-completion-ring circle {
+  fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round;
+  stroke-dasharray: 100; stroke-dashoffset: 100;
+  filter: drop-shadow(0 0 4px currentColor);
+  animation: topic-ring-trace 760ms cubic-bezier(.38,.05,.22,1) forwards;
+}
+.topic-completion-badge {
+  position: absolute; right: 0; bottom: 2px; width: 27px; height: 27px;
+  display: grid; place-items: center; border: 1px solid var(--success); border-radius: 50%;
+  background: var(--surface); color: var(--success); font-size: 16px; font-weight: 700; pointer-events: none;
+  animation: topic-check-in 260ms cubic-bezier(.16,1,.3,1) 760ms both;
+}
+.tree-completion { color: var(--success); animation: topic-check-in 260ms ease 760ms both; }
+@keyframes topic-ring-trace { to { stroke-dashoffset: 0; } }
+@keyframes topic-ring-fade { to { opacity: 0; } }
+@keyframes topic-check-in {
+  from { opacity: 0; transform: scale(.72); }
+  to { opacity: 1; transform: scale(1); }
+}
 .note-node { position: relative; width: 166px; min-height: 60px; gap: 7px; padding: 9px 12px; background: var(--note-fill, color-mix(in srgb, var(--accent) 9%, var(--surface))); border-radius: 30px; text-align: left; }
 .workspace-graph .topic-node, .workspace-graph .note-node { cursor: grab; animation: orbit-drift 8s ease-in-out infinite; }
 .workspace-graph .vue-flow__node:nth-child(even) .note-node { animation-direction: reverse; animation-delay: -2.5s; }
@@ -81,7 +110,13 @@
 .graph-is-dragging .note-node .node-tooltip { display: none; }
 .note-node.attachment { background: var(--attachment); border-color: var(--attachment-border, color-mix(in srgb, var(--edge) 65%, var(--surface))); border-radius: 13px; }
 .note-node.selected { border-color: var(--selection-border, var(--accent)); box-shadow: 0 0 0 3px var(--selection-glow, color-mix(in srgb, var(--accent) 20%, transparent)); }
-.note-node.completed { border-color: var(--success); }
+.note-node.completed {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 16%, var(--surface));
+}
+.note-node.completed .note-symbol,
+.tree-note .note-symbol.is-completed { color: var(--success); }
+.note-node.completed.selected { box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 20%, transparent); }
 .node-label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .node-tooltip { display: none; position: absolute; z-index: 2; bottom: calc(100% + 7px); left: 50%; transform: translateX(-50%); width: 224px; max-width: 66vw; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 5px 20px #0007; pointer-events: none; }
 .node-tooltip span { color: var(--muted); }
@@ -119,6 +154,9 @@
   .workspace *, .workspace *::before, .workspace *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
   .workspace-graph .topic-node, .workspace-graph .note-node { animation: none !important; }
   .graph-animated-edges .vue-flow__edge-path { animation: none !important; }
+  .topic-completion-ring { display: none; }
+  .topic-completion-badge, .tree-completion { animation: none !important; }
+  .topic-node.topic-completed { transition: none !important; }
 }
 
 .workspace-tools { display: flex; align-items: center; gap: 8px; }

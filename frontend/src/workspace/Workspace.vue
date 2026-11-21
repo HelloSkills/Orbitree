@@ -28,6 +28,9 @@ const gridColor = computed(() => {
 })
 
 const completed = reactive(new Set<string>())
+const completedTopics = computed(() => new Set(
+  topics.filter(topic => topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id))).map(topic => topic.id),
+))
 const activeNote = ref<DemoNote>(topics[0].notes[0])
 const treeVisible = ref(true)
 const detailVisible = ref(true)
@@ -143,11 +146,12 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             <span class="tree-chevron" :class="{ open: expanded.has(topic.id) }">›</span>
             {{ topic.title }}
             <span class="tree-count">{{ topic.notes.length }}</span>
+            <span v-if="completedTopics.has(topic.id)" class="tree-completion" aria-label="Тема завершена">✓</span>
           </button>
           <div class="tree-branch" :class="{ open: expanded.has(topic.id) }" :inert="!expanded.has(topic.id)">
             <div class="tree-branch-inner">
               <button v-for="note in topic.notes" :key="note.id" class="tree-note" :aria-pressed="activeNote.id === note.id" @click="selectNoteFromTree(note)">
-                <span class="note-symbol">{{ completed.has(note.id) ? '✓' : note.image ? '▧' : '·' }}</span>
+                <span class="note-symbol" :class="{ 'is-completed': completed.has(note.id) }">{{ completed.has(note.id) ? '✓' : note.image ? '▧' : '·' }}</span>
                 <span>{{ note.title }}</span>
               </button>
             </div>
@@ -166,10 +170,16 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           <template #edge-arc="edge"><ArcEdge v-bind="edge" /></template>
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />
-            <button class="topic-node"
+            <button class="topic-node" :class="{ 'topic-completed': completedTopics.has(data.id) }"
               :aria-expanded="expanded.has(data.id)" @click="canClickNode() && toggleTopic(data.id)">
               <span>{{ data.title }}</span>
               <small>{{ data.notes.length }} заметки</small>
+              <template v-if="completedTopics.has(data.id)">
+                <svg class="topic-completion-ring" viewBox="0 0 132 132" aria-hidden="true">
+                  <circle cx="66" cy="66" r="62" pathLength="100" transform="rotate(-90 66 66)" />
+                </svg>
+                <span class="topic-completion-badge" aria-label="Тема завершена">✓</span>
+              </template>
             </button>
           </template>
           <template #node-note="{ data }">
