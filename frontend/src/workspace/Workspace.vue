@@ -3,10 +3,18 @@ import { computed, reactive, ref, watch } from 'vue'
 import { Handle, Position, VueFlow, useVueFlow, type Edge, type Node, type XYPosition } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { topics, type DemoNote } from './demo'
+import AppearanceSettings from './AppearanceSettings.vue'
+import { useAppearance } from './useAppearance'
 import '@vue-flow/core/dist/style.css'
 import './workspace.css'
 
 defineProps<{ userName?: string }>()
+const { theme, background, imageUrl, error, busy, setTheme, setBackground, upload } = useAppearance()
+const gridColor = computed(() => {
+  if (background.value === 'mist' || (background.value === 'plain' && theme.value === 'light')) return '#66718b65'
+  return '#e7e1ff45'
+})
+
 const expanded = reactive(new Set(['cards']))
 const completed = reactive(new Set<string>())
 const positions = reactive(new Map<string, XYPosition>())
@@ -17,7 +25,26 @@ const mobilePanel = ref<'graph' | 'tree' | 'detail'>('graph')
 const imageOpen = ref(false)
 const nodes = ref<Node[]>([])
 const edges = ref<Edge[]>([])
-const { fitView } = useVueFlow('orbitree-workspace')
+const { fitView, viewport } = useVueFlow('orbitree-workspace')
+const graphBackgroundStyle = computed(() => {
+  if (background.value === 'custom' && imageUrl.value) {
+    return { '--custom-background': `url(${imageUrl.value})` }
+  }
+  if (background.value === 'space') {
+    const { x, y, zoom } = viewport.value
+    return {
+      '--space-x': `${x}px`,
+      '--space-y': `${y}px`,
+      '--space-width': `${1600 * zoom}px`,
+      '--space-height': `${960 * zoom}px`,
+      '--nebula-x': `${x - 2600 * zoom}px`,
+      '--nebula-y': `${y - 2000 * zoom}px`,
+      '--nebula-width': `${6400 * zoom}px`,
+      '--nebula-height': `${4600 * zoom}px`,
+    }
+  }
+})
+
 const activeTopic = computed(() => topics.find(topic => topic.notes.some(note => note.id === activeNote.value.id)))
 const offsets = [{ x: -204, y: -130 }, { x: 139, y: -134 }, { x: -90, y: 142 }]
 
@@ -76,9 +103,10 @@ function savePosition({ node }: { node: Node }) {
 </script>
 
 <template>
-  <div class="workspace" :data-mobile-panel="mobilePanel">
+  <div class="workspace" :data-mobile-panel="mobilePanel" :data-theme="theme">
     <div class="workspace-bar">
       <div class="workspace-brand"><span class="brand-mark">◉</span> Orbitree <span class="workspace-demo">{{ userName || 'Макет' }}</span></div>
+      <div class="workspace-tools">
       <div class="workspace-actions desktop-actions">
         <button :aria-pressed="treeVisible" @click="toggleDesktop('tree')">Дерево</button>
         <button :aria-pressed="detailVisible" @click="toggleDesktop('detail')">Заметка</button>
@@ -86,6 +114,9 @@ function savePosition({ node }: { node: Node }) {
       <div class="workspace-actions mobile-actions">
         <button :aria-pressed="mobilePanel === 'tree'" @click="togglePanel('tree')">Дерево</button>
         <button :aria-pressed="mobilePanel === 'detail'" @click="togglePanel('detail')">Заметка</button>
+      </div>
+      <AppearanceSettings :theme="theme" :background="background" :image-url="imageUrl" :error="error" :busy="busy"
+        @theme="setTheme" @background="setBackground" @upload="upload" />
       </div>
     </div>
 
@@ -108,11 +139,11 @@ function savePosition({ node }: { node: Node }) {
         </div>
       </div>
 
-      <div class="workspace-graph">
+      <div class="workspace-graph" :data-background="background" :style="graphBackgroundStyle">
         <VueFlow id="orbitree-workspace" v-model:nodes="nodes" v-model:edges="edges"
           :min-zoom="0.2" :max-zoom="2.5" :nodes-connectable="false" :elements-selectable="false"
           :delete-key-code="null" fit-view-on-init @node-drag-stop="savePosition">
-          <Background :gap="24" pattern-color="#37364e" />
+          <Background v-if="background !== 'space'" :gap="24" :pattern-color="gridColor" />
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />
             <button class="topic-node" :aria-expanded="expanded.has(data.id)" @click="toggleTopic(data.id)">
