@@ -2,12 +2,14 @@ import { computed, onMounted, onUnmounted, shallowRef, watch, type Ref } from 'v
 import type { XYPosition } from '@vue-flow/core'
 import { separateGraphBoxes, type GraphBox } from './graphCollision'
 
+const baseAmplitude = 1.7
+const breathingClearance = 18
+
 export function useGraphBreathing(
   enabled: Readonly<Ref<boolean>>,
   strength: Readonly<Ref<number>>,
   paused: Readonly<Ref<boolean>>,
   getBoxes: () => GraphBox[],
-  collisionsPaused: Readonly<Ref<boolean>>,
 ) {
   const motion = shallowRef({ time: 0, amplitude: 0, variation: 0 })
   let request = 0
@@ -31,7 +33,7 @@ export function useGraphBreathing(
     previous = now
     const current = motion.value
     const fraction = strength.value / 100
-    const goal = target() * (1.7 + 27 * fraction ** 1.45)
+    const goal = target() * (baseAmplitude + 27 * fraction ** 1.45)
     const blend = 1 - Math.exp(-elapsed / 155)
     const next = current.amplitude + (goal - current.amplitude) * blend
     const amplitude = !goal && next < 0.035 ? 0 : next
@@ -72,7 +74,8 @@ export function useGraphBreathing(
       const delta = driftOffset(box.id, current)
       return { ...box, x: box.x + delta.x, y: box.y + delta.y }
     })
-    if (!collisionsPaused.value) separateGraphBoxes(animated, undefined, rest)
+    const gap = breathingClearance * Math.min(1, current.amplitude / baseAmplitude)
+    separateGraphBoxes(animated, { rest, gap })
     animated.forEach((box, index) => result.set(box.id, { x: box.x - rest[index].x, y: box.y - rest[index].y }))
     return result
   })

@@ -48,7 +48,7 @@ const detailVisible = ref(true)
 const mobilePanel = ref<'graph' | 'tree' | 'detail'>('graph')
 const imageOpen = ref(false)
 const {
-  flow, nodes, edges, expanded, draggingId, gathering, branchAnimating, gatherTopics, cancelGather, stopPhysics,
+  flow, nodes, edges, expanded, draggingId, transitioningTopics, gathering, branchAnimating, gatherTopics, cancelGather, stopPhysics,
   toggleTopic, noteTarget, startDrag, dragNode, endDrag, canClickNode,
 } = useWorkspaceGraph(magneticField, shownTopics)
 const { dimensions, findNode, fitView, setCenter, viewport } = flow
@@ -70,9 +70,11 @@ const {
   }
 })
 const { offset: breathingOffset } = useGraphBreathing(
-  breathing, breathingStrength, computed(() => Boolean(draggingId.value || gathering.value || blackHoleActive.value)),
-  () => nodes.value.map(node => nodeBox(findNode(node.id) ?? node)),
-  branchAnimating,
+  breathing, breathingStrength, computed(() => Boolean(gathering.value || blackHoleActive.value)),
+  () => {
+    const hidden = new Set(topics.filter(topic => transitioningTopics.has(topic.id)).flatMap(topic => topic.notes.map(note => note.id)))
+    return nodes.value.filter(node => !hidden.has(node.id)).map(node => nodeBox(findNode(node.id) ?? node))
+  },
 )
 
 function handleGraphPointer(event: PointerEvent) {
@@ -219,7 +221,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
       <div class="workspace-tools">
       <div class="workspace-actions">
         <button type="button" class="wormhole-tab" :aria-pressed="wormholeOpen" :disabled="blackHoleActive" @click="toggleWormhole">
-          {{ wormholeOpen ? 'К графу' : 'Червоточина' }}
+          <span>{{ wormholeOpen ? 'К графу' : 'Червоточина' }}</span>
           <span v-if="!wormholeOpen && archivedTopics.length" class="wormhole-tab-count">{{ archivedTopics.length }}</span>
         </button>
       </div>
@@ -247,15 +249,17 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <div v-for="topic in shownTopics" :key="topic.id" class="tree-group">
           <button class="tree-topic" :aria-expanded="expanded.has(topic.id)" @click="toggleTopic(topic.id)">
             <span class="tree-chevron" :class="{ open: expanded.has(topic.id) }">›</span>
-            {{ topic.title }}
-            <span class="tree-count">{{ topic.notes.length }}</span>
-            <span v-if="completedTopics.has(topic.id)" class="tree-completion" aria-label="Тема завершена">✓</span>
+            <span class="tree-topic-label">{{ topic.title }}</span>
+            <span class="tree-topic-meta">
+              <span class="tree-count">{{ topic.notes.length }}</span>
+              <span v-if="completedTopics.has(topic.id)" class="tree-completion" aria-label="Тема завершена">✓</span>
+            </span>
           </button>
           <div class="tree-branch" :class="{ open: expanded.has(topic.id) }" :inert="!expanded.has(topic.id)">
             <div class="tree-branch-inner">
               <button v-for="note in topic.notes" :key="note.id" class="tree-note" :aria-pressed="activeNote?.id === note.id" @click="selectNoteFromTree(note)">
                 <span class="note-symbol" :class="{ 'is-completed': noteIsComplete(note.id) }">{{ noteIsComplete(note.id) ? '✓' : note.image ? '▧' : '·' }}</span>
-                <span>{{ note.title }}</span>
+                <span class="tree-note-label">{{ note.title }}</span>
               </button>
             </div>
           </div>
@@ -294,9 +298,10 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             <button class="note-node" :class="{ attachment: data.image, selected: activeNote?.id === data.id, completed: noteIsComplete(data.id) }" :style="nodeMotionStyle(data.id)"
               :aria-pressed="activeNote?.id === data.id" @click="canClickNode() && selectNote(data)">
               <span class="note-text">
-                <span v-if="data.image || noteIsComplete(data.id)" class="note-symbol">{{ noteIsComplete(data.id) ? '✓' : '▧' }}</span>
+                <span v-if="data.image && !noteIsComplete(data.id)" class="note-symbol">▧</span>
                 <span class="node-label">{{ data.title }}</span>
               </span>
+              <span v-if="noteIsComplete(data.id)" class="note-completion-badge" aria-label="Заметка завершена">✓</span>
               <span class="node-tooltip" role="tooltip"><strong>{{ data.title }}</strong><span>{{ data.text }}</span></span>
             </button>
           </template>

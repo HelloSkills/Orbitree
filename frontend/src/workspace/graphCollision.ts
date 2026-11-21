@@ -19,9 +19,14 @@ export function nodeBox(node: {
 
 export function separateGraphBoxes<T extends GraphBox>(
   boxes: T[],
-  pinnedId?: string,
-  rest?: GraphBox[],
-  onContact?: (a: T, b: T, axis: 'x' | 'y', direction: number) => void,
+  {
+    pinnedId, rest, gap = 0, onContact,
+  }: {
+    pinnedId?: string
+    rest?: GraphBox[]
+    gap?: number
+    onContact?: (a: T, b: T, axis: 'x' | 'y', direction: number) => void
+  } = {},
 ) {
   for (let pass = 0; pass < 7; pass++) {
     let changed = false
@@ -31,8 +36,8 @@ export function separateGraphBoxes<T extends GraphBox>(
         const b = boxes[j]
         const dx = b.x + b.width / 2 - a.x - a.width / 2
         const dy = b.y + b.height / 2 - a.y - a.height / 2
-        const halfWidth = (a.width + b.width) / 2
-        const halfHeight = (a.height + b.height) / 2
+        const halfWidth = (a.width + b.width) / 2 + gap
+        const halfHeight = (a.height + b.height) / 2 + gap
         let overlapX = halfWidth - Math.abs(dx)
         let overlapY = halfHeight - Math.abs(dy)
         if (overlapX <= 0 || overlapY <= 0) continue
@@ -44,8 +49,6 @@ export function separateGraphBoxes<T extends GraphBox>(
           const restY = rest[j].y - rest[i].y + (b.height - a.height) / 2
           const gapX = Math.abs(restX) - halfWidth
           const gapY = Math.abs(restY) - halfHeight
-          // Expansion and gathering may deliberately put nodes at the same coordinates.
-          if (gapX < 0 && gapY < 0) continue
           axis = gapX >= gapY ? 'x' : 'y'
           direction = Math.sign(axis === 'x' ? restX : restY) || 1
           overlapX = halfWidth - direction * dx

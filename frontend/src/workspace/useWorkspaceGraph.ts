@@ -140,12 +140,116 @@ export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>, visible
     return generation
   }
 
+  function planExpansionSpace(topic: Topic) {
+    const origin = rootPosition(topic)
+    const planned = [
+      { x: origin.x, y: origin.y, width: 116, height: 116 },
+      ...topic.notes.map((_, index) => ({ x: origin.x + offsets[index].x, y: origin.y + offsets[index].y, width: 166, height: 60 })),
+    ]
+    // Reserve enough room for two nodes drifting toward each other at maximum breathing strength.
+    const clearance = 78
+    const overlaps = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
+      a.x < b.x + b.width + clearance && a.x + a.width + clearance > b.x &&
+      a.y < b.y + b.height + clearance && a.y + a.height + clearance > b.y
+    const bounds = (boxes: typeof planned) => ({
+      left: Math.min(...boxes.map(box => box.x)), right: Math.max(...boxes.map(box => box.x + box.width)),
+      top: Math.min(...boxes.map(box => box.y)), bottom: Math.max(...boxes.map(box => box.y + box.height)),
+    })
+    const targetBounds = bounds(planned)
+    const { x: cameraX, y: cameraY, zoom } = flow.getViewport()
+    const { width: viewWidth, height: viewHeight } = flow.dimensions.value
+    const moves: { id: string; start: XYPosition; delta: XYPosition; curve: XYPosition }[] = []
+    const reserved = [...planned]
+    for (const other of visibleTopics.value) {
+      if (other.id === topic.id) continue
+      const ids = [other.id, ...other.notes.map(note => note.id)]
+      const boxes = ids.flatMap(id => {
+        const node = flow.findNode(id)
+        return node ? [nodeBox(node)] : []
+      })
+      if (!boxes.some(box => planned.some(target => overlaps(box, target)))) {
+        reserved.push(...boxes)
+        continue
+      }
+      const current = bounds(boxes)
+      const candidates = [
+        { x: targetBounds.left - clearance - current.right, y: 0 },
+        { x: targetBounds.right + clearance - current.left, y: 0 },
+        { x: 0, y: targetBounds.top - clearance - current.bottom },
+        { x: 0, y: targetBounds.bottom + clearance - current.top },
+      ]
+      const ranked = candidates.map(delta => {
+        const shifted = boxes.map(box => ({ ...box, x: box.x + delta.x, y: box.y + delta.y }))
+        const collisionCount = shifted.reduce((count, box) => count + reserved.filter(target => overlaps(box, target)).length, 0)
+        const frame = bounds(shifted)
+        const overflow = Math.max(0, 20 - (frame.left * zoom + cameraX))
+          + Math.max(0, frame.right * zoom + cameraX - (viewWidth - 20))
+          + Math.max(0, 20 - (frame.top * zoom + cameraY))
+          + Math.max(0, frame.bottom * zoom + cameraY - (viewHeight - 82))
+        return { delta, shifted, score: collisionCount * 100000 + overflow * 12 + Math.hypot(delta.x, delta.y) }
+      }).sort((a, b) => a.score - b.score)
+      const chosen = ranked[0]
+      const distance = Math.hypot(chosen.delta.x, chosen.delta.y)
+      const perpendicular = { x: -chosen.delta.y / distance, y: chosen.delta.x / distance }
+      const away = (current.left + current.right) / 2 - origin.x
+      const verticalAway = (current.top + current.bottom) / 2 - origin.y
+      const side = Math.sign(perpendicular.x * away + perpendicular.y * verticalAway) || 1
+      const bend = Math.min(34, distance * 0.14) * side
+      const curve = { x: perpendicular.x * bend, y: perpendicular.y * bend }
+      for (const box of boxes) moves.push({ id: box.id, start: { x: box.x, y: box.y }, delta: chosen.delta, curve })
+      reserved.push(...chosen.shifted)
+    }
+    const destinations = new Map(moves.map(item => [item.id, {
+      x: item.start.x + item.delta.x, y: item.start.y + item.delta.y,
+    }]))
+    const move = (progress: number) => {
+      const arc = 4 * progress * (1 - progress)
+      for (const item of moves) {
+        const position = {
+          x: item.start.x + item.delta.x * progress + item.curve.x * arc,
+          y: item.start.y + item.delta.y * progress + item.curve.y * arc,
+        }
+        flow.updateNode(item.id, { position })
+        positions.set(item.id, position)
+      }
+    }
+    return { destinations, move }
+  }
+
+  function frameExpandedBranch(topic: Topic, destinations: Map<string, XYPosition>) {
+    const { width, height } = flow.dimensions.value
+    if (!width || !height) return
+    const { x, y, zoom } = flow.getViewport()
+    const planned = topic.notes.map((_, index) => ({
+      x: rootPosition(topic).x + offsets[index].x,
+      y: rootPosition(topic).y + offsets[index].y,
+      width: 166, height: 60,
+    }))
+    const boxes = [
+      ...nodes.value.filter(node => !topic.notes.some(note => note.id === node.id)).map(node => {
+        const box = nodeBox(flow.findNode(node.id) ?? node)
+        return { ...box, ...(destinations.get(node.id) ?? {}) }
+      }),
+      ...planned.map((box, index) => ({ id: topic.notes[index].id, ...box })),
+    ]
+    if (boxes.every(box => box.x * zoom + x >= 18 && box.y * zoom + y >= 18
+      && (box.x + box.width) * zoom + x <= width - 18
+      && (box.y + box.height) * zoom + y <= height - 82)) return
+    const moves = boxes.map(box => ({ ...box, start: { x: box.x, y: box.y }, end: { x: box.x, y: box.y } }))
+    void flow.setViewport(frameGather(moves, 'end', width, height, 1.12), {
+      duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1100,
+      interpolate: 'smooth',
+    })
+  }
+
   async function animateBranch(topic: Topic, open: boolean) {
     if (!visibleTopics.value.includes(topic)) return
     cancelGather()
     stopPhysics()
     const generation = cancelBranch(topic)
     transitioningTopics.add(topic.id)
+    const space = open ? planExpansionSpace(topic) : undefined
+    if (open) topic.notes.forEach(note => positions.delete(note.id))
     const ids = new Set(topic.notes.map(note => note.id))
     const home = rootCenterForNote(topic)
     const starts = topic.notes.map(note => ({ ...(flow.findNode(note.id)?.position ?? home) }))
@@ -158,15 +262,17 @@ export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>, visible
         .map(note => ({ ...noteNode(note, home, 0), draggable: false }))
       nodes.value = [...nodes.value, ...appearing]
       edges.value = [...edges.value.filter(edge => edge.source !== topic.id), ...branchEdges(topic)]
+      frameExpandedBranch(topic, space?.destinations ?? new Map())
     }
     await nextTick()
     if (generations.get(topic.id) !== generation) return
 
     const progress = { value: 0 }
     const move = (settled = false) => {
+      space?.move(progress.value)
       const closeTarget = rootCenterForNote(topic)
       topic.notes.forEach((note, index) => {
-        const delay = index * 0.055
+        const delay = open ? 0.12 + index * 0.035 : index * 0.055
         const t = Math.max(0, (progress.value - delay) / (1 - delay))
         const start = starts[index]
         const end = open ? targets[index] : closeTarget
@@ -197,7 +303,7 @@ export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>, visible
       finish()
       return
     }
-    tweens.set(topic.id, gsap.to(progress, { value: 1, duration: open ? 0.86 : 0.65, ease: 'sine.inOut', onUpdate: move, onComplete: finish }))
+    tweens.set(topic.id, gsap.to(progress, { value: 1, duration: open ? 1.1 : 0.65, ease: 'sine.inOut', onUpdate: move, onComplete: finish }))
   }
 
   function startDrag({ node }: { node: Node }) {
@@ -338,7 +444,7 @@ export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>, visible
   })
 
   return {
-    flow, nodes, edges, expanded, draggingId, gathering, branchAnimating, gatherTopics, cancelGather, stopPhysics,
+    flow, nodes, edges, expanded, draggingId, gathering, branchAnimating, transitioningTopics, gatherTopics, cancelGather, stopPhysics,
     toggleTopic, noteTarget, startDrag, dragNode, endDrag,
     canClickNode: () => performance.now() - lastDragEnd > 150,
   }

@@ -93,8 +93,9 @@ export function createDragPhysics(
 
   function resolveCollisions() {
     const now = performance.now()
-    separateGraphBoxes(orbs, held ? grabbed?.id : undefined, undefined, (a, b, axis, direction) => {
-      transferImpact(a, b, axis, direction, now)
+    separateGraphBoxes(orbs, {
+      pinnedId: held ? grabbed?.id : undefined,
+      onContact: (a, b, axis, direction) => transferImpact(a, b, axis, direction, now),
     })
     for (const orb of orbs) {
       if (!held || orb !== grabbed) move(orb.id, { x: orb.x, y: orb.y })
