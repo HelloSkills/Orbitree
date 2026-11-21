@@ -41,10 +41,7 @@ function close() {
           {{ item.label }}
         </button>
       </div>
-      <div class="appearance-modes">
-        <button type="button" :disabled="busy" :aria-pressed="background === 'plain'" @click="emit('background', 'plain')">Без фона</button>
-        <button v-if="imageUrl" type="button" :disabled="busy" :aria-pressed="background === 'custom'" @click="emit('background', 'custom')">Мой фон</button>
-      </div>
+      <button v-if="imageUrl" type="button" :disabled="busy" :aria-pressed="background === 'custom'" @click="emit('background', 'custom')">Мой фон</button>
       <button type="button" class="appearance-upload" :disabled="busy" @click="picker?.click()">{{ busy ? 'Загрузка…' : 'Загрузить изображение' }}</button>
       <input ref="picker" type="file" accept="image/*" hidden @change="pickImage">
       <div v-if="error" class="appearance-error" role="status">{{ error }}</div>

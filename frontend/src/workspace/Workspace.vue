@@ -13,7 +13,7 @@ import './workspace.css'
 defineProps<{ userName?: string }>()
 const { theme, background, imageUrl, error, busy, setTheme, setBackground, upload } = useAppearance()
 const gridColor = computed(() => {
-  if (background.value === 'mist' || (background.value === 'plain' && theme.value === 'light')) return '#66718b65'
+  if (background.value === 'plain' && theme.value === 'light') return '#66718b65'
   return '#e7e1ff45'
 })
 

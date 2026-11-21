@@ -3,10 +3,9 @@ import { onMounted, onUnmounted, ref } from 'vue'
 type Theme = 'dark' | 'light'
 export const backgrounds = [
   { id: 'space', label: 'Космос' },
-  { id: 'forest', label: 'Ночной лес' },
-  { id: 'mist', label: 'Светлый туман' },
+  { id: 'plain', label: 'Без фона' },
 ] as const
-type Background = typeof backgrounds[number]['id'] | 'plain' | 'custom'
+type Background = typeof backgrounds[number]['id'] | 'custom'
 export type { Theme as AppearanceTheme, Background as AppearanceBackground }
 
 const settingsKey = 'orbitree:appearance'
@@ -94,7 +93,7 @@ export function useAppearance() {
       const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Partial<{ theme: Theme; background: Background }>
       if (saved.theme === 'light' || saved.theme === 'dark') theme.value = saved.theme
       const choice = saved.background
-      if (choice && (choice === 'plain' || choice === 'custom' || backgrounds.some(item => item.id === choice))) background.value = choice
+      if (choice && (choice === 'custom' || backgrounds.some(item => item.id === choice))) background.value = choice
     } catch {
       // Use the defaults when browser preferences are unavailable.
     }
