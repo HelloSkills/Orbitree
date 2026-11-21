@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref } from 'vue'
-import { Handle, Position, VueFlow, type TransitionOptions } from '@vue-flow/core'
+import { Handle, Position, VueFlow, type TransitionOptions, type ViewportTransform } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { topics, type DemoNote } from './demo'
 import AppearanceSettings from './AppearanceSettings.vue'
@@ -9,12 +9,15 @@ import BlackHole from './BlackHole.vue'
 import { useAppearance } from './useAppearance'
 import { useGraphBreathing } from './useGraphBreathing'
 import { useBlackHole } from './useBlackHole'
+import { useWormhole } from './useWormhole'
 import { nodeBox } from './graphCollision'
+import { frameGather } from './graphGather'
 import { useWorkspaceGraph } from './useWorkspaceGraph'
 import '@vue-flow/core/dist/style.css'
 import './workspace.css'
 
-defineProps<{ userName?: string }>()
+const props = defineProps<{ userId?: number; userName?: string }>()
+const { visibleTopics, archivedTopics, archiveCompleted, storedLocally } = useWormhole(props.userId)
 const {
   theme, palette, background, imageUrl, error, busy, animatedEdges, edgeSpeed, breathing, breathingStrength,
   magneticField, setTheme, setPalette, setBackground, setAnimatedEdges, setEdgeSpeed,
@@ -33,9 +36,13 @@ const gridColor = computed(() => {
 
 const completed = reactive(new Set<string>())
 const completedTopics = computed(() => new Set(
-  topics.filter(topic => topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id))).map(topic => topic.id),
+  [...archivedTopics.value, ...topics.filter(topic => topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id)))].map(topic => topic.id),
 ))
-const activeNote = ref<DemoNote>(topics[0].notes[0])
+const activeNote = ref<DemoNote | undefined>(visibleTopics.value[0]?.notes[0])
+const wormholeOpen = ref(false)
+const shownTopics = computed(() => wormholeOpen.value ? archivedTopics.value : visibleTopics.value)
+const shownBackground = computed(() => wormholeOpen.value ? 'space' : background.value)
+const savedViews: { main?: ViewportTransform; wormhole?: ViewportTransform } = {}
 const treeVisible = ref(true)
 const detailVisible = ref(true)
 const mobilePanel = ref<'graph' | 'tree' | 'detail'>('graph')
@@ -43,7 +50,7 @@ const imageOpen = ref(false)
 const {
   flow, nodes, edges, expanded, draggingId, gathering, gatherTopics, cancelGather, stopPhysics,
   toggleTopic, noteTarget, startDrag, dragNode, endDrag, canClickNode,
-} = useWorkspaceGraph(magneticField)
+} = useWorkspaceGraph(magneticField, shownTopics)
 const { dimensions, findNode, fitView, setCenter, viewport } = flow
 const {
   center: blackHoleCenter, pull: blackHolePull, absorption: blackHoleAbsorption, active: blackHoleActive,
@@ -52,7 +59,15 @@ const {
   cancelGather()
   stopPhysics()
   void flow.setViewport(flow.getViewport())
-
+}, () => {
+  if (wormholeOpen.value) return
+  archiveCompleted(completedTopics.value)
+  const currentId = activeNote.value?.id
+  if (currentId && !visibleTopics.value.some(topic => topic.notes.some(note => note.id === currentId))) {
+    activeNote.value = visibleTopics.value[0]?.notes[0]
+    imageOpen.value = false
+    mobilePanel.value = 'graph'
+  }
 })
 const { offset: breathingOffset } = useGraphBreathing(
   breathing, breathingStrength, computed(() => Boolean(draggingId.value || gathering.value || blackHoleActive.value)),
@@ -95,10 +110,10 @@ function nodeMotionStyle(id: string) {
 }
 
 const graphBackgroundStyle = computed(() => {
-  if (background.value === 'custom' && imageUrl.value) {
+  if (shownBackground.value === 'custom' && imageUrl.value) {
     return { '--custom-background': `url(${imageUrl.value})` }
   }
-  if (background.value === 'space') {
+  if (shownBackground.value === 'space') {
     const { x, y, zoom } = viewport.value
     return {
       '--space-x': `${x}px`,
@@ -113,7 +128,32 @@ const graphBackgroundStyle = computed(() => {
   }
 })
 
-const activeTopic = computed(() => topics.find(topic => topic.notes.some(note => note.id === activeNote.value.id)))
+const activeTopic = computed(() => shownTopics.value.find(topic => topic.notes.some(note => note.id === activeNote.value?.id)))
+const noteIsComplete = (id: string) => wormholeOpen.value || completed.has(id)
+
+async function toggleWormhole() {
+  if (blackHoleActive.value) return
+  savedViews[wormholeOpen.value ? 'wormhole' : 'main'] = flow.getViewport()
+  const opening = !wormholeOpen.value
+  wormholeOpen.value = opening
+  activeNote.value = shownTopics.value[0]?.notes[0]
+  imageOpen.value = false
+  mobilePanel.value = 'graph'
+  await nextTick()
+  if (opening !== wormholeOpen.value) return
+  const saved = savedViews[opening ? 'wormhole' : 'main']
+  if (saved) {
+    void flow.setViewport(saved)
+    return
+  }
+  const boxes = nodes.value.map(node => {
+    const box = nodeBox(findNode(node.id) ?? node)
+    return { ...box, start: box, end: box }
+  })
+  const { width, height } = dimensions.value
+  if (boxes.length && width && height) void flow.setViewport(frameGather(boxes, 'end', width, height, 1.1))
+}
+
 function selectNote(note: DemoNote) {
   activeNote.value = note
   if (activeTopic.value) expanded.add(activeTopic.value.id)
@@ -152,7 +192,8 @@ async function selectNoteFromTree(note: DemoNote) {
 }
 
 function toggleComplete() {
-  const id = activeNote.value.id
+  const id = activeNote.value?.id
+  if (!id || wormholeOpen.value) return
   if (completed.has(id)) completed.delete(id)
   else completed.add(id)
 }
@@ -171,10 +212,16 @@ function toggleDesktop(panel: 'tree' | 'detail') {
 </script>
 
 <template>
-  <div class="workspace" :data-mobile-panel="mobilePanel" :data-theme="theme" :data-palette="palette">
+  <div class="workspace" :data-mobile-panel="mobilePanel" :data-theme="theme" :data-palette="palette" :data-wormhole="wormholeOpen">
     <div class="workspace-bar">
-      <div class="workspace-brand"><span class="brand-mark">◉</span> Orbitree <span class="workspace-demo">{{ userName || 'Макет' }}</span></div>
+      <div class="workspace-brand"><span class="brand-mark">◉</span> Orbitree <span class="workspace-demo">{{ wormholeOpen ? 'Червоточина' : userName || 'Макет' }}</span></div>
       <div class="workspace-tools">
+      <div class="workspace-actions">
+        <button type="button" class="wormhole-tab" :aria-pressed="wormholeOpen" :disabled="blackHoleActive" @click="toggleWormhole">
+          {{ wormholeOpen ? 'К графу' : 'Червоточина' }}
+          <span v-if="!wormholeOpen && archivedTopics.length" class="wormhole-tab-count">{{ archivedTopics.length }}</span>
+        </button>
+      </div>
       <div class="workspace-actions desktop-actions">
         <button :aria-pressed="treeVisible" @click="toggleDesktop('tree')">Дерево</button>
         <button :aria-pressed="detailVisible" @click="toggleDesktop('detail')">Заметка</button>
@@ -194,8 +241,9 @@ function toggleDesktop(panel: 'tree' | 'detail') {
 
     <div class="workspace-grid">
       <div v-show="treeVisible" class="workspace-tree">
-        <div class="panel-title">Мои заметки</div>
-        <div v-for="topic in topics" :key="topic.id" class="tree-group">
+        <div class="panel-title">{{ wormholeOpen ? 'Завершённые группы' : 'Мои заметки' }}</div>
+        <div v-if="wormholeOpen && !storedLocally" class="panel-title" role="status">Архив доступен только в текущем сеансе.</div>
+        <div v-for="topic in shownTopics" :key="topic.id" class="tree-group">
           <button class="tree-topic" :aria-expanded="expanded.has(topic.id)" @click="toggleTopic(topic.id)">
             <span class="tree-chevron" :class="{ open: expanded.has(topic.id) }">›</span>
             {{ topic.title }}
@@ -204,8 +252,8 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           </button>
           <div class="tree-branch" :class="{ open: expanded.has(topic.id) }" :inert="!expanded.has(topic.id)">
             <div class="tree-branch-inner">
-              <button v-for="note in topic.notes" :key="note.id" class="tree-note" :aria-pressed="activeNote.id === note.id" @click="selectNoteFromTree(note)">
-                <span class="note-symbol" :class="{ 'is-completed': completed.has(note.id) }">{{ completed.has(note.id) ? '✓' : note.image ? '▧' : '·' }}</span>
+              <button v-for="note in topic.notes" :key="note.id" class="tree-note" :aria-pressed="activeNote?.id === note.id" @click="selectNoteFromTree(note)">
+                <span class="note-symbol" :class="{ 'is-completed': noteIsComplete(note.id) }">{{ noteIsComplete(note.id) ? '✓' : note.image ? '▧' : '·' }}</span>
                 <span>{{ note.title }}</span>
               </button>
             </div>
@@ -213,14 +261,14 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         </div>
       </div>
 
-      <div class="workspace-graph" :data-background="background" :style="[graphBackgroundStyle, edgeDashStyle]"
+      <div class="workspace-graph" :data-background="shownBackground" :style="[graphBackgroundStyle, edgeDashStyle]"
         :class="{ 'graph-is-dragging': draggingId || gathering || blackHoleActive, 'graph-animated-edges': animatedEdges, 'graph-black-hole': blackHoleActive }"
         @pointerdown.capture="handleGraphPointer" @wheel.capture="handleGraphWheel" @auxclick.capture="blockAuxClick">
         <VueFlow id="orbitree-workspace" v-model:nodes="nodes" v-model:edges="edges"
           :min-zoom="0.2" :max-zoom="2.5" :nodes-connectable="false" :elements-selectable="false"
           :delete-key-code="null" :node-drag-threshold="4" fit-view-on-init
           @node-drag-start="startDrag" @node-drag="dragNode" @node-drag-stop="endDrag">
-          <Background v-if="background !== 'space'" :gap="24" :pattern-color="gridColor" />
+          <Background v-if="shownBackground !== 'space'" :gap="24" :pattern-color="gridColor" />
           <template #edge-arc="edge">
             <ArcEdge v-bind="edge" :source-offset="nodeOffset(edge.source)" :target-offset="nodeOffset(edge.target)" />
           </template>
@@ -242,10 +290,10 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           </template>
           <template #node-note="{ data }">
             <Handle type="target" :position="Position.Left" class="graph-handle" />
-            <button class="note-node" :class="{ attachment: data.image, selected: activeNote.id === data.id, completed: completed.has(data.id) }" :style="nodeMotionStyle(data.id)"
-              :aria-pressed="activeNote.id === data.id" @click="canClickNode() && selectNote(data)">
+            <button class="note-node" :class="{ attachment: data.image, selected: activeNote?.id === data.id, completed: noteIsComplete(data.id) }" :style="nodeMotionStyle(data.id)"
+              :aria-pressed="activeNote?.id === data.id" @click="canClickNode() && selectNote(data)">
               <span class="note-text">
-                <span v-if="data.image || completed.has(data.id)" class="note-symbol">{{ completed.has(data.id) ? '✓' : '▧' }}</span>
+                <span v-if="data.image || noteIsComplete(data.id)" class="note-symbol">{{ noteIsComplete(data.id) ? '✓' : '▧' }}</span>
                 <span class="node-label">{{ data.title }}</span>
               </span>
               <span class="node-tooltip" role="tooltip"><strong>{{ data.title }}</strong><span>{{ data.text }}</span></span>
@@ -255,7 +303,10 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <div v-if="blackHoleCenter" class="black-hole-layer">
           <BlackHole :center="blackHoleCenter.screen" :strength="blackHolePull" />
         </div>
-        <div class="graph-actions">
+        <div v-if="!shownTopics.length && !blackHoleActive" class="graph-empty">
+          {{ wormholeOpen ? 'Здесь появятся завершённые группы' : 'Все группы в «Червоточине»' }}
+        </div>
+        <div v-if="shownTopics.length" class="graph-actions">
           <button class="fit-button" @click="showWholeGraph">Весь граф</button>
           <button class="fit-button gather-button" :disabled="gathering" @click="gatherTopics" aria-label="Собрать темы">
             {{ gathering ? 'Собираем…' : 'Собрать' }}
@@ -263,18 +314,18 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         </div>
       </div>
 
-      <div v-show="detailVisible" class="workspace-detail">
+      <div v-if="activeNote" v-show="detailVisible" class="workspace-detail">
         <div class="panel-title">{{ activeTopic?.title }}</div>
         <div class="detail-title">{{ activeNote.title }}</div>
         <div class="detail-text">{{ activeNote.text }}</div>
         <button v-if="activeNote.image" class="image-preview" aria-label="Увеличить скриншот" @click="imageOpen = true">
           <img :src="activeNote.image" alt="Демонстрационный скриншот заметки">
         </button>
-        <button class="complete-button" @click="toggleComplete">{{ completed.has(activeNote.id) ? 'Вернуть в работу' : 'Завершить' }}</button>
+        <button v-if="!wormholeOpen" class="complete-button" @click="toggleComplete">{{ completed.has(activeNote.id) ? 'Вернуть в работу' : 'Завершить' }}</button>
       </div>
     </div>
 
-    <div v-if="imageOpen && activeNote.image" class="image-overlay" @click.self="imageOpen = false" @keydown.esc="imageOpen = false">
+    <div v-if="imageOpen && activeNote?.image" class="image-overlay" @click.self="imageOpen = false" @keydown.esc="imageOpen = false">
       <button type="button" autofocus aria-label="Закрыть скриншот" @click="imageOpen = false">Закрыть</button>
       <img :src="activeNote.image" alt="Демонстрационный скриншот заметки">
     </div>

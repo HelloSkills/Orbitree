@@ -134,6 +134,12 @@
 .graph-actions { position: absolute; z-index: 7; left: 12px; bottom: 12px; display: flex; gap: 8px; }
 .black-hole-layer { position: absolute; z-index: 6; inset: 0; overflow: hidden; pointer-events: none; }
 .graph-black-hole .vue-flow__node { pointer-events: none !important; }
+.graph-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
+.wormhole-tab { white-space: nowrap; }
+.wormhole-tab-count {
+  display: inline-grid; place-items: center; min-width: 1.4em; height: 1.4em; margin-inline-start: 3px;
+  border-radius: 50%; background: var(--active); color: var(--accent); font-size: 12px;
+}
 .gather-button { border-color: var(--accent); min-width: 104px; }
 .gather-button:disabled { cursor: default; opacity: 0.75; }
 .detail-title { font-size: 19px; font-weight: 600; }
@@ -217,6 +223,17 @@
     var(--nebula-width, 6400px) var(--nebula-height, 4600px);
   background-repeat: repeat, no-repeat;
 }
+.workspace[data-wormhole="true"] .workspace-graph[data-background="space"] {
+  background-color: #020307;
+  --nebula-core: #110c21;
+  --nebula-mid: #080613;
+}
+.workspace[data-wormhole="true"] .workspace-graph::before {
+  content: ''; position: absolute; inset: 0; background: #01020635; pointer-events: none;
+}
+.workspace[data-wormhole="true"] .topic-completion-ring { display: none; }
+.workspace[data-wormhole="true"] .topic-completion-badge,
+.workspace[data-wormhole="true"] .tree-completion { animation: none; }
 .background-swatch[data-background="plain"] { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--border); }
 .workspace-graph[data-background="custom"] {
   background-image: linear-gradient(#11132145, #11132165), var(--custom-background, none);

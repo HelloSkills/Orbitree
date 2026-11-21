@@ -11,7 +11,7 @@ type Topic = typeof topics[number]
 const offsets = [{ x: -139, y: -150 }, { x: 173, y: -82 }, { x: -77, y: 158 }]
 const nodeGroups = new Map(topics.flatMap(topic => [topic.id, ...topic.notes.map(note => note.id)].map(id => [id, topic.id] as const)))
 
-export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>) {
+export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>, visibleTopics: Readonly<Ref<Topic[]>>) {
   const flow = useVueFlow('orbitree-workspace')
   const expanded = reactive(new Set(['cards']))
   const positions = new Map<string, XYPosition>()
@@ -57,14 +57,35 @@ export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>) {
     }))
   }
 
-  for (const topic of topics) {
-    nodes.value.push({ id: topic.id, type: 'topic', position: { ...rootPosition(topic) }, data: topic })
+  function addTopic(topic: Topic, targetNodes: Node[], targetEdges: Edge[]) {
+    targetNodes.push({ id: topic.id, type: 'topic', position: { ...rootPosition(topic) }, data: topic })
     if (expanded.has(topic.id)) {
-      nodes.value.push(...topic.notes.map((note, index) => noteNode(note, notePosition(topic, note, index))))
-      edges.value.push(...branchEdges(topic))
+      targetNodes.push(...topic.notes.map((note, index) => noteNode(note, notePosition(topic, note, index))))
+      targetEdges.push(...branchEdges(topic))
     }
+  }
+
+  for (const topic of visibleTopics.value) addTopic(topic, nodes.value, edges.value)
+  for (const topic of topics) {
     watch(() => expanded.has(topic.id), open => void animateBranch(topic, open))
   }
+
+  watch(visibleTopics, current => {
+    const visible = new Set(current.map(topic => topic.id))
+    stopPhysics()
+    cancelGather()
+    for (const topic of topics) {
+      if (visible.has(topic.id)) continue
+      if (flow.findNode(topic.id) && !tweens.has(topic.id)) remember(topic)
+      cancelBranch(topic)
+    }
+    const nextNodes = nodes.value.filter(node => visible.has(nodeGroups.get(node.id) ?? node.id))
+    const nextEdges = edges.value.filter(edge => visible.has(edge.source))
+    const existing = new Set(nextNodes.map(node => node.id))
+    for (const topic of current) if (!existing.has(topic.id)) addTopic(topic, nextNodes, nextEdges)
+    nodes.value = nextNodes
+    edges.value = nextEdges
+  })
 
   function remember(topic: Topic) {
     for (const id of [topic.id, ...topic.notes.map(note => note.id)]) {
@@ -117,6 +138,7 @@ export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>) {
   }
 
   async function animateBranch(topic: Topic, open: boolean) {
+    if (!visibleTopics.value.includes(topic)) return
     cancelGather()
     stopPhysics()
     const generation = cancelBranch(topic)
@@ -223,11 +245,12 @@ export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>) {
     stopPhysics()
     const revision = gatherRevision
     const { width, height } = flow.dimensions.value
-    if (!width || !height || !topics.length || draggingId.value) return
+    const groups = visibleTopics.value
+    if (!width || !height || !groups.length || draggingId.value) return
     gathering.value = true
 
     const kept = new Set<string>()
-    for (const topic of topics) {
+    for (const topic of groups) {
       cancelBranch(topic)
       kept.add(topic.id)
       if (expanded.has(topic.id)) topic.notes.forEach(note => kept.add(note.id))
@@ -237,15 +260,15 @@ export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>) {
     await nextTick()
     if (revision !== gatherRevision) return
 
-    const roots = topics.map(rootPosition)
+    const roots = groups.map(rootPosition)
     const center = {
       x: (Math.min(...roots.map(point => point.x)) + Math.max(...roots.map(point => point.x))) / 2,
       y: (Math.min(...roots.map(point => point.y)) + Math.max(...roots.map(point => point.y))) / 2,
     }
-    const columns = Math.ceil(Math.sqrt(topics.length))
-    const rows = Math.ceil(topics.length / columns)
+    const columns = Math.ceil(Math.sqrt(groups.length))
+    const rows = Math.ceil(groups.length / columns)
     const moves: GatherNode[] = []
-    topics.forEach((topic, index) => {
+    groups.forEach((topic, index) => {
       const destination = {
         x: center.x + (index % columns - (columns - 1) / 2) * 410,
         y: center.y + (Math.floor(index / columns) - (rows - 1) / 2) * 400,
@@ -308,7 +331,8 @@ export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>) {
   })
 
   return {
-    flow, nodes, edges, expanded, draggingId, gathering, gatherTopics, cancelGather, stopPhysics, toggleTopic, noteTarget, startDrag, dragNode, endDrag,
+    flow, nodes, edges, expanded, draggingId, gathering, gatherTopics, cancelGather, stopPhysics,
+    toggleTopic, noteTarget, startDrag, dragNode, endDrag,
     canClickNode: () => performance.now() - lastDragEnd > 150,
   }
 }

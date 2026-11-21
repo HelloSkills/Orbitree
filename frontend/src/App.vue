@@ -8,7 +8,8 @@ const { profile, status, errorMessage, login } = useTelegramLogin(initData)
 </script>
 
 <template>
-  <Workspace v-if="status === 'ready' || status === 'outside'" :user-name="profile?.user.firstName" />
+  <Workspace v-if="status === 'ready' || status === 'outside'" :key="profile?.user.id ?? 'browser'"
+    :user-id="profile?.user.id" :user-name="profile?.user.firstName" />
   <div v-else class="app">
     <div class="app-title">Orbitree</div>
     <div v-if="status === 'loading'" role="status">Подтверждаем вход…</div>

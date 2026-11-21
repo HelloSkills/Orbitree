@@ -12,6 +12,7 @@ export function useBlackHole(
   enabled: Readonly<Ref<boolean>>,
   project: (screen: XYPosition) => XYPosition,
   onActivate: () => void,
+  onAbsorbed: () => void,
 ) {
   const center = shallowRef<{ screen: XYPosition; world: XYPosition }>()
   const elapsed = ref(0)
@@ -51,6 +52,7 @@ export function useBlackHole(
     tween = gsap.to(clock, {
       seconds: 6.45, duration: 6.45, ease: 'none',
       onUpdate: () => { elapsed.value = clock.seconds },
+      onComplete: () => { if (holding) onAbsorbed() },
     })
   }
 
