@@ -1,15 +1,22 @@
 <script setup lang="ts">
 import { useTelegramWebApp } from './WebApp'
+import { useTelegramLogin } from './WebApp/useTelegramLogin'
 
-const { userInfo, profileSaved } = useTelegramWebApp()
+const { initData } = useTelegramWebApp()
+const { profile, status, errorMessage, login } = useTelegramLogin(initData)
 </script>
 
 <template>
   <div class="app">
     <div class="app-title">Orbitree</div>
-    <template v-if="userInfo">
-      <div>Привет, {{ userInfo.first_name }}!</div>
-      <div>{{ profileSaved ? 'Профиль сохранён на этом устройстве.' : 'Профиль доступен в текущем сеансе.' }}</div>
+    <template v-if="status === 'ready' && profile">
+      <div>Привет, {{ profile.user.firstName }}!</div>
+      <div>{{ profile.isNew ? 'Профиль создан.' : 'Профиль найден.' }}</div>
+    </template>
+    <div v-else-if="status === 'loading'" role="status">Подтверждаем вход…</div>
+    <template v-else-if="status === 'error'">
+      <div role="status">{{ errorMessage }}</div>
+      <div><button type="button" @click="login">Повторить</button></div>
     </template>
     <div v-else>Открой Orbitree в Telegram, чтобы загрузить профиль.</div>
   </div>

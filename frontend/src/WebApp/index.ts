@@ -1,26 +1,13 @@
 import WebApp from '@twa-dev/sdk'
-import { onMounted, ref } from 'vue'
+import { onMounted } from 'vue'
 
-const profileKey = 'orbitree:telegram-user'
 let initialized = false
 
 export function useTelegramWebApp() {
-  const userInfo = WebApp.initData ? WebApp.initDataUnsafe.user : undefined
-  const profileSaved = ref(false)
+  const initData = WebApp.initData
 
   onMounted(() => {
-    if (!WebApp.initData) return
-
-    if (userInfo) {
-      try {
-        localStorage.setItem(profileKey, JSON.stringify(userInfo))
-        profileSaved.value = true
-      } catch {
-        // Telegram can restrict browser storage. Keep the profile available for this session.
-      }
-    }
-
-    if (initialized) return
+    if (!initData || initialized) return
     initialized = true
     WebApp.ready()
 
@@ -38,5 +25,5 @@ export function useTelegramWebApp() {
     if (WebApp.isVersionAtLeast('7.7')) WebApp.disableVerticalSwipes()
   })
 
-  return { userInfo, profileSaved }
+  return { initData }
 }
