@@ -271,7 +271,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         @pointerdown.capture="handleGraphPointer" @wheel.capture="handleGraphWheel" @auxclick.capture="blockAuxClick">
         <VueFlow id="orbitree-workspace" v-model:nodes="nodes" v-model:edges="edges"
           :min-zoom="0.2" :max-zoom="2.5" :nodes-connectable="false" :elements-selectable="false"
-          :delete-key-code="null" :node-drag-threshold="4" fit-view-on-init
+          :delete-key-code="null" :node-drag-threshold="4" :nodes-draggable="!branchAnimating" fit-view-on-init
           @node-drag-start="startDrag" @node-drag="dragNode" @node-drag-stop="endDrag">
           <Background v-if="shownBackground !== 'space'" :gap="24" :pattern-color="gridColor" />
           <template #edge-arc="edge">

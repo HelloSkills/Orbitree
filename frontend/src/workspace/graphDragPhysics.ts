@@ -34,6 +34,7 @@ export function createDragPhysics(
   let lastSample = performance.now()
   let pointerVelocity = { x: 0, y: 0 }
   const lastImpact = new Map<string, number>()
+  const contactAxes = new Map<string, { axis: 'x' | 'y'; at: number }>()
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
   function samplePointer(position: XYPosition, origin: XYPosition, now: number) {
@@ -57,6 +58,8 @@ export function createDragPhysics(
   }
 
   function transferImpact(a: Orb, b: Orb, axis: 'x' | 'y', direction: number, now: number) {
+    // Notes within one group already follow each other through springs; an impact here doubles the impulse.
+    if (a.group === b.group) return
     const firstHeld = held && a === grabbed
     const secondHeld = held && b === grabbed
     const velocityKey = axis === 'x' ? 'vx' : 'vy'
@@ -95,13 +98,24 @@ export function createDragPhysics(
     const now = performance.now()
     separateGraphBoxes(orbs, {
       pinnedId: held ? grabbed?.id : undefined,
+      maxShift: 28,
+      chooseAxis: (a, b, overlapX, overlapY) => {
+        const key = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`
+        const previous = contactAxes.get(key)
+        const shortest = overlapX < overlapY ? 'x' : 'y'
+        const axis = previous && now - previous.at < 180
+          && (previous.axis === 'x' ? overlapX <= overlapY * 1.3 : overlapY <= overlapX * 1.3)
+          ? previous.axis : shortest
+        contactAxes.set(key, { axis, at: now })
+        return axis
+      },
       onContact: (a, b, axis, direction) => transferImpact(a, b, axis, direction, now),
     })
     for (const orb of orbs) {
       if (!held || orb !== grabbed) move(orb.id, { x: orb.x, y: orb.y })
     }
   }
-  const springForce = forceLink<Orb, Spring>(springs).id(orb => orb.id).distance(link => link.length).strength(0.42)
+  const springForce = forceLink<Orb, Spring>(springs).id(orb => orb.id).distance(link => link.length).strength(0.22)
   function applyMotion(alpha: number) {
     const now = performance.now()
     const drift = orbs.map(orb => ({

@@ -20,11 +20,13 @@ export function nodeBox(node: {
 export function separateGraphBoxes<T extends GraphBox>(
   boxes: T[],
   {
-    pinnedId, rest, gap = 0, onContact,
+    pinnedId, rest, gap = 0, maxShift, chooseAxis, onContact,
   }: {
     pinnedId?: string
     rest?: GraphBox[]
     gap?: number
+    maxShift?: number
+    chooseAxis?: (a: T, b: T, overlapX: number, overlapY: number) => 'x' | 'y'
     onContact?: (a: T, b: T, axis: 'x' | 'y', direction: number) => void
   } = {},
 ) {
@@ -42,7 +44,7 @@ export function separateGraphBoxes<T extends GraphBox>(
         let overlapY = halfHeight - Math.abs(dy)
         if (overlapX <= 0 || overlapY <= 0) continue
 
-        let axis: 'x' | 'y' = overlapX < overlapY ? 'x' : 'y'
+        let axis: 'x' | 'y' = chooseAxis?.(a, b, overlapX, overlapY) ?? (overlapX < overlapY ? 'x' : 'y')
         let direction = Math.sign(axis === 'x' ? dx : dy) || 1
         if (rest) {
           const restX = rest[j].x - rest[i].x + (b.width - a.width) / 2
@@ -55,7 +57,8 @@ export function separateGraphBoxes<T extends GraphBox>(
           overlapY = halfHeight - direction * dy
         }
 
-        const shift = ((axis === 'x' ? overlapX : overlapY) + 0.08) * direction
+        const correction = (axis === 'x' ? overlapX : overlapY) + 0.08
+        const shift = Math.min(correction, maxShift === undefined ? correction : maxShift / 7) * direction
         if (pass === 0) onContact?.(a, b, axis, direction)
         const aShare = a.id === pinnedId ? 0 : b.id === pinnedId ? 1 : 0.5
         a[axis] -= shift * aShare
