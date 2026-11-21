@@ -73,7 +73,7 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
       <div class="appearance-title">Связи графа</div>
       <label class="appearance-toggle">
         <input type="checkbox" :checked="animatedEdges" @change="emit('animatedEdges', ($event.currentTarget as HTMLInputElement).checked)">
-        Анимированный пунктир
+        <span>Анимированный пунктир</span>
       </label>
       <label v-if="animatedEdges" class="appearance-speed">
         <span>Скорость <span>{{ edgeSpeed }}%</span></span>
@@ -83,7 +83,7 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
       <div class="appearance-title">Движение узлов</div>
       <label class="appearance-toggle">
         <input type="checkbox" :checked="breathing" @change="emit('breathing', ($event.currentTarget as HTMLInputElement).checked)">
-        Дыхание графа
+        <span>Дыхание графа</span>
       </label>
       <label v-if="breathing" class="appearance-speed">
         <span>Размах <span>{{ breathingStrength }}%</span></span>
@@ -92,11 +92,11 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
       </label>
       <label class="appearance-toggle">
         <input type="checkbox" :checked="magneticField" @change="emit('magneticField', ($event.currentTarget as HTMLInputElement).checked)">
-        Магнитное поле
+        <span>Магнитное поле</span>
       </label>
       <label class="appearance-toggle">
         <input type="checkbox" :checked="blackHoleEnabled" @change="emit('blackHoleEnabled', ($event.currentTarget as HTMLInputElement).checked)">
-        Чёрная дыра <span class="appearance-toggle-hint">удерживай колёсико</span>
+        <span>Чёрная дыра <span class="appearance-toggle-hint">удерживай колёсико</span></span>
       </label>
       <div v-if="error" class="appearance-error" role="status">{{ error }}</div>
     </div>
