@@ -308,7 +308,7 @@ export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>) {
   })
 
   return {
-    flow, nodes, edges, expanded, draggingId, gathering, gatherTopics, cancelGather, toggleTopic, noteTarget, startDrag, dragNode, endDrag,
+    flow, nodes, edges, expanded, draggingId, gathering, gatherTopics, cancelGather, stopPhysics, toggleTopic, noteTarget, startDrag, dragNode, endDrag,
     canClickNode: () => performance.now() - lastDragEnd > 150,
   }
 }

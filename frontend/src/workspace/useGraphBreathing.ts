@@ -78,11 +78,6 @@ export function useGraphBreathing(
 
   const offset = (id: string) => offsets.value.get(id)
 
-  function nodeMotionStyle(id: string) {
-    const point = offset(id)
-    return point ? { transform: `translate3d(${point.x}px, ${point.y}px, 0)` } : undefined
-  }
-
   watch([enabled, strength, paused], schedule)
   onMounted(() => {
     preference = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -94,5 +89,5 @@ export function useGraphBreathing(
     preference?.removeEventListener('change', preferenceChanged)
   })
 
-  return { offset, nodeMotionStyle }
+  return { offset }
 }

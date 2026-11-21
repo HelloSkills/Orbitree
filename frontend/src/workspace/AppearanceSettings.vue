@@ -7,12 +7,14 @@ defineProps<{
   animatedEdges: boolean; edgeSpeed: number
   breathing: boolean; breathingStrength: number
   magneticField: boolean
+  blackHoleEnabled: boolean
 }>()
 const emit = defineEmits<{
   theme: [AppearanceTheme]; palette: [AppearancePalette]; background: [AppearanceBackground]; upload: [File]
   animatedEdges: [boolean]; edgeSpeed: [number]
   breathing: [boolean]; breathingStrength: [number]
   magneticField: [boolean]
+  blackHoleEnabled: [boolean]
 }>()
 const open = ref(false)
 const container = ref<HTMLDivElement>()
@@ -91,6 +93,10 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
       <label class="appearance-toggle">
         <input type="checkbox" :checked="magneticField" @change="emit('magneticField', ($event.currentTarget as HTMLInputElement).checked)">
         Магнитное поле
+      </label>
+      <label class="appearance-toggle">
+        <input type="checkbox" :checked="blackHoleEnabled" @change="emit('blackHoleEnabled', ($event.currentTarget as HTMLInputElement).checked)">
+        Чёрная дыра <span class="appearance-toggle-hint">удерживай колёсико</span>
       </label>
       <div v-if="error" class="appearance-error" role="status">{{ error }}</div>
     </div>

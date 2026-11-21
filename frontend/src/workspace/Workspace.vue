@@ -5,8 +5,10 @@ import { Background } from '@vue-flow/background'
 import { topics, type DemoNote } from './demo'
 import AppearanceSettings from './AppearanceSettings.vue'
 import ArcEdge from './ArcEdge.vue'
+import BlackHole from './BlackHole.vue'
 import { useAppearance } from './useAppearance'
 import { useGraphBreathing } from './useGraphBreathing'
+import { useBlackHole } from './useBlackHole'
 import { nodeBox } from './graphCollision'
 import { useWorkspaceGraph } from './useWorkspaceGraph'
 import '@vue-flow/core/dist/style.css'
@@ -16,7 +18,7 @@ defineProps<{ userName?: string }>()
 const {
   theme, palette, background, imageUrl, error, busy, animatedEdges, edgeSpeed, breathing, breathingStrength,
   magneticField, setTheme, setPalette, setBackground, setAnimatedEdges, setEdgeSpeed,
-  setBreathing, setBreathingStrength, setMagneticField, upload,
+  setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled, setBlackHoleEnabled, upload,
 } = useAppearance()
 const edgeDashStyle = computed(() => {
   const slowDuration = 6
@@ -39,14 +41,59 @@ const detailVisible = ref(true)
 const mobilePanel = ref<'graph' | 'tree' | 'detail'>('graph')
 const imageOpen = ref(false)
 const {
-  flow, nodes, edges, expanded, draggingId, gathering, gatherTopics, cancelGather,
+  flow, nodes, edges, expanded, draggingId, gathering, gatherTopics, cancelGather, stopPhysics,
   toggleTopic, noteTarget, startDrag, dragNode, endDrag, canClickNode,
 } = useWorkspaceGraph(magneticField)
 const { dimensions, findNode, fitView, setCenter, viewport } = flow
-const { offset: breathingOffset, nodeMotionStyle } = useGraphBreathing(
-  breathing, breathingStrength, computed(() => Boolean(draggingId.value || gathering.value)),
+const {
+  center: blackHoleCenter, pull: blackHolePull, absorption: blackHoleAbsorption, active: blackHoleActive,
+  press: pressBlackHole, blockAuxClick, offset: blackHoleOffset,
+} = useBlackHole(blackHoleEnabled, flow.screenToFlowCoordinate, () => {
+  cancelGather()
+  stopPhysics()
+  void flow.setViewport(flow.getViewport())
+
+})
+const { offset: breathingOffset } = useGraphBreathing(
+  breathing, breathingStrength, computed(() => Boolean(draggingId.value || gathering.value || blackHoleActive.value)),
   () => nodes.value.map(node => nodeBox(findNode(node.id) ?? node)),
 )
+
+function handleGraphPointer(event: PointerEvent) {
+  cancelGather()
+  if (event.target instanceof Element && event.target.closest('.graph-actions')) return
+  pressBlackHole(event, event.currentTarget as HTMLElement)
+  if (blackHoleActive.value) event.stopPropagation()
+}
+
+function handleGraphWheel(event: WheelEvent) {
+  cancelGather()
+  if (!blackHoleActive.value) return
+  event.preventDefault()
+  event.stopPropagation()
+}
+
+function nodeOffset(id: string) {
+  const drift = breathingOffset(id)
+  if (!blackHoleActive.value) return drift
+  const node = findNode(id)
+  const index = nodes.value.findIndex(item => item.id === id)
+  const pull = node && index >= 0 && blackHoleOffset(nodeBox(node), index, nodes.value.length, viewport.value.zoom)
+  if (!pull) return drift
+  return { x: pull.x + (drift?.x ?? 0), y: pull.y + (drift?.y ?? 0) }
+}
+
+function nodeMotionStyle(id: string) {
+  const point = nodeOffset(id)
+  if (!point) return
+  const pull = blackHolePull.value
+  const absorption = blackHoleAbsorption.value
+  return {
+    transform: `translate3d(${point.x}px, ${point.y}px, 0) scale(${(1 - 0.25 * pull) * (1 - 0.86 * absorption)})`,
+    opacity: 1 - Math.max(0, (absorption - 0.58) / 0.42),
+  }
+}
+
 const graphBackgroundStyle = computed(() => {
   if (background.value === 'custom' && imageUrl.value) {
     return { '--custom-background': `url(${imageUrl.value})` }
@@ -67,7 +114,6 @@ const graphBackgroundStyle = computed(() => {
 })
 
 const activeTopic = computed(() => topics.find(topic => topic.notes.some(note => note.id === activeNote.value.id)))
-
 function selectNote(note: DemoNote) {
   activeNote.value = note
   if (activeTopic.value) expanded.add(activeTopic.value.id)
@@ -140,6 +186,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
       <AppearanceSettings :theme="theme" :palette="palette" :background="background" :image-url="imageUrl" :error="error" :busy="busy"
         :animated-edges="animatedEdges" :edge-speed="edgeSpeed" :breathing="breathing" :breathing-strength="breathingStrength"
         :magnetic-field="magneticField" @magnetic-field="setMagneticField"
+        :black-hole-enabled="blackHoleEnabled" @black-hole-enabled="setBlackHoleEnabled"
         @theme="setTheme" @palette="setPalette" @background="setBackground" @upload="upload"
         @animated-edges="setAnimatedEdges" @edge-speed="setEdgeSpeed" @breathing="setBreathing" @breathing-strength="setBreathingStrength" />
       </div>
@@ -167,15 +214,15 @@ function toggleDesktop(panel: 'tree' | 'detail') {
       </div>
 
       <div class="workspace-graph" :data-background="background" :style="[graphBackgroundStyle, edgeDashStyle]"
-        :class="{ 'graph-is-dragging': draggingId || gathering, 'graph-animated-edges': animatedEdges }"
-        @pointerdown.capture="cancelGather" @wheel.capture="cancelGather">
+        :class="{ 'graph-is-dragging': draggingId || gathering || blackHoleActive, 'graph-animated-edges': animatedEdges, 'graph-black-hole': blackHoleActive }"
+        @pointerdown.capture="handleGraphPointer" @wheel.capture="handleGraphWheel" @auxclick.capture="blockAuxClick">
         <VueFlow id="orbitree-workspace" v-model:nodes="nodes" v-model:edges="edges"
           :min-zoom="0.2" :max-zoom="2.5" :nodes-connectable="false" :elements-selectable="false"
           :delete-key-code="null" :node-drag-threshold="4" fit-view-on-init
           @node-drag-start="startDrag" @node-drag="dragNode" @node-drag-stop="endDrag">
           <Background v-if="background !== 'space'" :gap="24" :pattern-color="gridColor" />
           <template #edge-arc="edge">
-            <ArcEdge v-bind="edge" :source-offset="breathingOffset(edge.source)" :target-offset="breathingOffset(edge.target)" />
+            <ArcEdge v-bind="edge" :source-offset="nodeOffset(edge.source)" :target-offset="nodeOffset(edge.target)" />
           </template>
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />
@@ -205,6 +252,9 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             </button>
           </template>
         </VueFlow>
+        <div v-if="blackHoleCenter" class="black-hole-layer">
+          <BlackHole :center="blackHoleCenter.screen" :strength="blackHolePull" />
+        </div>
         <div class="graph-actions">
           <button class="fit-button" @click="showWholeGraph">Весь граф</button>
           <button class="fit-button gather-button" :disabled="gathering" @click="gatherTopics" aria-label="Собрать темы">
