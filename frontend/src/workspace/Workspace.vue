@@ -181,8 +181,10 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             <Handle type="source" :position="Position.Right" class="graph-handle" />
             <button class="topic-node" :class="{ 'topic-completed': completedTopics.has(data.id) }" :style="nodeMotionStyle(data.id)"
               :aria-expanded="expanded.has(data.id)" @click="canClickNode() && toggleTopic(data.id)">
-              <span>{{ data.title }}</span>
-              <small>{{ data.notes.length }} заметки</small>
+              <span class="topic-text">
+                <span class="topic-label">{{ data.title }}</span>
+                <small>{{ data.notes.length }} заметки</small>
+              </span>
               <template v-if="completedTopics.has(data.id)">
                 <svg class="topic-completion-ring" viewBox="0 0 132 132" aria-hidden="true">
                   <circle cx="66" cy="66" r="62" pathLength="100" transform="rotate(-90 66 66)" />
@@ -195,8 +197,10 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             <Handle type="target" :position="Position.Left" class="graph-handle" />
             <button class="note-node" :class="{ attachment: data.image, selected: activeNote.id === data.id, completed: completed.has(data.id) }" :style="nodeMotionStyle(data.id)"
               :aria-pressed="activeNote.id === data.id" @click="canClickNode() && selectNote(data)">
-              <span v-if="data.image || completed.has(data.id)" class="note-symbol">{{ completed.has(data.id) ? '✓' : '▧' }}</span>
-              <span class="node-label">{{ data.title }}</span>
+              <span class="note-text">
+                <span v-if="data.image || completed.has(data.id)" class="note-symbol">{{ completed.has(data.id) ? '✓' : '▧' }}</span>
+                <span class="node-label">{{ data.title }}</span>
+              </span>
               <span class="node-tooltip" role="tooltip"><strong>{{ data.title }}</strong><span>{{ data.text }}</span></span>
             </button>
           </template>

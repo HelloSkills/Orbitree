@@ -72,7 +72,9 @@
 }
 .topic-node { position: relative; width: 116px; height: 116px; flex-direction: column; gap: 5px; padding: 12px; border-radius: 50%; background: var(--topic); }
 .topic-node[aria-expanded="true"] { border-color: var(--topic-open-border, var(--accent)); background: var(--topic-open, color-mix(in srgb, var(--accent) 32%, var(--surface))); }
-.topic-node small { color: var(--topic-meta, var(--muted)); }
+.topic-text { display: grid; gap: 5px; justify-items: center; width: 100%; min-width: 0; }
+.topic-label { line-height: 20px; text-align: center; }
+.topic-node small { color: var(--topic-meta, var(--muted)); line-height: 16px; }
 .topic-node.topic-completed {
   border-color: var(--success);
   background: color-mix(in srgb, var(--success) 22%, var(--surface));
@@ -102,7 +104,11 @@
   to { opacity: 1; transform: scale(1); }
 }
 .note-node { position: relative; width: 166px; min-height: 60px; gap: 7px; padding: 9px 12px; background: var(--note-fill, color-mix(in srgb, var(--accent) 9%, var(--surface))); border-radius: 30px; text-align: left; }
-.workspace-graph .topic-node, .workspace-graph .note-node { cursor: grab; }
+.workspace-graph .topic-node, .workspace-graph .note-node {
+  cursor: grab;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+}
 .workspace-graph .vue-flow__node.dragging button { cursor: grabbing; }
 .graph-is-dragging .note-node .node-tooltip { display: none; }
 .note-node.attachment { background: var(--attachment); border-color: var(--attachment-border, color-mix(in srgb, var(--edge) 65%, var(--surface))); border-radius: 13px; }
@@ -114,7 +120,11 @@
 .note-node.completed .note-symbol,
 .tree-note .note-symbol.is-completed { color: var(--success); }
 .note-node.completed.selected { box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 20%, transparent); }
-.node-label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.note-text { display: flex; align-items: center; gap: 7px; width: 100%; height: 40px; min-width: 0; line-height: 20px; }
+.node-label {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  min-width: 0; max-height: 40px; line-height: 20px; overflow: hidden; overflow-wrap: anywhere;
+}
 .node-tooltip { display: none; position: absolute; z-index: 2; bottom: calc(100% + 7px); left: 50%; transform: translateX(-50%); width: 224px; max-width: 66vw; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 5px 20px #0007; pointer-events: none; }
 .node-tooltip span { color: var(--muted); }
 .note-node:focus-visible .node-tooltip { display: grid; gap: 5px; }

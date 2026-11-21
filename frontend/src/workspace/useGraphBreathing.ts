@@ -80,7 +80,7 @@ export function useGraphBreathing(
 
   function nodeMotionStyle(id: string) {
     const point = offset(id)
-    return point ? { translate: `${point.x}px ${point.y}px` } : undefined
+    return point ? { transform: `translate3d(${point.x}px, ${point.y}px, 0)` } : undefined
   }
 
   watch([enabled, strength, paused], schedule)
