@@ -194,11 +194,14 @@ async function selectNoteFromTree(note: DemoNote) {
   void setCenter(x, y, { ...cameraTransition(duration), zoom: Math.max(view.zoom, 0.82) })
 }
 
-function toggleComplete() {
-  const id = activeNote.value?.id
-  if (!id || wormholeOpen.value) return
+function toggleNoteComplete(id: string) {
+  if (wormholeOpen.value) return
   if (completed.has(id)) completed.delete(id)
   else completed.add(id)
+}
+
+function toggleComplete() {
+  if (activeNote.value) toggleNoteComplete(activeNote.value.id)
 }
 
 function togglePanel(panel: 'tree' | 'detail') {
@@ -217,7 +220,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
 <template>
   <div class="workspace" :data-mobile-panel="mobilePanel" :data-theme="theme" :data-palette="palette" :data-wormhole="wormholeOpen">
     <div class="workspace-bar">
-      <div class="workspace-brand"><span class="brand-mark">◉</span> Orbitree <span class="workspace-demo">{{ wormholeOpen ? 'Червоточина' : userName || 'Макет' }}</span></div>
+      <div class="workspace-brand"><span class="brand-mark">◉</span> Orbitree <span v-if="wormholeOpen || userName" class="workspace-demo">{{ wormholeOpen ? 'Червоточина' : userName }}</span></div>
       <div class="workspace-tools">
       <div class="workspace-actions">
         <button type="button" class="wormhole-tab" :aria-pressed="wormholeOpen" :disabled="blackHoleActive" @click="toggleWormhole">
@@ -289,21 +292,28 @@ function toggleDesktop(panel: 'tree' | 'detail') {
                 <svg class="topic-completion-ring" viewBox="0 0 132 132" aria-hidden="true">
                   <circle cx="66" cy="66" r="62" pathLength="100" transform="rotate(-90 66 66)" />
                 </svg>
-                <span class="topic-completion-badge" aria-label="Тема завершена">✓</span>
               </template>
+              <Transition name="topic-check">
+                <span v-if="completedTopics.has(data.id)" class="topic-completion-badge" aria-label="Тема завершена">✓</span>
+              </Transition>
             </button>
           </template>
           <template #node-note="{ data }">
             <Handle type="target" :position="Position.Left" class="graph-handle" />
-            <button class="note-node" :class="{ attachment: data.image, selected: activeNote?.id === data.id, completed: noteIsComplete(data.id) }" :style="nodeMotionStyle(data.id)"
-              :aria-pressed="activeNote?.id === data.id" @click="canClickNode() && selectNote(data)">
-              <span class="note-text">
-                <span v-if="data.image && !noteIsComplete(data.id)" class="note-symbol">▧</span>
-                <span class="node-label">{{ data.title }}</span>
-              </span>
-              <span v-if="noteIsComplete(data.id)" class="note-completion-badge" aria-label="Заметка завершена">✓</span>
-              <span class="node-tooltip" role="tooltip"><strong>{{ data.title }}</strong><span>{{ data.text }}</span></span>
-            </button>
+            <div class="note-node-shell" :style="nodeMotionStyle(data.id)">
+              <button class="note-node" :class="{ attachment: data.image, selected: activeNote?.id === data.id, completed: noteIsComplete(data.id) }"
+                :aria-pressed="activeNote?.id === data.id" @click="canClickNode() && selectNote(data)">
+                <span class="note-text">
+                  <span v-if="data.image && !noteIsComplete(data.id)" class="note-symbol">▧</span>
+                  <span class="node-label">{{ data.title }}</span>
+                </span>
+                <span class="node-tooltip" role="tooltip"><strong>{{ data.title }}</strong><span>{{ data.text }}</span></span>
+              </button>
+              <button v-if="!wormholeOpen" type="button" class="note-completion-action nodrag nopan"
+                :aria-label="completed.has(data.id) ? 'Вернуть заметку в работу' : 'Завершить заметку'"
+                :aria-pressed="completed.has(data.id)" @pointerdown.stop @mousedown.stop @click.stop="toggleNoteComplete(data.id)">✓</button>
+              <span v-else class="note-completion-badge" aria-label="Заметка завершена">✓</span>
+            </div>
           </template>
         </VueFlow>
         <div v-if="blackHoleCenter" class="black-hole-layer">

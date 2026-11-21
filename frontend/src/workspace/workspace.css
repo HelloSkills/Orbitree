@@ -80,13 +80,18 @@
 }
 .topic-node { position: relative; width: 116px; height: 116px; flex-direction: column; gap: 5px; padding: 12px; border-radius: 50%; background: var(--topic); }
 .topic-node[aria-expanded="true"] { border-color: var(--topic-open-border, var(--accent)); background: var(--topic-open, color-mix(in srgb, var(--accent) 32%, var(--surface))); }
-.topic-text { display: grid; gap: 5px; justify-items: center; width: 100%; min-width: 0; }
+.topic-node::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: color-mix(in srgb, var(--success) 22%, var(--surface));
+  opacity: 0; transition: opacity 600ms ease-in-out;
+}
+.topic-text { position: relative; z-index: 1; display: grid; gap: 5px; justify-items: center; width: 100%; min-width: 0; }
 .topic-label { line-height: 20px; text-align: center; }
 .topic-node small { color: var(--topic-meta, var(--muted)); line-height: 16px; }
 .topic-node.topic-completed {
   border-color: var(--success);
-  background: color-mix(in srgb, var(--success) 22%, var(--surface));
 }
+.topic-node.topic-completed::before { opacity: 1; }
 .topic-completion-ring {
   position: absolute; inset: -9px; width: calc(100% + 18px); height: calc(100% + 18px);
   overflow: visible; pointer-events: none; color: var(--success);
@@ -98,20 +103,42 @@
   filter: drop-shadow(0 0 4px currentColor);
   animation: topic-ring-trace 760ms cubic-bezier(.38,.05,.22,1) forwards;
 }
-.topic-completion-badge, .note-completion-badge {
+.topic-completion-badge, .note-completion-badge, .note-completion-action {
   position: absolute;
   display: grid; place-items: center; border: 1px solid var(--success); border-radius: 50%;
-  background: var(--surface); color: var(--success); font-weight: 700; line-height: 1; pointer-events: none;
+  background: var(--surface); color: var(--success); font-weight: 700; line-height: 1;
 }
+.topic-completion-badge, .note-completion-badge { pointer-events: none; }
 .topic-completion-badge {
-  right: 0; bottom: 2px; width: 27px; height: 27px; font-size: 16px;
-  animation: topic-check-in 260ms cubic-bezier(.16,1,.3,1) 760ms both;
+  right: 0; bottom: 2px; width: 27px; height: 27px; font-size: 16px; z-index: 1;
 }
-.note-completion-badge {
+.topic-check-enter-active, .topic-check-leave-active { transition: opacity 300ms ease, transform 300ms cubic-bezier(.16,1,.3,1); }
+.topic-check-enter-active { transition-delay: 760ms; }
+.topic-check-enter-from, .topic-check-leave-to { opacity: 0; transform: scale(.72); }
+.note-completion-badge, .note-completion-action {
   right: -5px; bottom: -5px; width: 19px; height: 19px; font-size: 12px;
   background: color-mix(in srgb, var(--success) 12%, var(--surface));
+}
+.note-completion-badge {
   animation: topic-check-in 260ms cubic-bezier(.16,1,.3,1) both;
 }
+.workspace button.note-completion-action {
+  width: 24px; height: 24px; min-width: 24px; min-height: 24px; aspect-ratio: 1; padding: 0;
+  border-radius: 50%; line-height: 1; z-index: 2; opacity: 0; pointer-events: none; transform: scale(.72);
+  border-color: var(--border); background: var(--surface); color: var(--muted);
+  transition: opacity 220ms ease, transform 260ms cubic-bezier(.16,1,.3,1),
+    border-color 260ms ease, background-color 260ms ease, color 260ms ease;
+}
+.workspace button.note-completion-action[aria-pressed="true"] {
+  border-color: var(--success); color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, var(--surface));
+}
+.workspace .note-node-shell:hover .note-completion-action,
+.workspace .note-node-shell:focus-within .note-completion-action,
+.workspace button.note-completion-action[aria-pressed="true"] {
+  opacity: 1; pointer-events: auto; transform: scale(1);
+}
+.workspace button.note-completion-action:hover { border-color: var(--success); color: var(--success); }
 .tree-completion { color: var(--success); animation: topic-check-in 260ms ease 760ms both; }
 @keyframes topic-ring-trace { to { stroke-dashoffset: 0; } }
 @keyframes topic-ring-fade { to { opacity: 0; } }
@@ -119,13 +146,15 @@
   from { opacity: 0; transform: scale(.72); }
   to { opacity: 1; transform: scale(1); }
 }
+.note-node-shell { position: relative; width: 166px; min-height: 60px; }
 .note-node { position: relative; width: 166px; min-height: 60px; padding: 10px 12px; background: var(--note-fill, color-mix(in srgb, var(--accent) 9%, var(--surface))); border-radius: 30px; text-align: center; }
-.workspace-graph .topic-node, .workspace-graph .note-node {
+.workspace-graph .topic-node, .workspace-graph .note-node-shell {
   cursor: grab;
   transform: translate3d(0, 0, 0);
   will-change: transform;
 }
 .workspace-graph .vue-flow__node.dragging button { cursor: grabbing; }
+.workspace-graph .vue-flow__node.dragging .note-completion-action { pointer-events: none; }
 .graph-is-dragging .note-node .node-tooltip { display: none; }
 .note-node.attachment { background: var(--attachment); border-color: var(--attachment-border, color-mix(in srgb, var(--edge) 65%, var(--surface))); border-radius: 13px; }
 .note-node.selected { border-color: var(--selection-border, var(--accent)); box-shadow: 0 0 0 3px var(--selection-glow, color-mix(in srgb, var(--accent) 20%, transparent)); }
@@ -146,6 +175,9 @@
 .node-tooltip span { color: var(--muted); }
 .note-node:focus-visible .node-tooltip { display: grid; gap: 5px; }
 @media (hover: hover) { .note-node:hover .node-tooltip { display: grid; gap: 5px; } }
+@media (hover: none) {
+  .workspace button.note-completion-action { width: 28px; height: 28px; min-width: 28px; min-height: 28px; font-size: 14px; opacity: 1; pointer-events: auto; transform: scale(1); }
+}
 .workspace .vue-flow__node:focus-within { z-index: 10 !important; }
 @media (hover: hover) { .workspace .vue-flow__node:hover { z-index: 10 !important; } }
 .graph-actions {
