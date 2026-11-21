@@ -69,7 +69,9 @@
 @media (hover: hover) { .note-node:hover .node-tooltip { display: grid; gap: 5px; } }
 .workspace .vue-flow__node:focus-within { z-index: 10 !important; }
 @media (hover: hover) { .workspace .vue-flow__node:hover { z-index: 10 !important; } }
-.fit-button { position: absolute; left: 12px; bottom: 12px; }
+.graph-actions { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 8px; }
+.gather-button { border-color: var(--accent); min-width: 104px; }
+.gather-button:disabled { cursor: default; opacity: 0.75; }
 .detail-title { font-size: 19px; font-weight: 600; }
 .detail-text { margin: 9px 0 15px; color: #cfcbdd; overflow-wrap: anywhere; }
 .image-preview { display: block; width: 100%; padding: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #151520; }

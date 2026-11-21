@@ -24,7 +24,7 @@ const detailVisible = ref(true)
 const mobilePanel = ref<'graph' | 'tree' | 'detail'>('graph')
 const imageOpen = ref(false)
 const {
-  flow, nodes, edges, expanded, draggingId,
+  flow, nodes, edges, expanded, draggingId, gathering, gatherTopics, cancelGather,
   toggleTopic, noteTarget, startDrag, dragNode, endDrag, canClickNode,
 } = useWorkspaceGraph()
 const { dimensions, findNode, fitView, setCenter, viewport } = flow
@@ -65,10 +65,12 @@ function cameraTransition(duration: number): TransitionOptions {
 }
 
 function showWholeGraph() {
+  cancelGather()
   void fitView({ padding: 0.2, maxZoom: 1.1, ...cameraTransition(820) })
 }
 
 async function selectNoteFromTree(note: DemoNote) {
+  cancelGather()
   selectNote(note)
   await nextTick()
   const node = findNode(note.id)
@@ -141,7 +143,8 @@ function toggleDesktop(panel: 'tree' | 'detail') {
       </div>
 
       <div class="workspace-graph" :data-background="background" :style="graphBackgroundStyle"
-        :class="{ 'graph-is-dragging': draggingId }">
+        :class="{ 'graph-is-dragging': draggingId || gathering }"
+        @pointerdown.capture="cancelGather" @wheel.capture="cancelGather">
         <VueFlow id="orbitree-workspace" v-model:nodes="nodes" v-model:edges="edges"
           :min-zoom="0.2" :max-zoom="2.5" :nodes-connectable="false" :elements-selectable="false"
           :delete-key-code="null" :node-drag-threshold="4" fit-view-on-init
@@ -165,7 +168,12 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             </button>
           </template>
         </VueFlow>
-        <button class="fit-button" @click="showWholeGraph">Весь граф</button>
+        <div class="graph-actions">
+          <button class="fit-button" @click="showWholeGraph">Весь граф</button>
+          <button class="fit-button gather-button" :disabled="gathering" @click="gatherTopics" aria-label="Собрать темы">
+            {{ gathering ? 'Собираем…' : 'Собрать' }}
+          </button>
+        </div>
       </div>
 
       <div v-show="detailVisible" class="workspace-detail">

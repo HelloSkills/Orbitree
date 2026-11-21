@@ -3,6 +3,7 @@ import { useVueFlow, type Edge, type Node, type XYPosition } from '@vue-flow/cor
 import { gsap } from 'gsap'
 import { topics, type DemoNote } from './demo'
 import { createDragPhysics } from './graphDragPhysics'
+import { frameGather, gatherEase, gatherMix, mixGatherCamera, type GatherNode } from './graphGather'
 
 type Topic = typeof topics[number]
 const offsets = [{ x: -139, y: -150 }, { x: 173, y: -82 }, { x: -77, y: 158 }]
@@ -17,6 +18,9 @@ export function useWorkspaceGraph() {
   const nodes = ref<Node[]>([])
   const edges = ref<Edge[]>([])
   const draggingId = ref('')
+  const gathering = ref(false)
+  let gatherTween: gsap.core.Tween | undefined
+  let gatherRevision = 0
   let physics: ReturnType<typeof createDragPhysics>
   let lastDragEnd = -Infinity
 
@@ -80,6 +84,7 @@ export function useWorkspaceGraph() {
   }
 
   async function animateBranch(topic: Topic, open: boolean) {
+    cancelGather()
     stopPhysics()
     const generation = cancelBranch(topic)
     const ids = new Set(topic.notes.map(note => note.id))
@@ -132,6 +137,7 @@ export function useWorkspaceGraph() {
   }
 
   function startDrag({ node }: { node: Node }) {
+    cancelGather()
     stopPhysics()
     draggingId.value = node.id
     const topic = topics.find(item => item.id === node.id || item.notes.some(note => note.id === node.id))
@@ -182,13 +188,103 @@ export function useWorkspaceGraph() {
     return topic && index >= 0 ? notePosition(topic, topic.notes[index], index) : undefined
   }
 
+  function cancelGather() {
+    gatherRevision++
+    gatherTween?.kill()
+    gatherTween = undefined
+    gathering.value = false
+  }
+
+  async function gatherTopics() {
+    cancelGather()
+    stopPhysics()
+    const revision = gatherRevision
+    const { width, height } = flow.dimensions.value
+    if (!width || !height || !topics.length || draggingId.value) return
+    gathering.value = true
+
+    const kept = new Set<string>()
+    for (const topic of topics) {
+      cancelBranch(topic)
+      kept.add(topic.id)
+      if (expanded.has(topic.id)) topic.notes.forEach(note => kept.add(note.id))
+    }
+    edges.value = edges.value.filter(edge => kept.has(edge.target))
+    nodes.value = nodes.value.filter(node => kept.has(node.id))
+    await nextTick()
+    if (revision !== gatherRevision) return
+
+    const roots = topics.map(rootPosition)
+    const center = {
+      x: (Math.min(...roots.map(point => point.x)) + Math.max(...roots.map(point => point.x))) / 2,
+      y: (Math.min(...roots.map(point => point.y)) + Math.max(...roots.map(point => point.y))) / 2,
+    }
+    const columns = Math.ceil(Math.sqrt(topics.length))
+    const rows = Math.ceil(topics.length / columns)
+    const moves: GatherNode[] = []
+    topics.forEach((topic, index) => {
+      const destination = {
+        x: center.x + (index % columns - (columns - 1) / 2) * 410,
+        y: center.y + (Math.floor(index / columns) - (rows - 1) / 2) * 400,
+      }
+      const add = (id: string, end: XYPosition, isTopic: boolean) => {
+        const node = flow.findNode(id)
+        if (!node) return
+        opacities.set(id, 1)
+        flow.updateNode(id, { style: { opacity: 1 }, draggable: true })
+        moves.push({
+          id, start: { ...node.position }, end,
+          width: node.dimensions.width || (isTopic ? 116 : 166),
+          height: node.dimensions.height || (isTopic ? 116 : 60),
+        })
+      }
+      add(topic.id, destination, true)
+      if (expanded.has(topic.id)) topic.notes.forEach((note, noteIndex) => {
+        const offset = offsets[noteIndex]
+        add(note.id, { x: destination.x + offset.x, y: destination.y + offset.y }, false)
+      })
+    })
+    if (!moves.length) {
+      cancelGather()
+      return
+    }
+
+    const initialCamera = flow.getViewport()
+    const overview = frameGather(moves, 'start', width, height, 0.8)
+    const finalCamera = frameGather(moves, 'end', width, height, 1.12)
+    const progress = { value: 0 }
+    const render = (value: number) => {
+      const arrival = gatherEase(Math.max(0, (value - 0.32) / 0.68))
+      for (const node of moves) {
+        const position = {
+          x: gatherMix(node.start.x, node.end.x, arrival),
+          y: gatherMix(node.start.y, node.end.y, arrival),
+        }
+        flow.updateNode(node.id, { position })
+        positions.set(node.id, position)
+      }
+      const camera = value < 0.32
+        ? mixGatherCamera(initialCamera, overview, gatherEase(value / 0.32), width, height)
+        : mixGatherCamera(overview, finalCamera, arrival, width, height)
+      void flow.setViewport(camera)
+    }
+    const finish = () => {
+      render(1)
+      gatherTween = undefined
+      gathering.value = false
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) finish()
+    else gatherTween = gsap.to(progress, { value: 1, duration: 2.15, ease: 'none', onUpdate: () => render(progress.value), onComplete: finish })
+  }
+
   onBeforeUnmount(() => {
+    cancelGather()
     stopPhysics()
     for (const topic of topics) cancelBranch(topic)
   })
 
   return {
-    flow, nodes, edges, expanded, draggingId, toggleTopic, noteTarget, startDrag, dragNode, endDrag,
+    flow, nodes, edges, expanded, draggingId, gathering, gatherTopics, cancelGather, toggleTopic, noteTarget, startDrag, dragNode, endDrag,
     canClickNode: () => performance.now() - lastDragEnd > 150,
   }
 }
