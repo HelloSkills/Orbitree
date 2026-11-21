@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from 'vue'
-import { Handle, Position, VueFlow, useVueFlow, type Edge, type Node, type TransitionOptions, type XYPosition } from '@vue-flow/core'
+import { computed, nextTick, reactive, ref } from 'vue'
+import { Handle, Position, VueFlow, type TransitionOptions } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { topics, type DemoNote } from './demo'
 import AppearanceSettings from './AppearanceSettings.vue'
+import ArcEdge from './ArcEdge.vue'
 import { useAppearance } from './useAppearance'
+import { useWorkspaceGraph } from './useWorkspaceGraph'
 import '@vue-flow/core/dist/style.css'
 import './workspace.css'
 
@@ -15,17 +17,17 @@ const gridColor = computed(() => {
   return '#e7e1ff45'
 })
 
-const expanded = reactive(new Set(['cards']))
 const completed = reactive(new Set<string>())
-const positions = reactive(new Map<string, XYPosition>())
 const activeNote = ref<DemoNote>(topics[0].notes[0])
 const treeVisible = ref(true)
 const detailVisible = ref(true)
 const mobilePanel = ref<'graph' | 'tree' | 'detail'>('graph')
 const imageOpen = ref(false)
-const nodes = ref<Node[]>([])
-const edges = ref<Edge[]>([])
-const { dimensions, findNode, fitView, setCenter, viewport } = useVueFlow('orbitree-workspace')
+const {
+  flow, nodes, edges, expanded, draggingId,
+  toggleTopic, noteTarget, startDrag, dragNode, endDrag, canClickNode,
+} = useWorkspaceGraph()
+const { dimensions, findNode, fitView, setCenter, viewport } = flow
 const graphBackgroundStyle = computed(() => {
   if (background.value === 'custom' && imageUrl.value) {
     return { '--custom-background': `url(${imageUrl.value})` }
@@ -46,32 +48,6 @@ const graphBackgroundStyle = computed(() => {
 })
 
 const activeTopic = computed(() => topics.find(topic => topic.notes.some(note => note.id === activeNote.value.id)))
-const offsets = [{ x: -204, y: -130 }, { x: 139, y: -134 }, { x: -90, y: 142 }]
-
-watch(expanded, () => {
-  const nextNodes: Node[] = []
-  const nextEdges: Edge[] = []
-  topics.forEach((topic, index) => {
-    const origin = positions.get(topic.id) ?? { x: 300 + index * 354, y: 200 + index * 65 }
-    nextNodes.push({ id: topic.id, type: 'topic', position: origin, data: topic })
-    if (!expanded.has(topic.id)) return
-    topic.notes.forEach((note, noteIndex) => {
-      const offset = offsets[noteIndex]
-      nextNodes.push({
-        id: note.id, type: 'note', data: note,
-        position: positions.get(note.id) ?? { x: origin.x + offset.x, y: origin.y + offset.y },
-      })
-      nextEdges.push({ id: topic.id + '-' + note.id, source: topic.id, target: note.id, type: 'smoothstep' })
-    })
-  })
-  nodes.value = nextNodes
-  edges.value = nextEdges
-}, { immediate: true })
-
-function toggleTopic(id: string) {
-  if (expanded.has(id)) expanded.delete(id)
-  else expanded.add(id)
-}
 
 function selectNote(note: DemoNote) {
   activeNote.value = note
@@ -96,10 +72,11 @@ async function selectNoteFromTree(note: DemoNote) {
   selectNote(note)
   await nextTick()
   const node = findNode(note.id)
-  if (!node) return
+  const target = noteTarget(note.id) ?? node?.position
+  if (!target) return
 
-  const x = node.position.x + (node.dimensions.width || 166) / 2
-  const y = node.position.y + (node.dimensions.height || 60) / 2
+  const x = target.x + (node?.dimensions.width || 166) / 2
+  const y = target.y + (node?.dimensions.height || 60) / 2
   const view = viewport.value
   const { width, height } = dimensions.value
   const distance = Math.hypot(x * view.zoom + view.x - width / 2, y * view.zoom + view.y - height / 2)
@@ -124,9 +101,6 @@ function toggleDesktop(panel: 'tree' | 'detail') {
   else detailVisible.value = !detailVisible.value
 }
 
-function savePosition({ node }: { node: Node }) {
-  positions.set(node.id, { ...node.position })
-}
 </script>
 
 <template>
@@ -166,14 +140,17 @@ function savePosition({ node }: { node: Node }) {
         </div>
       </div>
 
-      <div class="workspace-graph" :data-background="background" :style="graphBackgroundStyle">
+      <div class="workspace-graph" :data-background="background" :style="graphBackgroundStyle"
+        :class="{ 'graph-is-dragging': draggingId }">
         <VueFlow id="orbitree-workspace" v-model:nodes="nodes" v-model:edges="edges"
           :min-zoom="0.2" :max-zoom="2.5" :nodes-connectable="false" :elements-selectable="false"
-          :delete-key-code="null" fit-view-on-init @node-drag-stop="savePosition">
+          :delete-key-code="null" :node-drag-threshold="4" fit-view-on-init
+          @node-drag-start="startDrag" @node-drag="dragNode" @node-drag-stop="endDrag">
           <Background v-if="background !== 'space'" :gap="24" :pattern-color="gridColor" />
+          <template #edge-arc="edge"><ArcEdge v-bind="edge" /></template>
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />
-            <button class="topic-node" :aria-expanded="expanded.has(data.id)" @click="toggleTopic(data.id)">
+            <button class="topic-node" :aria-expanded="expanded.has(data.id)" @click="canClickNode() && toggleTopic(data.id)">
               <span>{{ data.title }}</span>
               <small>{{ data.notes.length }} заметки</small>
             </button>
@@ -181,7 +158,7 @@ function savePosition({ node }: { node: Node }) {
           <template #node-note="{ data }">
             <Handle type="target" :position="Position.Left" class="graph-handle" />
             <button class="note-node" :class="{ attachment: data.image, selected: activeNote.id === data.id, completed: completed.has(data.id) }"
-              :aria-pressed="activeNote.id === data.id" @click="selectNote(data)">
+              :aria-pressed="activeNote.id === data.id" @click="canClickNode() && selectNote(data)">
               <span v-if="data.image || completed.has(data.id)" class="note-symbol">{{ completed.has(data.id) ? '✓' : '▧' }}</span>
               <span class="node-label">{{ data.title }}</span>
               <span class="node-tooltip" role="tooltip"><strong>{{ data.title }}</strong><span>{{ data.text }}</span></span>
