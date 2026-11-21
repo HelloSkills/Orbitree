@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
-import { Handle, Position, VueFlow, useVueFlow, type Edge, type Node, type XYPosition } from '@vue-flow/core'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { Handle, Position, VueFlow, useVueFlow, type Edge, type Node, type TransitionOptions, type XYPosition } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { topics, type DemoNote } from './demo'
 import AppearanceSettings from './AppearanceSettings.vue'
@@ -25,7 +25,7 @@ const mobilePanel = ref<'graph' | 'tree' | 'detail'>('graph')
 const imageOpen = ref(false)
 const nodes = ref<Node[]>([])
 const edges = ref<Edge[]>([])
-const { fitView, viewport } = useVueFlow('orbitree-workspace')
+const { dimensions, findNode, fitView, setCenter, viewport } = useVueFlow('orbitree-workspace')
 const graphBackgroundStyle = computed(() => {
   if (background.value === 'custom' && imageUrl.value) {
     return { '--custom-background': `url(${imageUrl.value})` }
@@ -80,6 +80,33 @@ function selectNote(note: DemoNote) {
   mobilePanel.value = 'detail'
 }
 
+function cameraTransition(duration: number): TransitionOptions {
+  return {
+    duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : duration,
+    interpolate: 'smooth',
+    ease: progress => progress * progress * (3 - 2 * progress),
+  }
+}
+
+function showWholeGraph() {
+  void fitView({ padding: 0.2, maxZoom: 1.1, ...cameraTransition(820) })
+}
+
+async function selectNoteFromTree(note: DemoNote) {
+  selectNote(note)
+  await nextTick()
+  const node = findNode(note.id)
+  if (!node) return
+
+  const x = node.position.x + (node.dimensions.width || 166) / 2
+  const y = node.position.y + (node.dimensions.height || 60) / 2
+  const view = viewport.value
+  const { width, height } = dimensions.value
+  const distance = Math.hypot(x * view.zoom + view.x - width / 2, y * view.zoom + view.y - height / 2)
+  const duration = Math.min(1000, 460 + distance * 0.55)
+  void setCenter(x, y, { ...cameraTransition(duration), zoom: Math.max(view.zoom, 0.82) })
+}
+
 function toggleComplete() {
   const id = activeNote.value.id
   if (completed.has(id)) completed.delete(id)
@@ -130,7 +157,7 @@ function savePosition({ node }: { node: Node }) {
           </button>
           <div class="tree-branch" :class="{ open: expanded.has(topic.id) }" :inert="!expanded.has(topic.id)">
             <div class="tree-branch-inner">
-              <button v-for="note in topic.notes" :key="note.id" class="tree-note" :aria-pressed="activeNote.id === note.id" @click="selectNote(note)">
+              <button v-for="note in topic.notes" :key="note.id" class="tree-note" :aria-pressed="activeNote.id === note.id" @click="selectNoteFromTree(note)">
                 <span class="note-symbol">{{ completed.has(note.id) ? '✓' : note.image ? '▧' : '·' }}</span>
                 <span>{{ note.title }}</span>
               </button>
@@ -161,7 +188,7 @@ function savePosition({ node }: { node: Node }) {
             </button>
           </template>
         </VueFlow>
-        <button class="fit-button" @click="fitView({ padding: 0.2, maxZoom: 1.1, duration: 280 })">Весь граф</button>
+        <button class="fit-button" @click="showWholeGraph">Весь граф</button>
       </div>
 
       <div v-show="detailVisible" class="workspace-detail">
