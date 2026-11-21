@@ -20,6 +20,7 @@ export type { Theme as AppearanceTheme, Background as AppearanceBackground }
 const settingsKey = 'orbitree:appearance'
 const imageKey = 'graph-background'
 const defaultEdgeSpeed = 80
+const defaultBreathingStrength = 8
 
 function normalizeEdgeSpeed(value: number) {
   return Number.isFinite(value) ? Math.max(1, Math.min(100, Math.round(value))) : defaultEdgeSpeed
@@ -49,6 +50,9 @@ export function useAppearance() {
   const busy = ref(false)
   const animatedEdges = ref(true)
   const edgeSpeed = ref(defaultEdgeSpeed)
+  const breathing = ref(true)
+  const breathingStrength = ref(defaultBreathingStrength)
+  const magneticField = ref(true)
   let disposed = false
 
   function save() {
@@ -56,6 +60,7 @@ export function useAppearance() {
       localStorage.setItem(settingsKey, JSON.stringify({
         theme: theme.value, palette: palette.value, background: background.value,
         animatedEdges: animatedEdges.value, edgeSpeed: edgeSpeed.value,
+        breathing: breathing.value, breathingStrength: breathingStrength.value, magneticField: magneticField.value,
       }))
     } catch {
       error.value = 'Настройки доступны только в текущем сеансе.'
@@ -89,6 +94,25 @@ export function useAppearance() {
   function setEdgeSpeed(value: number) {
     error.value = ''
     edgeSpeed.value = normalizeEdgeSpeed(value)
+    save()
+  }
+
+  function setBreathing(value: boolean) {
+    error.value = ''
+    breathing.value = value
+    save()
+  }
+
+  function setBreathingStrength(value: number) {
+    if (!Number.isFinite(value)) return
+    error.value = ''
+    breathingStrength.value = Math.max(0, Math.min(100, Math.round(value)))
+    save()
+  }
+
+  function setMagneticField(value: boolean) {
+    error.value = ''
+    magneticField.value = value
     save()
   }
 
@@ -130,6 +154,7 @@ export function useAppearance() {
     try {
       const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Partial<{
         theme: Theme; palette: AppearancePalette; background: Background; animatedEdges: boolean; edgeSpeed: number
+        breathing: boolean; breathingStrength: number; magneticField: boolean
       }>
       if (saved.theme === 'light' || saved.theme === 'dark') theme.value = saved.theme
       const savedPalette = palettes.find(item => item.id === saved.palette)
@@ -138,6 +163,11 @@ export function useAppearance() {
       if (choice && (choice === 'custom' || backgrounds.some(item => item.id === choice))) background.value = choice
       if (typeof saved.animatedEdges === 'boolean') animatedEdges.value = saved.animatedEdges
       if (typeof saved.edgeSpeed === 'number') edgeSpeed.value = normalizeEdgeSpeed(saved.edgeSpeed)
+      if (typeof saved.breathing === 'boolean') breathing.value = saved.breathing
+      if (typeof saved.magneticField === 'boolean') magneticField.value = saved.magneticField
+      if (typeof saved.breathingStrength === 'number' && Number.isFinite(saved.breathingStrength)) {
+        breathingStrength.value = Math.max(0, Math.min(100, Math.round(saved.breathingStrength)))
+      }
     } catch {
       // Use the defaults when browser preferences are unavailable.
     }
@@ -156,8 +186,8 @@ export function useAppearance() {
   })
 
   return {
-    theme, palette, background, imageUrl, error, busy, animatedEdges, edgeSpeed,
-    setTheme, setPalette, setBackground, setAnimatedEdges, setEdgeSpeed,
-    upload,
+    theme, palette, background, imageUrl, error, busy, animatedEdges, edgeSpeed, breathing, breathingStrength,
+    magneticField, setTheme, setPalette, setBackground, setAnimatedEdges, setEdgeSpeed,
+    setBreathing, setBreathingStrength, setMagneticField, upload,
   }
 }

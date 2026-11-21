@@ -5,10 +5,14 @@ import { backgrounds, palettes, type AppearanceBackground, type AppearancePalett
 defineProps<{
   theme: AppearanceTheme; palette: AppearancePalette; background: AppearanceBackground; imageUrl: string; error: string; busy: boolean
   animatedEdges: boolean; edgeSpeed: number
+  breathing: boolean; breathingStrength: number
+  magneticField: boolean
 }>()
 const emit = defineEmits<{
   theme: [AppearanceTheme]; palette: [AppearancePalette]; background: [AppearanceBackground]; upload: [File]
   animatedEdges: [boolean]; edgeSpeed: [number]
+  breathing: [boolean]; breathingStrength: [number]
+  magneticField: [boolean]
 }>()
 const open = ref(false)
 const container = ref<HTMLDivElement>()
@@ -73,6 +77,20 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
         <span>Скорость <span>{{ edgeSpeed }}%</span></span>
         <input type="range" min="1" max="100" step="1" :value="edgeSpeed" :aria-valuetext="`${edgeSpeed}%`"
           @input="emit('edgeSpeed', ($event.currentTarget as HTMLInputElement).valueAsNumber)">
+      </label>
+      <div class="appearance-title">Движение узлов</div>
+      <label class="appearance-toggle">
+        <input type="checkbox" :checked="breathing" @change="emit('breathing', ($event.currentTarget as HTMLInputElement).checked)">
+        Дыхание графа
+      </label>
+      <label v-if="breathing" class="appearance-speed">
+        <span>Размах <span>{{ breathingStrength }}%</span></span>
+        <input type="range" min="0" max="100" step="1" :value="breathingStrength" :aria-valuetext="`${breathingStrength}%`"
+          @input="emit('breathingStrength', ($event.currentTarget as HTMLInputElement).valueAsNumber)">
+      </label>
+      <label class="appearance-toggle">
+        <input type="checkbox" :checked="magneticField" @change="emit('magneticField', ($event.currentTarget as HTMLInputElement).checked)">
+        Магнитное поле
       </label>
       <div v-if="error" class="appearance-error" role="status">{{ error }}</div>
     </div>

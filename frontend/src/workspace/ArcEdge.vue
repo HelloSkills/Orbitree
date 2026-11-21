@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { BaseEdge, type EdgeProps } from '@vue-flow/core'
+import { BaseEdge, type EdgeProps, type XYPosition } from '@vue-flow/core'
 
-const props = defineProps<Pick<EdgeProps<{ direction: number }>, 'id' | 'sourceX' | 'sourceY' | 'targetX' | 'targetY' | 'data'>>()
+const props = defineProps<Pick<EdgeProps<{ direction: number }>, 'id' | 'sourceX' | 'sourceY' | 'targetX' | 'targetY' | 'data'> & {
+  sourceOffset?: XYPosition
+  targetOffset?: XYPosition
+}>()
 const path = computed(() => {
-  const { sourceX, sourceY, targetX, targetY } = props
+  const sourceX = props.sourceX + (props.sourceOffset?.x ?? 0)
+  const sourceY = props.sourceY + (props.sourceOffset?.y ?? 0)
+  const targetX = props.targetX + (props.targetOffset?.x ?? 0)
+  const targetY = props.targetY + (props.targetOffset?.y ?? 0)
   const dx = targetX - sourceX
   const dy = targetY - sourceY
   const distance = Math.hypot(dx, dy)

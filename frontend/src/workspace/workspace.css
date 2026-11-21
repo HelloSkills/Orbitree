@@ -102,10 +102,7 @@
   to { opacity: 1; transform: scale(1); }
 }
 .note-node { position: relative; width: 166px; min-height: 60px; gap: 7px; padding: 9px 12px; background: var(--note-fill, color-mix(in srgb, var(--accent) 9%, var(--surface))); border-radius: 30px; text-align: left; }
-.workspace-graph .topic-node, .workspace-graph .note-node { cursor: grab; animation: orbit-drift 8s ease-in-out infinite; }
-.workspace-graph .vue-flow__node:nth-child(even) .note-node { animation-direction: reverse; animation-delay: -2.5s; }
-.workspace-graph .topic-node { animation-duration: 10s; }
-.graph-is-dragging .topic-node, .graph-is-dragging .note-node { animation-play-state: paused; }
+.workspace-graph .topic-node, .workspace-graph .note-node { cursor: grab; }
 .workspace-graph .vue-flow__node.dragging button { cursor: grabbing; }
 .graph-is-dragging .note-node .node-tooltip { display: none; }
 .note-node.attachment { background: var(--attachment); border-color: var(--attachment-border, color-mix(in srgb, var(--edge) 65%, var(--surface))); border-radius: 13px; }
@@ -134,11 +131,6 @@
 .complete-button { margin-top: 14px; }
 .image-overlay { position: fixed; z-index: 30; inset: 0; display: grid; place-content: center; justify-items: end; gap: 12px; padding: 16px; background: #10101cee; }
 .image-overlay img { max-width: 90vw; max-height: 78dvh; border-radius: 10px; }
-@keyframes orbit-drift {
-  0%, 100% { translate: 0 0; }
-  30% { translate: 1px -1.8px; }
-  66% { translate: -1.5px 1.2px; }
-}
 @keyframes orbit-edge-in { from { opacity: 0; } }
 @media (max-width: 1020px) {
   .desktop-actions { display: none; }
@@ -152,7 +144,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .workspace *, .workspace *::before, .workspace *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
-  .workspace-graph .topic-node, .workspace-graph .note-node { animation: none !important; }
   .graph-animated-edges .vue-flow__edge-path { animation: none !important; }
   .topic-completion-ring { display: none; }
   .topic-completion-badge, .tree-completion { animation: none !important; }

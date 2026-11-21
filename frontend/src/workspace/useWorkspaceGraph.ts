@@ -1,14 +1,17 @@
-import { nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type Ref } from 'vue'
 import { useVueFlow, type Edge, type Node, type XYPosition } from '@vue-flow/core'
 import { gsap } from 'gsap'
 import { topics, type DemoNote } from './demo'
 import { createDragPhysics } from './graphDragPhysics'
+import { nodeBox } from './graphCollision'
+import { hasMagneticContact } from './graphMagneticField'
 import { frameGather, gatherEase, gatherMix, mixGatherCamera, type GatherNode } from './graphGather'
 
 type Topic = typeof topics[number]
 const offsets = [{ x: -139, y: -150 }, { x: 173, y: -82 }, { x: -77, y: 158 }]
+const nodeGroups = new Map(topics.flatMap(topic => [topic.id, ...topic.notes.map(note => note.id)].map(id => [id, topic.id] as const)))
 
-export function useWorkspaceGraph() {
+export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>) {
   const flow = useVueFlow('orbitree-workspace')
   const expanded = reactive(new Set(['cards']))
   const positions = new Map<string, XYPosition>()
@@ -21,7 +24,7 @@ export function useWorkspaceGraph() {
   const gathering = ref(false)
   let gatherTween: gsap.core.Tween | undefined
   let gatherRevision = 0
-  let physics: ReturnType<typeof createDragPhysics>
+  let physics: ReturnType<typeof createDragPhysics> | undefined
   let lastDragEnd = -Infinity
 
   function rootPosition(topic: Topic) {
@@ -75,6 +78,36 @@ export function useWorkspaceGraph() {
     physics = undefined
   }
 
+  function physicsBoxes(draggedId?: string) {
+    const animatingNotes = new Set(topics.filter(item => tweens.has(item.id)).flatMap(item => item.notes.map(note => note.id)))
+    return nodes.value
+      .filter(item => !animatingNotes.has(item.id) || item.id === draggedId)
+      .map(item => ({ ...nodeBox(flow.findNode(item.id) ?? item), group: nodeGroups.get(item.id) ?? item.id }))
+  }
+
+  function startPhysics(boxes: ReturnType<typeof physicsBoxes>, draggedId?: string) {
+    physics = createDragPhysics(
+      boxes, edges.value, draggedId, () => magneticField.value,
+      (id, position) => {
+        const current = flow.findNode(id)
+        if (!current || (current.position.x === position.x && current.position.y === position.y)) return
+        flow.updateNode(id, { position })
+        positions.set(id, position)
+      },
+      () => { physics = undefined },
+    )
+    return physics
+  }
+
+  function relaxMagneticField() {
+    if (!magneticField.value || physics || gathering.value || draggingId.value || tweens.size) return
+    const boxes = physicsBoxes()
+    if (hasMagneticContact(boxes)) startPhysics(boxes).relax()
+  }
+
+  watch(magneticField, relaxMagneticField)
+  onMounted(relaxMagneticField)
+
   function cancelBranch(topic: Topic) {
     const generation = (generations.get(topic.id) ?? 0) + 1
     generations.set(topic.id, generation)
@@ -122,7 +155,10 @@ export function useWorkspaceGraph() {
       progress.value = 1
       move()
       tweens.delete(topic.id)
-      if (open) remember(topic)
+      if (open) {
+        remember(topic)
+        relaxMagneticField()
+      }
       else {
         edges.value = edges.value.filter(edge => edge.source !== topic.id)
         nodes.value = nodes.value.filter(node => !ids.has(node.id))
@@ -141,28 +177,15 @@ export function useWorkspaceGraph() {
     stopPhysics()
     draggingId.value = node.id
     const topic = topics.find(item => item.id === node.id || item.notes.some(note => note.id === node.id))
-    if (!topic || !expanded.has(topic.id)) return
-    cancelBranch(topic)
-    const points = new Map<string, XYPosition>()
-    for (const id of [topic.id, ...topic.notes.map(note => note.id)]) {
-      const current = flow.findNode(id)
-      if (!current) continue
-      opacities.set(id, 1)
-      flow.updateNode(id, { style: { opacity: 1 }, draggable: true })
-      points.set(id, { ...current.position })
+    if (!topic) return
+    if (expanded.has(topic.id)) {
+      cancelBranch(topic)
+      for (const note of topic.notes) {
+        opacities.set(note.id, 1)
+        flow.updateNode(note.id, { style: { opacity: 1 }, draggable: true })
+      }
     }
-    physics = createDragPhysics(
-      points, branchEdges(topic), node.id,
-      (id, position) => {
-        flow.updateNode(id, { position })
-        positions.set(id, position)
-      },
-      () => {
-        physics = undefined
-        remember(topic)
-      },
-    )
-    physics?.drag(node.position)
+    startPhysics(physicsBoxes(node.id), node.id).drag(node.position)
   }
 
   function dragNode({ node }: { node: Node }) {
@@ -272,6 +295,7 @@ export function useWorkspaceGraph() {
       render(1)
       gatherTween = undefined
       gathering.value = false
+      relaxMagneticField()
     }
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) finish()
     else gatherTween = gsap.to(progress, { value: 1, duration: 2.15, ease: 'none', onUpdate: () => render(progress.value), onComplete: finish })

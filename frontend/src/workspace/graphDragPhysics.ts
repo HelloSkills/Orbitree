@@ -1,25 +1,24 @@
-import { forceCollide, forceLink, forceSimulation, type SimulationLinkDatum, type SimulationNodeDatum } from 'd3-force'
+import { forceLink, forceSimulation, type SimulationLinkDatum, type SimulationNodeDatum } from 'd3-force'
 import type { XYPosition } from '@vue-flow/core'
+import { separateGraphBoxes } from './graphCollision'
+import { applyMagneticField, type FieldBox } from './graphMagneticField'
 
-interface Orb extends SimulationNodeDatum {
-  id: string
-  x: number
-  y: number
-}
+type Orb = FieldBox & SimulationNodeDatum & { coastUntil?: number }
 interface Spring extends SimulationLinkDatum<Orb> {
   length: number
 }
 
 export function createDragPhysics(
-  positions: ReadonlyMap<string, XYPosition>,
+  boxes: FieldBox[],
   links: ReadonlyArray<{ source: string; target: string }>,
-  draggedId: string,
+  draggedId: string | undefined,
+  magneticField: () => boolean,
   move: (id: string, position: XYPosition) => void,
   settle: () => void,
 ) {
-  const orbs = [...positions].map(([id, position]): Orb => ({ id, ...position }))
+  const orbs: Orb[] = boxes.map(box => ({ ...box }))
+  const positions = new Map(boxes.map(box => [box.id, box]))
   const grabbed = orbs.find(orb => orb.id === draggedId)
-  if (!grabbed) return
 
   const springs: Spring[] = []
   for (const { source, target } of links) {
@@ -27,39 +26,144 @@ export function createDragPhysics(
     const b = positions.get(target)
     if (a && b) springs.push({ source, target, length: Math.max(68, Math.hypot(a.x - b.x, a.y - b.y)) })
   }
-  grabbed.fx = grabbed.x
-  grabbed.fy = grabbed.y
-  let held = true
+  if (grabbed) {
+    grabbed.fx = grabbed.x
+    grabbed.fy = grabbed.y
+  }
+  let held = Boolean(grabbed)
+  let lastSample = performance.now()
+  let pointerVelocity = { x: 0, y: 0 }
+  const lastImpact = new Map<string, number>()
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  function samplePointer(position: XYPosition, origin: XYPosition, now: number) {
+    const dx = position.x - origin.x
+    const dy = position.y - origin.y
+    if (Math.hypot(dx, dy) < 0.01) return
+    const elapsed = Math.max(8, now - lastSample)
+    const sample = (delta: number) => Math.max(-42, Math.min(42, delta * 16.67 / elapsed))
+    const blend = 1 - Math.exp(-elapsed / 12)
+    pointerVelocity = {
+      x: pointerVelocity.x + (sample(dx) - pointerVelocity.x) * blend,
+      y: pointerVelocity.y + (sample(dy) - pointerVelocity.y) * blend,
+    }
+    lastSample = now
+  }
+
+  function startCoast(orb: Orb, speed: number, now: number) {
+    if (reducedMotion || speed < 1.15) return
+    orb.coastUntil = Math.max(orb.coastUntil ?? 0, now + Math.min(1460, 800 + speed * 49))
+    simulation.alpha(Math.max(simulation.alpha(), 0.38))
+  }
+
+  function transferImpact(a: Orb, b: Orb, axis: 'x' | 'y', direction: number, now: number) {
+    const firstHeld = held && a === grabbed
+    const secondHeld = held && b === grabbed
+    const velocityKey = axis === 'x' ? 'vx' : 'vy'
+    const handSpeed = pointerVelocity[axis] * Math.exp(-(now - lastSample) / 42)
+    const firstSpeed = firstHeld ? handSpeed : a[velocityKey] ?? 0
+    const secondSpeed = secondHeld ? handSpeed : b[velocityKey] ?? 0
+    const approach = (firstSpeed - secondSpeed) * direction
+    if (approach < 0.55) return
+
+    if (firstHeld || secondHeld) {
+      const neighbour = firstHeld ? b : a
+      if (now - (lastImpact.get(neighbour.id) ?? -Infinity) < 115) return
+      lastImpact.set(neighbour.id, now)
+      const limit = reducedMotion ? 5 : 13
+      const kick = Math.min(limit, 1.1 + approach * 0.47)
+      const sign = firstHeld ? direction : -direction
+      neighbour[velocityKey] = sign * Math.min(limit, Math.max(0, (neighbour[velocityKey] ?? 0) * sign) + kick)
+      const tangent = axis === 'x' ? 'y' : 'x'
+      const tangentVelocity = tangent === 'x' ? 'vx' : 'vy'
+      if (!reducedMotion) neighbour[tangentVelocity] = (neighbour[tangentVelocity] ?? 0) * 0.45
+        + Math.max(-kick * 0.62, Math.min(kick * 0.62, pointerVelocity[tangent] * 0.25))
+      startCoast(neighbour, kick, now)
+    } else {
+      const kick = Math.min(13, approach * 0.56) * direction
+      a[velocityKey] = firstSpeed - kick
+      b[velocityKey] = secondSpeed + kick
+      if ((a.coastUntil ?? 0) > now && firstSpeed * direction > secondSpeed * -direction) {
+        startCoast(b, Math.abs(kick), now)
+      } else if ((b.coastUntil ?? 0) > now) {
+        startCoast(a, Math.abs(kick), now)
+      }
+    }
+  }
+
+  function resolveCollisions() {
+    const now = performance.now()
+    separateGraphBoxes(orbs, held ? grabbed?.id : undefined, undefined, (a, b, axis, direction) => {
+      transferImpact(a, b, axis, direction, now)
+    })
+    for (const orb of orbs) {
+      if (!held || orb !== grabbed) move(orb.id, { x: orb.x, y: orb.y })
+    }
+  }
+  const springForce = forceLink<Orb, Spring>(springs).id(orb => orb.id).distance(link => link.length).strength(0.42)
+  function applyMotion(alpha: number) {
+    const now = performance.now()
+    const drift = orbs.map(orb => ({
+      vx: orb.vx ?? 0,
+      vy: orb.vy ?? 0,
+      weight: Math.max(0, Math.min(1, ((orb.coastUntil ?? 0) - now) / 530)),
+    }))
+    springForce(alpha)
+    orbs.forEach((orb, index) => {
+      const { vx, vy, weight } = drift[index]
+      // A struck node keeps most of its momentum while the branches catch up.
+      const springWeight = 1 - 0.93 * weight
+      const retention = reducedMotion ? 0.28 : 0.62 + 0.34 * weight
+      orb.vx = (vx + ((orb.vx ?? 0) - vx) * springWeight) * retention
+      orb.vy = (vy + ((orb.vy ?? 0) - vy) * springWeight) * retention
+    })
+    if (magneticField()) applyMagneticField(orbs, held ? grabbed?.id : undefined)
+  }
+
   const simulation = forceSimulation(orbs)
     .stop()
-    .force('links', forceLink<Orb, Spring>(springs).id(orb => orb.id).distance(link => link.length).strength(0.42))
-    .force('collision', forceCollide<Orb>(orb => orb.id === draggedId ? 42 : 32).strength(0.85))
-    .velocityDecay(reducedMotion ? 0.72 : 0.48)
+    .force('motion', Object.assign(applyMotion, { initialize: springForce.initialize?.bind(springForce) }))
+    .velocityDecay(0)
     .alpha(0.56)
-    .alphaTarget(0.46)
-    .alphaDecay(reducedMotion ? 0.22 : 0.05)
+    .alphaTarget(held ? 0.46 : 0)
+    .alphaDecay(reducedMotion ? 0.22 : 0.028)
     .alphaMin(0.018)
-    .on('tick', () => {
-      for (const orb of orbs) {
-        if (!held || orb !== grabbed) move(orb.id, { x: orb.x, y: orb.y })
-      }
-    })
+    .on('tick', resolveCollisions)
     .on('end', settle)
 
   return {
+    relax() {
+      simulation.restart()
+    },
     drag(position: XYPosition) {
+      if (!grabbed) return
       // Vue Flow owns the pointer-held node. D3 transmits its movement to its neighbours.
+      samplePointer(position, grabbed, performance.now())
       grabbed.fx = position.x
       grabbed.fy = position.y
+      grabbed.x = position.x
+      grabbed.y = position.y
+      resolveCollisions()
       simulation.restart()
     },
     release(position: XYPosition) {
+      if (!grabbed) return
+      const now = performance.now()
+      samplePointer(position, grabbed, now)
+      const idleTime = now - lastSample
+      const freshness = idleTime < 140 ? Math.exp(-Math.max(0, idleTime - 18) / 48) : 0
+      const measuredSpeed = Math.hypot(pointerVelocity.x, pointerVelocity.y)
+      const throwSpeed = reducedMotion ? 0 : Math.min(24, measuredSpeed * freshness * 0.83)
       held = false
       grabbed.x = position.x
       grabbed.y = position.y
       grabbed.fx = null
       grabbed.fy = null
+      if (throwSpeed >= 1.55) {
+        grabbed.vx = pointerVelocity.x / measuredSpeed * throwSpeed
+        grabbed.vy = pointerVelocity.y / measuredSpeed * throwSpeed
+        startCoast(grabbed, throwSpeed, now)
+      }
       simulation.alphaTarget(0).restart()
     },
     stop() {

@@ -6,15 +6,17 @@ import { topics, type DemoNote } from './demo'
 import AppearanceSettings from './AppearanceSettings.vue'
 import ArcEdge from './ArcEdge.vue'
 import { useAppearance } from './useAppearance'
+import { useGraphBreathing } from './useGraphBreathing'
+import { nodeBox } from './graphCollision'
 import { useWorkspaceGraph } from './useWorkspaceGraph'
 import '@vue-flow/core/dist/style.css'
 import './workspace.css'
 
 defineProps<{ userName?: string }>()
 const {
-  theme, palette, background, imageUrl, error, busy, animatedEdges, edgeSpeed,
-  setTheme, setPalette, setBackground, setAnimatedEdges, setEdgeSpeed,
-  upload,
+  theme, palette, background, imageUrl, error, busy, animatedEdges, edgeSpeed, breathing, breathingStrength,
+  magneticField, setTheme, setPalette, setBackground, setAnimatedEdges, setEdgeSpeed,
+  setBreathing, setBreathingStrength, setMagneticField, upload,
 } = useAppearance()
 const edgeDashStyle = computed(() => {
   const slowDuration = 6
@@ -39,8 +41,12 @@ const imageOpen = ref(false)
 const {
   flow, nodes, edges, expanded, draggingId, gathering, gatherTopics, cancelGather,
   toggleTopic, noteTarget, startDrag, dragNode, endDrag, canClickNode,
-} = useWorkspaceGraph()
+} = useWorkspaceGraph(magneticField)
 const { dimensions, findNode, fitView, setCenter, viewport } = flow
+const { offset: breathingOffset, nodeMotionStyle } = useGraphBreathing(
+  breathing, breathingStrength, computed(() => Boolean(draggingId.value || gathering.value)),
+  () => nodes.value.map(node => nodeBox(findNode(node.id) ?? node)),
+)
 const graphBackgroundStyle = computed(() => {
   if (background.value === 'custom' && imageUrl.value) {
     return { '--custom-background': `url(${imageUrl.value})` }
@@ -132,9 +138,10 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <button :aria-pressed="mobilePanel === 'detail'" @click="togglePanel('detail')">Заметка</button>
       </div>
       <AppearanceSettings :theme="theme" :palette="palette" :background="background" :image-url="imageUrl" :error="error" :busy="busy"
-        :animated-edges="animatedEdges" :edge-speed="edgeSpeed"
+        :animated-edges="animatedEdges" :edge-speed="edgeSpeed" :breathing="breathing" :breathing-strength="breathingStrength"
+        :magnetic-field="magneticField" @magnetic-field="setMagneticField"
         @theme="setTheme" @palette="setPalette" @background="setBackground" @upload="upload"
-        @animated-edges="setAnimatedEdges" @edge-speed="setEdgeSpeed" />
+        @animated-edges="setAnimatedEdges" @edge-speed="setEdgeSpeed" @breathing="setBreathing" @breathing-strength="setBreathingStrength" />
       </div>
     </div>
 
@@ -167,10 +174,12 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           :delete-key-code="null" :node-drag-threshold="4" fit-view-on-init
           @node-drag-start="startDrag" @node-drag="dragNode" @node-drag-stop="endDrag">
           <Background v-if="background !== 'space'" :gap="24" :pattern-color="gridColor" />
-          <template #edge-arc="edge"><ArcEdge v-bind="edge" /></template>
+          <template #edge-arc="edge">
+            <ArcEdge v-bind="edge" :source-offset="breathingOffset(edge.source)" :target-offset="breathingOffset(edge.target)" />
+          </template>
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />
-            <button class="topic-node" :class="{ 'topic-completed': completedTopics.has(data.id) }"
+            <button class="topic-node" :class="{ 'topic-completed': completedTopics.has(data.id) }" :style="nodeMotionStyle(data.id)"
               :aria-expanded="expanded.has(data.id)" @click="canClickNode() && toggleTopic(data.id)">
               <span>{{ data.title }}</span>
               <small>{{ data.notes.length }} заметки</small>
@@ -184,7 +193,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           </template>
           <template #node-note="{ data }">
             <Handle type="target" :position="Position.Left" class="graph-handle" />
-            <button class="note-node" :class="{ attachment: data.image, selected: activeNote.id === data.id, completed: completed.has(data.id) }"
+            <button class="note-node" :class="{ attachment: data.image, selected: activeNote.id === data.id, completed: completed.has(data.id) }" :style="nodeMotionStyle(data.id)"
               :aria-pressed="activeNote.id === data.id" @click="canClickNode() && selectNote(data)">
               <span v-if="data.image || completed.has(data.id)" class="note-symbol">{{ completed.has(data.id) ? '✓' : '▧' }}</span>
               <span class="node-label">{{ data.title }}</span>
