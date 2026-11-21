@@ -1,6 +1,16 @@
 name: orbitree
 
 services:
+  backend:
+    build: ./backend
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    volumes:
+      - user_data:/app/data
+    restart: unless-stopped
+    logging:
+      driver: local
+
   frontend:
     build: ./frontend
     ports:
@@ -23,3 +33,6 @@ services:
         condition: service_healthy
     logging:
       driver: local
+
+volumes:
+  user_data:
