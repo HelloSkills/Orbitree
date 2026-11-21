@@ -1,24 +1,21 @@
 <script setup lang="ts">
 import { useTelegramWebApp } from './WebApp'
 import { useTelegramLogin } from './WebApp/useTelegramLogin'
+import Workspace from './workspace/Workspace.vue'
 
 const { initData } = useTelegramWebApp()
 const { profile, status, errorMessage, login } = useTelegramLogin(initData)
 </script>
 
 <template>
-  <div class="app">
+  <Workspace v-if="status === 'ready' || status === 'outside'" :user-name="profile?.user.firstName" />
+  <div v-else class="app">
     <div class="app-title">Orbitree</div>
-    <template v-if="status === 'ready' && profile">
-      <div>Привет, {{ profile.user.firstName }}!</div>
-      <div>{{ profile.isNew ? 'Профиль создан.' : 'Профиль найден.' }}</div>
-    </template>
-    <div v-else-if="status === 'loading'" role="status">Подтверждаем вход…</div>
+    <div v-if="status === 'loading'" role="status">Подтверждаем вход…</div>
     <template v-else-if="status === 'error'">
       <div role="status">{{ errorMessage }}</div>
       <div><button type="button" @click="login">Повторить</button></div>
     </template>
-    <div v-else>Открой Orbitree в Telegram, чтобы загрузить профиль.</div>
   </div>
 </template>
 
