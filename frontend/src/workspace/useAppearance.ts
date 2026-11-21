@@ -6,10 +6,24 @@ export const backgrounds = [
   { id: 'plain', label: 'Без фона' },
 ] as const
 type Background = typeof backgrounds[number]['id'] | 'custom'
+export const palettes = [
+  { id: 'standard', label: 'Стандартная' },
+  { id: 'rose', label: 'Розовый кварц' },
+  { id: 'neon', label: 'Неоновый импульс' },
+  { id: 'blue', label: 'Лазурь' },
+  { id: 'mono', label: 'Монохром' },
+  { id: 'ember', label: 'Синий закат' },
+] as const
+export type AppearancePalette = typeof palettes[number]['id']
 export type { Theme as AppearanceTheme, Background as AppearanceBackground }
 
 const settingsKey = 'orbitree:appearance'
 const imageKey = 'graph-background'
+const defaultEdgeSpeed = 80
+
+function normalizeEdgeSpeed(value: number) {
+  return Number.isFinite(value) ? Math.max(1, Math.min(100, Math.round(value))) : defaultEdgeSpeed
+}
 
 function imageStore<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -28,15 +42,21 @@ function imageStore<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore)
 
 export function useAppearance() {
   const theme = ref<Theme>('dark')
+  const palette = ref<AppearancePalette>('standard')
   const background = ref<Background>('space')
   const imageUrl = ref('')
   const error = ref('')
   const busy = ref(false)
+  const animatedEdges = ref(true)
+  const edgeSpeed = ref(defaultEdgeSpeed)
   let disposed = false
 
   function save() {
     try {
-      localStorage.setItem(settingsKey, JSON.stringify({ theme: theme.value, background: background.value }))
+      localStorage.setItem(settingsKey, JSON.stringify({
+        theme: theme.value, palette: palette.value, background: background.value,
+        animatedEdges: animatedEdges.value, edgeSpeed: edgeSpeed.value,
+      }))
     } catch {
       error.value = 'Настройки доступны только в текущем сеансе.'
     }
@@ -51,6 +71,24 @@ export function useAppearance() {
   function setBackground(value: Background) {
     error.value = ''
     background.value = value
+    save()
+  }
+
+  function setPalette(value: AppearancePalette) {
+    error.value = ''
+    palette.value = value
+    save()
+  }
+
+  function setAnimatedEdges(value: boolean) {
+    error.value = ''
+    animatedEdges.value = value
+    save()
+  }
+
+  function setEdgeSpeed(value: number) {
+    error.value = ''
+    edgeSpeed.value = normalizeEdgeSpeed(value)
     save()
   }
 
@@ -90,10 +128,16 @@ export function useAppearance() {
 
   onMounted(async () => {
     try {
-      const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Partial<{ theme: Theme; background: Background }>
+      const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Partial<{
+        theme: Theme; palette: AppearancePalette; background: Background; animatedEdges: boolean; edgeSpeed: number
+      }>
       if (saved.theme === 'light' || saved.theme === 'dark') theme.value = saved.theme
+      const savedPalette = palettes.find(item => item.id === saved.palette)
+      if (savedPalette) palette.value = savedPalette.id
       const choice = saved.background
       if (choice && (choice === 'custom' || backgrounds.some(item => item.id === choice))) background.value = choice
+      if (typeof saved.animatedEdges === 'boolean') animatedEdges.value = saved.animatedEdges
+      if (typeof saved.edgeSpeed === 'number') edgeSpeed.value = normalizeEdgeSpeed(saved.edgeSpeed)
     } catch {
       // Use the defaults when browser preferences are unavailable.
     }
@@ -111,5 +155,9 @@ export function useAppearance() {
     if (imageUrl.value) URL.revokeObjectURL(imageUrl.value)
   })
 
-  return { theme, background, imageUrl, error, busy, setTheme, setBackground, upload }
+  return {
+    theme, palette, background, imageUrl, error, busy, animatedEdges, edgeSpeed,
+    setTheme, setPalette, setBackground, setAnimatedEdges, setEdgeSpeed,
+    upload,
+  }
 }

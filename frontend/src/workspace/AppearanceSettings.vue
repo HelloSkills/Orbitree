@@ -1,10 +1,17 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { backgrounds, type AppearanceBackground, type AppearanceTheme } from './useAppearance'
+import { onMounted, onUnmounted, ref } from 'vue'
+import { backgrounds, palettes, type AppearanceBackground, type AppearancePalette, type AppearanceTheme } from './useAppearance'
 
-defineProps<{ theme: AppearanceTheme; background: AppearanceBackground; imageUrl: string; error: string; busy: boolean }>()
-const emit = defineEmits<{ theme: [AppearanceTheme]; background: [AppearanceBackground]; upload: [File] }>()
+defineProps<{
+  theme: AppearanceTheme; palette: AppearancePalette; background: AppearanceBackground; imageUrl: string; error: string; busy: boolean
+  animatedEdges: boolean; edgeSpeed: number
+}>()
+const emit = defineEmits<{
+  theme: [AppearanceTheme]; palette: [AppearancePalette]; background: [AppearanceBackground]; upload: [File]
+  animatedEdges: [boolean]; edgeSpeed: [number]
+}>()
 const open = ref(false)
+const container = ref<HTMLDivElement>()
 const trigger = ref<HTMLButtonElement>()
 const picker = ref<HTMLInputElement>()
 
@@ -20,10 +27,17 @@ function close() {
   open.value = false
   trigger.value?.focus()
 }
+
+function closeOutside(event: MouseEvent) {
+  if (open.value && container.value && !event.composedPath().includes(container.value)) open.value = false
+}
+
+onMounted(() => document.addEventListener('click', closeOutside, true))
+onUnmounted(() => document.removeEventListener('click', closeOutside, true))
 </script>
 
 <template>
-  <div class="appearance" @keydown.esc.stop="close">
+  <div ref="container" class="appearance" @keydown.esc.stop="close">
     <button ref="trigger" class="appearance-trigger" type="button" :aria-expanded="open" aria-controls="orbitree-appearance" @click="open = !open">
       <span aria-hidden="true">◐</span> <span class="appearance-label">Оформление</span>
       <span class="appearance-short">Тема</span>
@@ -33,6 +47,12 @@ function close() {
       <div class="appearance-modes">
         <button type="button" :aria-pressed="theme === 'light'" @click="emit('theme', 'light')">Светлая</button>
         <button type="button" :aria-pressed="theme === 'dark'" @click="emit('theme', 'dark')">Тёмная</button>
+      </div>
+      <div class="appearance-title">Палитра</div>
+      <div class="appearance-palettes">
+        <button v-for="item in palettes" :key="item.id" type="button" :aria-pressed="palette === item.id" @click="emit('palette', item.id)">
+          <span class="palette-swatch" :data-palette="item.id" aria-hidden="true"></span>{{ item.label }}
+        </button>
       </div>
       <div class="appearance-title">Фон холста</div>
       <div class="appearance-options">
@@ -44,6 +64,16 @@ function close() {
       <button v-if="imageUrl" type="button" :disabled="busy" :aria-pressed="background === 'custom'" @click="emit('background', 'custom')">Мой фон</button>
       <button type="button" class="appearance-upload" :disabled="busy" @click="picker?.click()">{{ busy ? 'Загрузка…' : 'Загрузить изображение' }}</button>
       <input ref="picker" type="file" accept="image/*" hidden @change="pickImage">
+      <div class="appearance-title">Связи графа</div>
+      <label class="appearance-toggle">
+        <input type="checkbox" :checked="animatedEdges" @change="emit('animatedEdges', ($event.currentTarget as HTMLInputElement).checked)">
+        Анимированный пунктир
+      </label>
+      <label v-if="animatedEdges" class="appearance-speed">
+        <span>Скорость <span>{{ edgeSpeed }}%</span></span>
+        <input type="range" min="1" max="100" step="1" :value="edgeSpeed" :aria-valuetext="`${edgeSpeed}%`"
+          @input="emit('edgeSpeed', ($event.currentTarget as HTMLInputElement).valueAsNumber)">
+      </label>
       <div v-if="error" class="appearance-error" role="status">{{ error }}</div>
     </div>
   </div>

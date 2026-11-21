@@ -11,7 +11,17 @@ import '@vue-flow/core/dist/style.css'
 import './workspace.css'
 
 defineProps<{ userName?: string }>()
-const { theme, background, imageUrl, error, busy, setTheme, setBackground, upload } = useAppearance()
+const {
+  theme, palette, background, imageUrl, error, busy, animatedEdges, edgeSpeed,
+  setTheme, setPalette, setBackground, setAnimatedEdges, setEdgeSpeed,
+  upload,
+} = useAppearance()
+const edgeDashStyle = computed(() => {
+  const slowDuration = 6
+  const fastDuration = 0.82 / 1.18
+  const progress = (edgeSpeed.value - 1) / 99
+  return { '--edge-dash-duration': `${slowDuration * (fastDuration / slowDuration) ** progress}s` }
+})
 const gridColor = computed(() => {
   if (background.value === 'plain' && theme.value === 'light') return '#66718b65'
   return '#e7e1ff45'
@@ -106,7 +116,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
 </script>
 
 <template>
-  <div class="workspace" :data-mobile-panel="mobilePanel" :data-theme="theme">
+  <div class="workspace" :data-mobile-panel="mobilePanel" :data-theme="theme" :data-palette="palette">
     <div class="workspace-bar">
       <div class="workspace-brand"><span class="brand-mark">◉</span> Orbitree <span class="workspace-demo">{{ userName || 'Макет' }}</span></div>
       <div class="workspace-tools">
@@ -118,8 +128,10 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <button :aria-pressed="mobilePanel === 'tree'" @click="togglePanel('tree')">Дерево</button>
         <button :aria-pressed="mobilePanel === 'detail'" @click="togglePanel('detail')">Заметка</button>
       </div>
-      <AppearanceSettings :theme="theme" :background="background" :image-url="imageUrl" :error="error" :busy="busy"
-        @theme="setTheme" @background="setBackground" @upload="upload" />
+      <AppearanceSettings :theme="theme" :palette="palette" :background="background" :image-url="imageUrl" :error="error" :busy="busy"
+        :animated-edges="animatedEdges" :edge-speed="edgeSpeed"
+        @theme="setTheme" @palette="setPalette" @background="setBackground" @upload="upload"
+        @animated-edges="setAnimatedEdges" @edge-speed="setEdgeSpeed" />
       </div>
     </div>
 
@@ -129,7 +141,8 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <div v-for="topic in topics" :key="topic.id" class="tree-group">
           <button class="tree-topic" :aria-expanded="expanded.has(topic.id)" @click="toggleTopic(topic.id)">
             <span class="tree-chevron" :class="{ open: expanded.has(topic.id) }">›</span>
-            {{ topic.title }} <span class="tree-count">{{ topic.notes.length }}</span>
+            {{ topic.title }}
+            <span class="tree-count">{{ topic.notes.length }}</span>
           </button>
           <div class="tree-branch" :class="{ open: expanded.has(topic.id) }" :inert="!expanded.has(topic.id)">
             <div class="tree-branch-inner">
@@ -142,8 +155,8 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         </div>
       </div>
 
-      <div class="workspace-graph" :data-background="background" :style="graphBackgroundStyle"
-        :class="{ 'graph-is-dragging': draggingId || gathering }"
+      <div class="workspace-graph" :data-background="background" :style="[graphBackgroundStyle, edgeDashStyle]"
+        :class="{ 'graph-is-dragging': draggingId || gathering, 'graph-animated-edges': animatedEdges }"
         @pointerdown.capture="cancelGather" @wheel.capture="cancelGather">
         <VueFlow id="orbitree-workspace" v-model:nodes="nodes" v-model:edges="edges"
           :min-zoom="0.2" :max-zoom="2.5" :nodes-connectable="false" :elements-selectable="false"
@@ -153,7 +166,8 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           <template #edge-arc="edge"><ArcEdge v-bind="edge" /></template>
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />
-            <button class="topic-node" :aria-expanded="expanded.has(data.id)" @click="canClickNode() && toggleTopic(data.id)">
+            <button class="topic-node"
+              :aria-expanded="expanded.has(data.id)" @click="canClickNode() && toggleTopic(data.id)">
               <span>{{ data.title }}</span>
               <small>{{ data.notes.length }} заметки</small>
             </button>
