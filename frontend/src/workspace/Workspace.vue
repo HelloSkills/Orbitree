@@ -48,7 +48,7 @@ const detailVisible = ref(true)
 const mobilePanel = ref<'graph' | 'tree' | 'detail'>('graph')
 const imageOpen = ref(false)
 const {
-  flow, nodes, edges, expanded, draggingId, gathering, gatherTopics, cancelGather, stopPhysics,
+  flow, nodes, edges, expanded, draggingId, gathering, branchAnimating, gatherTopics, cancelGather, stopPhysics,
   toggleTopic, noteTarget, startDrag, dragNode, endDrag, canClickNode,
 } = useWorkspaceGraph(magneticField, shownTopics)
 const { dimensions, findNode, fitView, setCenter, viewport } = flow
@@ -72,6 +72,7 @@ const {
 const { offset: breathingOffset } = useGraphBreathing(
   breathing, breathingStrength, computed(() => Boolean(draggingId.value || gathering.value || blackHoleActive.value)),
   () => nodes.value.map(node => nodeBox(findNode(node.id) ?? node)),
+  branchAnimating,
 )
 
 function handleGraphPointer(event: PointerEvent) {

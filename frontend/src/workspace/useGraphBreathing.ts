@@ -7,6 +7,7 @@ export function useGraphBreathing(
   strength: Readonly<Ref<number>>,
   paused: Readonly<Ref<boolean>>,
   getBoxes: () => GraphBox[],
+  collisionsPaused: Readonly<Ref<boolean>>,
 ) {
   const motion = shallowRef({ time: 0, amplitude: 0, variation: 0 })
   let request = 0
@@ -71,7 +72,7 @@ export function useGraphBreathing(
       const delta = driftOffset(box.id, current)
       return { ...box, x: box.x + delta.x, y: box.y + delta.y }
     })
-    separateGraphBoxes(animated, undefined, rest)
+    if (!collisionsPaused.value) separateGraphBoxes(animated, undefined, rest)
     animated.forEach((box, index) => result.set(box.id, { x: box.x - rest[index].x, y: box.y - rest[index].y }))
     return result
   })

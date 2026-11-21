@@ -1,4 +1,4 @@
-import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type Ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type Ref } from 'vue'
 import { useVueFlow, type Edge, type Node, type XYPosition } from '@vue-flow/core'
 import { gsap } from 'gsap'
 import { topics, type DemoNote } from './demo'
@@ -16,6 +16,8 @@ export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>, visible
   const expanded = reactive(new Set(['cards']))
   const positions = new Map<string, XYPosition>()
   const tweens = new Map<string, gsap.core.Tween>()
+  const transitioningTopics = reactive(new Set<string>())
+  const branchAnimating = computed(() => transitioningTopics.size > 0)
   const generations = new Map<string, number>()
   const opacities = new Map<string, number>()
   const nodes = ref<Node[]>([])
@@ -121,7 +123,7 @@ export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>, visible
   }
 
   function relaxMagneticField() {
-    if (!magneticField.value || physics || gathering.value || draggingId.value || tweens.size) return
+    if (!magneticField.value || physics || gathering.value || draggingId.value || branchAnimating.value) return
     const boxes = physicsBoxes()
     if (hasMagneticContact(boxes)) startPhysics(boxes).relax()
   }
@@ -134,6 +136,7 @@ export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>, visible
     generations.set(topic.id, generation)
     tweens.get(topic.id)?.kill()
     tweens.delete(topic.id)
+    transitioningTopics.delete(topic.id)
     return generation
   }
 
@@ -142,6 +145,7 @@ export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>, visible
     cancelGather()
     stopPhysics()
     const generation = cancelBranch(topic)
+    transitioningTopics.add(topic.id)
     const ids = new Set(topic.notes.map(note => note.id))
     const home = rootCenterForNote(topic)
     const starts = topic.notes.map(note => ({ ...(flow.findNode(note.id)?.position ?? home) }))
@@ -150,14 +154,16 @@ export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>, visible
 
     if (open) {
       const shown = new Set(nodes.value.map(node => node.id))
-      nodes.value = [...nodes.value, ...topic.notes.filter(note => !shown.has(note.id)).map(note => noteNode(note, home, 0))]
+      const appearing = topic.notes.filter(note => !shown.has(note.id))
+        .map(note => ({ ...noteNode(note, home, 0), draggable: false }))
+      nodes.value = [...nodes.value, ...appearing]
       edges.value = [...edges.value.filter(edge => edge.source !== topic.id), ...branchEdges(topic)]
     }
     await nextTick()
     if (generations.get(topic.id) !== generation) return
 
     const progress = { value: 0 }
-    const move = () => {
+    const move = (settled = false) => {
       const closeTarget = rootCenterForNote(topic)
       topic.notes.forEach((note, index) => {
         const delay = index * 0.055
@@ -169,22 +175,22 @@ export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>, visible
         flow.updateNode(note.id, {
           position: { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t },
           style: { opacity },
-          draggable: open,
+          draggable: open && settled,
         })
       })
     }
     const finish = () => {
       progress.value = 1
-      move()
+      move(true)
       tweens.delete(topic.id)
       if (open) {
         remember(topic)
-        relaxMagneticField()
       }
       else {
         edges.value = edges.value.filter(edge => edge.source !== topic.id)
         nodes.value = nodes.value.filter(node => !ids.has(node.id))
       }
+      transitioningTopics.delete(topic.id)
     }
 
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -198,6 +204,7 @@ export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>, visible
     cancelGather()
     stopPhysics()
     draggingId.value = node.id
+    if (branchAnimating.value) return
     const topic = topics.find(item => item.id === node.id || item.notes.some(note => note.id === node.id))
     if (!topic) return
     if (expanded.has(topic.id)) {
@@ -331,7 +338,7 @@ export function useWorkspaceGraph(magneticField: Readonly<Ref<boolean>>, visible
   })
 
   return {
-    flow, nodes, edges, expanded, draggingId, gathering, gatherTopics, cancelGather, stopPhysics,
+    flow, nodes, edges, expanded, draggingId, gathering, branchAnimating, gatherTopics, cancelGather, stopPhysics,
     toggleTopic, noteTarget, startDrag, dragNode, endDrag,
     canClickNode: () => performance.now() - lastDragEnd > 150,
   }
