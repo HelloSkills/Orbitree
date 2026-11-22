@@ -619,7 +619,9 @@ function toggleDesktop(panel: 'tree' | 'detail') {
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 13h11l1-13M9 7V4h6v3" /></svg>
                 </button>
                 <button v-if="!wormholeOpen" class="topic-add-note nodrag nopan" type="button" :aria-label="`Добавить заметку в ${data.title}`"
-                  @pointerdown.stop @mousedown.stop @click.stop="beginCreateNote(data.id, $event)"><span aria-hidden="true">+</span></button>
+                  @pointerdown.stop @mousedown.stop @click.stop="beginCreateNote(data.id, $event)">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                </button>
               </div>
             </div>
           </template>
@@ -636,7 +638,9 @@ function toggleDesktop(panel: 'tree' | 'detail') {
               </button>
               <button v-if="!wormholeOpen" type="button" class="note-completion-action nodrag nopan"
                 :aria-label="completed.has(data.id) ? 'Вернуть заметку в работу' : 'Завершить заметку'"
-                :aria-pressed="completed.has(data.id)" @pointerdown.stop @mousedown.stop @click.stop="toggleNoteComplete(data.id)">✓</button>
+                :aria-pressed="completed.has(data.id)" @pointerdown.stop @mousedown.stop @click.stop="toggleNoteComplete(data.id)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" /></svg>
+              </button>
               <span v-else class="note-completion-badge" aria-label="Заметка завершена">✓</span>
               <button v-if="!wormholeOpen" type="button" class="node-delete-action note-delete-action nodrag nopan"
                 :aria-label="`Удалить заметку ${data.title}`" title="Удалить заметку"

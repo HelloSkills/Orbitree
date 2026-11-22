@@ -114,7 +114,7 @@
   opacity: 0; transform: translateX(-50%) scale(.78); pointer-events: none;
   transition: opacity 220ms ease, transform 220ms ease, border-color 220ms ease, background-color 220ms ease, color 220ms ease;
 }
-.topic-add-note span { display: grid; place-items: center; width: 14px; height: 14px; font-size: 16px; line-height: 14px; }
+.workspace button.topic-add-note svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .vue-flow__node:hover .topic-add-note, .vue-flow__node:focus-within .topic-add-note { opacity: 1; transform: translateX(-50%) scale(1); pointer-events: auto; }
 .workspace button.topic-add-note:hover, .workspace button.topic-add-note:focus-visible {
   border-color: var(--success); background: color-mix(in srgb, var(--success) 12%, var(--surface)); color: var(--success);
@@ -143,9 +143,10 @@
 .topic-check-enter-active { transition-delay: 760ms; }
 .topic-check-enter-from, .topic-check-leave-to { opacity: 0; transform: scale(.72); }
 .note-completion-badge, .note-completion-action {
-  right: -5px; bottom: -5px; width: 28px; height: 28px; box-sizing: border-box; font-size: 14px;
+  right: -5px; bottom: -5px; width: 28px; height: 28px; box-sizing: border-box; font-size: 11px;
   background: color-mix(in srgb, var(--success) 12%, var(--surface));
 }
+.workspace button.note-completion-action svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
 .note-completion-badge {
   animation: topic-check-in 260ms cubic-bezier(.16,1,.3,1) both;
 }
@@ -222,7 +223,7 @@
 .note-node:focus-visible .node-tooltip { display: grid; gap: 5px; }
 @media (hover: hover) { .note-node:hover .node-tooltip { display: grid; gap: 5px; } }
 @media (hover: none) {
-  .workspace button.note-completion-action { font-size: 14px; opacity: 1; pointer-events: auto; transform: scale(1); }
+  .workspace button.note-completion-action { font-size: 11px; opacity: 1; pointer-events: auto; transform: scale(1); }
   .workspace button.node-delete-action { opacity: 1; pointer-events: auto; transform: scale(1); }
 }
 .workspace .vue-flow__node:focus-within { z-index: 10 !important; }
