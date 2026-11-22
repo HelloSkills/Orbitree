@@ -62,6 +62,9 @@ const imageOpen = ref(false)
 let pasteShortcutExpiresAt = 0
 const selectedTopicId = ref('')
 const createMenuOpen = ref(false)
+const renamingTopicId = ref('')
+const topicRenameSurface = ref<'tree' | 'detail'>('tree')
+const topicTitleDraft = ref('')
 const draft = ref<{ kind: 'topic' | 'note'; topicId?: string; title: string; screen: XYPosition; position: XYPosition }>()
 const draftImage = ref<string>()
 let pendingTopicPointer: { id: string; pointerId: number; x: number; y: number } | undefined
@@ -129,6 +132,30 @@ function handleGraphPointerUp(event: PointerEvent) {
 function toggleTopicFromKeyboard(id: string) {
   selectedTopicId.value = id
   toggleTopic(id)
+}
+
+function startRenameTopic(topic: DemoTopic, surface: 'tree' | 'detail' = 'tree') {
+  if (wormholeOpen.value) return
+  renamingTopicId.value = topic.id
+  topicRenameSurface.value = surface
+  topicTitleDraft.value = topic.title
+  void nextTick(() => {
+    const selector = surface === 'tree' ? '.tree-topic-rename-input' : '.detail-topic-rename-input'
+    const input = document.querySelector<HTMLInputElement>(selector)
+    input?.focus()
+    input?.select()
+  })
+}
+
+function saveTopicRename(topic: DemoTopic) {
+  if (renamingTopicId.value !== topic.id) return
+  const title = topicTitleDraft.value.trim()
+  if (title) topic.title = title
+  renamingTopicId.value = ''
+}
+
+function cancelTopicRename() {
+  renamingTopicId.value = ''
 }
 
 function handleGraphWheel(event: WheelEvent) {
@@ -566,14 +593,23 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <div v-if="saveError" class="workspace-save-error" role="status">{{ saveError }}</div>
         <div v-if="wormholeOpen && !storedLocally" class="panel-title" role="status">Архив доступен только в текущем сеансе.</div>
         <div v-for="topic in shownTopics" :key="topic.id" class="tree-group">
-          <button class="tree-topic" :aria-expanded="expanded.has(topic.id)" @click="selectedTopicId = topic.id; toggleTopic(topic.id)">
-            <span class="tree-chevron" :class="{ open: expanded.has(topic.id) }">›</span>
-            <span class="tree-topic-label">{{ topic.title }}</span>
-            <span class="tree-topic-meta">
-              <span class="tree-count">{{ topic.notes.length }}</span>
-              <span v-if="completedTopics.has(topic.id)" class="tree-completion" aria-label="Тема завершена">✓</span>
-            </span>
-          </button>
+          <div class="tree-topic-row">
+            <input v-if="renamingTopicId === topic.id && topicRenameSurface === 'tree'" v-model="topicTitleDraft" class="tree-topic-rename-input"
+              :aria-label="`Название группы ${topic.title}`" maxlength="180" @keydown.enter.stop.prevent="saveTopicRename(topic)"
+              @keydown.esc.stop.prevent="cancelTopicRename" @blur="saveTopicRename(topic)">
+            <button v-else class="tree-topic" :aria-expanded="expanded.has(topic.id)" @click="selectedTopicId = topic.id; toggleTopic(topic.id)">
+              <span class="tree-chevron" :class="{ open: expanded.has(topic.id) }">›</span>
+              <span class="tree-topic-label">{{ topic.title }}</span>
+              <span class="tree-topic-meta">
+                <span class="tree-count">{{ topic.notes.length }}</span>
+                <span v-if="completedTopics.has(topic.id)" class="tree-completion" aria-label="Тема завершена">✓</span>
+              </span>
+            </button>
+            <button v-if="!wormholeOpen && !(renamingTopicId === topic.id && topicRenameSurface === 'tree')" type="button" class="tree-rename-topic"
+              :aria-label="`Переименовать группу ${topic.title}`" title="Переименовать группу" @click="startRenameTopic(topic)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 4 4 4M4 20l4.5-1 11-11a2.12 2.12 0 0 0-3-3l-11 11L4 20Z" /></svg>
+            </button>
+          </div>
           <div class="tree-branch" :class="{ open: expanded.has(topic.id) }" :inert="!expanded.has(topic.id)">
             <div class="tree-branch-inner">
               <button v-for="note in topic.notes" :key="note.id" class="tree-note" :aria-pressed="activeNote?.id === note.id" @click="selectNoteFromTree(note)">
@@ -699,7 +735,15 @@ function toggleDesktop(panel: 'tree' | 'detail') {
       </div>
 
       <div v-if="activeNote" v-show="detailVisible" class="workspace-detail">
-        <div class="panel-title">{{ activeTopic?.title ?? 'Без группы' }}</div>
+        <div v-if="activeTopic && renamingTopicId === activeTopic.id && topicRenameSurface === 'detail'" class="panel-title">
+          <input v-model="topicTitleDraft" class="detail-topic-rename-input" :aria-label="`Название группы ${activeTopic.title}`"
+            maxlength="180" @keydown.enter.stop.prevent="saveTopicRename(activeTopic)"
+            @keydown.esc.stop.prevent="cancelTopicRename" @blur="saveTopicRename(activeTopic)">
+        </div>
+        <button v-else-if="activeTopic && !wormholeOpen" type="button" class="panel-title detail-topic-title"
+          :aria-label="`Переименовать группу ${activeTopic.title}`" title="Нажмите, чтобы переименовать группу"
+          @click="startRenameTopic(activeTopic, 'detail')">{{ activeTopic.title }}</button>
+        <div v-else class="panel-title">{{ activeTopic?.title ?? 'Без группы' }}</div>
         <input v-if="!wormholeOpen" v-model="activeNote.title" class="detail-title detail-input" maxlength="180" aria-label="Название заметки">
         <div v-else class="detail-title">{{ activeNote.title }}</div>
         <textarea v-if="!wormholeOpen" v-model="activeNote.text" class="detail-text detail-editor" placeholder="Текст заметки" aria-label="Текст заметки" rows="6"></textarea>

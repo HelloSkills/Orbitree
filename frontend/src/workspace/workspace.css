@@ -47,6 +47,27 @@
 .workspace-graph { position: relative; flex: 1; min-width: 0; background: var(--canvas); }
 .panel-title { margin-bottom: 14px; line-height: 18px; text-align: center; }
 .tree-group { margin-bottom: 8px; }
+.tree-topic-row { display: flex; align-items: center; gap: 3px; width: 100%; border-radius: 8px; transition: background-color 180ms ease; }
+.tree-topic-row:hover, .tree-topic-row:focus-within { background: var(--hover, color-mix(in srgb, var(--accent) 9%, var(--surface))); }
+.tree-topic-row .tree-topic { flex: 1; width: auto; min-width: 0; }
+.workspace button.tree-rename-topic {
+  display: grid; flex: 0 0 34px; place-items: center; width: 34px; height: 34px; padding: 8px;
+  border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted);
+  opacity: 0; transform: translateX(-3px); transition: opacity 180ms ease, transform 180ms ease, color 180ms ease, background-color 180ms ease;
+}
+.tree-topic-row:hover .tree-rename-topic, .tree-topic-row:focus-within .tree-rename-topic { opacity: 1; transform: translateX(0); }
+.workspace button.tree-rename-topic:hover, .workspace button.tree-rename-topic:focus-visible { border-color: var(--border); background: var(--active); color: var(--text); }
+.tree-rename-topic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.workspace button.detail-topic-title { display: block; width: 100%; padding: 0; border: 0; background: transparent; cursor: text; transition: color 160ms ease; }
+.workspace button.detail-topic-title:hover { color: var(--text); }
+.workspace input.tree-topic-rename-input {
+  flex: 1; width: 0; min-width: 0; min-height: 38px; padding: 7px 10px; border: 1px solid var(--accent);
+  border-radius: 8px; outline: 0; background: var(--surface); color: var(--text); font: inherit;
+}
+.workspace input.detail-topic-rename-input {
+  box-sizing: border-box; width: 100%; min-height: 34px; padding: 5px 8px; border: 1px solid var(--accent);
+  border-radius: 7px; outline: 0; background: var(--surface); color: var(--text); font: inherit; text-align: center;
+}
 .tree-standalone { margin-top: 14px; }
 .tree-separator { height: 1px; margin: 0 4px 12px; background: var(--border); }
 .tree-standalone-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
@@ -85,7 +106,7 @@
 .workspace .vue-flow__edge { animation: orbit-edge-in 340ms ease both; }
 .topic-node, .note-node {
   display: flex; justify-content: center; align-items: center; box-sizing: border-box;
-  border: 1px solid var(--node-border, var(--border));
+  border: 2px solid var(--node-border, var(--border));
   transition: background-color 600ms ease-in-out, border-color 600ms ease-in-out, box-shadow 600ms ease-in-out;
 }
 .topic-node-shell { position: relative; display: block; flex: 0 0 116px; box-sizing: border-box; width: 116px; height: 116px; }
@@ -95,7 +116,7 @@
 .topic-node.topic-selected { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
 .topic-node[aria-expanded="true"] { border-color: var(--topic-open-border, var(--accent)); background: var(--topic-open, color-mix(in srgb, var(--accent) 32%, var(--surface))); }
 .topic-node::before {
-  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  content: ''; position: absolute; inset: 1px; border-radius: inherit; pointer-events: none;
   background: color-mix(in srgb, var(--success) 22%, var(--surface));
   opacity: 0; transition: opacity 600ms ease-in-out;
 }
@@ -127,7 +148,7 @@
 .topic-completion-ring circle {
   fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round;
   stroke-dasharray: 100; stroke-dashoffset: 100;
-  filter: drop-shadow(0 0 4px currentColor);
+  shape-rendering: geometricPrecision;
   animation: topic-ring-trace 760ms cubic-bezier(.38,.05,.22,1) forwards;
 }
 .topic-completion-badge, .note-completion-badge, .note-completion-action {
@@ -223,6 +244,7 @@
 .note-node:focus-visible .node-tooltip { display: grid; gap: 5px; }
 @media (hover: hover) { .note-node:hover .node-tooltip { display: grid; gap: 5px; } }
 @media (hover: none) {
+  .workspace button.tree-rename-topic { opacity: 1; transform: none; }
   .workspace button.note-completion-action { font-size: 11px; opacity: 1; pointer-events: auto; transform: scale(1); }
   .workspace button.node-delete-action { opacity: 1; pointer-events: auto; transform: scale(1); }
 }
