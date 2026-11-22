@@ -18,7 +18,7 @@ export type { Theme as AppearanceTheme, Background as AppearanceBackground }
 
 const settingsKey = 'orbitree:appearance'
 const defaultEdgeSpeed = 80
-const defaultBreathingStrength = 8
+const defaultBreathingStrength = 80
 
 function normalizeEdgeSpeed(value: number) {
   return Number.isFinite(value) ? Math.max(1, Math.min(100, Math.round(value))) : defaultEdgeSpeed

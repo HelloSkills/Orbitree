@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { gsap } from 'gsap'
 import { Handle, Position, VueFlow, type TransitionOptions, type ViewportTransform, type XYPosition } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
@@ -45,6 +46,7 @@ const redoStack: DeletedEntry[] = []
 const completedTopics = computed(() => new Set(
   [...archivedTopics.value, ...topics.filter(topic => topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id)))].map(topic => topic.id),
 ))
+const clearableTopics = computed(() => visibleTopics.value.filter(topic => topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id))))
 const activeNote = ref<DemoNote | undefined>(visibleTopics.value[0]?.notes[0])
 watch(loaded, ready => {
   if (!ready) return
@@ -59,6 +61,13 @@ const treeVisible = ref(true)
 const detailVisible = ref(true)
 const mobilePanel = ref<'graph' | 'tree' | 'detail'>('graph')
 const imageOpen = ref(false)
+const cleanupRunning = ref(false)
+const cleanupWaveVisible = ref(false)
+const cleanupWaveX = ref(0)
+const cleanupDissolvingIds = ref(new Set<string>())
+type CleanupParticle = { id: string; x: number; y: number; dx: number; dy: number; size: number; duration: number; color: string }
+const cleanupParticles = ref<CleanupParticle[]>([])
+let cleanupTween: gsap.core.Tween | undefined
 let pasteShortcutExpiresAt = 0
 const selectedTopicId = ref('')
 const createMenuOpen = ref(false)
@@ -81,7 +90,7 @@ const draftInput = ref<HTMLInputElement>()
 const graphElement = ref<HTMLElement>()
 const {
   flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics,
-  toggleTopic, animateNoteLink, noteTarget, setNewNotePosition, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, moveGraphCenterTo,
+  toggleTopic, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, moveGraphCenterTo,
 } = useWorkspaceGraph(magneticField, shownTopics, savedPositions, loaded)
 const allShownTopicsExpanded = computed(() => shownTopics.value.length > 0 && shownTopics.value.every(topic => expanded.has(topic.id)))
 const allShownTopicsCollapsed = computed(() => shownTopics.value.every(topic => !expanded.has(topic.id)))
@@ -115,6 +124,7 @@ const { offset: breathingOffset } = useGraphBreathing(
 )
 
 function handleGraphPointer(event: PointerEvent) {
+  if (cleanupRunning.value) { event.stopPropagation(); return }
   pendingTopicPointer = undefined
   if (event.target instanceof Element && event.target.closest('.note-link-action')) return
   if (event.button === 0 && event.target instanceof Element) {
@@ -181,6 +191,7 @@ function cancelNoteLinkDrag(event: PointerEvent) {
 }
 
 function handleGraphPointerUp(event: PointerEvent) {
+  if (cleanupRunning.value) return
   const linkDrag = noteLinkDrag.value
   if (linkDrag && event.pointerId === linkDrag.pointerId) {
     const target = findLinkTarget(event.clientX, event.clientY)
@@ -224,6 +235,110 @@ function toggleTopicFromKeyboard(id: string) {
 function setAllTopicsExpanded(open: boolean) {
   for (const topic of shownTopics.value) {
     if (expanded.has(topic.id) !== open) toggleTopic(topic.id)
+  }
+}
+
+async function cleanCompletedGroups() {
+  if (cleanupRunning.value || wormholeOpen.value || blackHoleActive.value || gathering.value || branchAnimating.value) return
+  const targets = [...clearableTopics.value]
+  if (!targets.length) return
+
+  cleanupRunning.value = true
+  cancelGather()
+  stopPhysics()
+  createMenuOpen.value = false
+  noteLinkDrag.value = undefined
+  cleanupParticles.value = []
+  cleanupDissolvingIds.value = new Set()
+
+  try {
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (!reduceMotion) {
+      await prepareTopicsForCleanup(targets)
+      await nextTick()
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+
+      const graph = graphElement.value
+      const graphRect = graph?.getBoundingClientRect()
+      if (graph && graphRect) {
+        const elements = new Map(Array.from(graph.querySelectorAll<HTMLElement>('[data-cleanup-node-id]'))
+          .map(element => [element.dataset.cleanupNodeId ?? '', element]))
+        const members = targets.flatMap(topic => [topic.id, ...topic.notes.map(note => note.id)])
+        const sweep = members.flatMap(id => {
+          const element = elements.get(id)
+          if (!element) return []
+          const rect = element.getBoundingClientRect()
+          return [{ id, element, x: rect.left - graphRect.left + rect.width / 2, y: rect.top - graphRect.top + rect.height / 2, width: rect.width, height: rect.height }]
+        }).sort((a, b) => a.x - b.x)
+
+        if (sweep.length) {
+          const from = Math.min(0, ...sweep.map(item => item.x - item.width / 2)) - 90
+          const to = Math.max(graphRect.width, ...sweep.map(item => item.x + item.width / 2)) + 90
+          const span = Math.max(1, to - from)
+          const duration = Math.max(1.5, Math.min(3.2, span / 600))
+          const progress = { value: 0 }
+          let nextMember = 0
+          cleanupWaveX.value = from
+          cleanupWaveVisible.value = true
+
+          const dissolve = (member: typeof sweep[number]) => {
+            cleanupDissolvingIds.value = new Set([...cleanupDissolvingIds.value, member.id])
+            edges.value = edges.value.map(edge => edge.source === member.id || edge.target === member.id
+              ? { ...edge, style: { ...edge.style, opacity: 0 } }
+              : edge)
+            const nodeStyle = window.getComputedStyle(member.element.querySelector<HTMLElement>('.topic-node, .note-node') ?? member.element)
+            const colors = [nodeStyle.borderTopColor, nodeStyle.color, '#f2eaff']
+            let seed = Array.from(member.id).reduce((value, letter) => (value * 31 + letter.charCodeAt(0)) >>> 0, 7)
+            const particles = Array.from({ length: 16 }, (_, index) => {
+              seed = (seed * 1664525 + 1013904223) >>> 0
+              const angle = (index / 16) * Math.PI * 2 + (seed / 0xffffffff) * 0.34
+              const distance = 20 + ((seed >>> 9) % 52)
+              const localX = Math.cos(angle) * distance
+              const localY = Math.sin(angle) * distance
+              return {
+                id: `${member.id}-${index}`,
+                x: member.x + (seed % Math.max(1, Math.floor(member.width * 0.34))) - member.width * 0.17,
+                y: member.y + ((seed >>> 8) % Math.max(1, Math.floor(member.height * 0.34))) - member.height * 0.17,
+                dx: localX,
+                dy: localY,
+                size: 2 + ((seed >>> 16) % 4),
+                duration: 720 + ((seed >>> 19) % 360),
+                color: colors[index % colors.length],
+              }
+            })
+            cleanupParticles.value = [...cleanupParticles.value, ...particles]
+          }
+
+          await new Promise<void>(resolve => {
+            cleanupTween = gsap.to(progress, {
+              value: 1, duration, ease: 'none',
+              onUpdate: () => {
+                cleanupWaveX.value = from + span * progress.value
+                while (nextMember < sweep.length && (sweep[nextMember].x - from) / span <= progress.value) {
+                  dissolve(sweep[nextMember])
+                  nextMember++
+                }
+              },
+              onComplete: resolve,
+            })
+          })
+          await new Promise(resolve => window.setTimeout(resolve, 760))
+        }
+      }
+    }
+
+    archiveCompleted(completed)
+    if (activeNote.value && !visibleTopics.value.some(topic => topic.notes.includes(activeNote.value!))) {
+      activeNote.value = visibleTopics.value[0]?.notes[0]
+    }
+    if (!visibleTopics.value.some(topic => topic.id === selectedTopicId.value)) selectedTopicId.value = ''
+  } finally {
+    cleanupTween?.kill()
+    cleanupTween = undefined
+    cleanupWaveVisible.value = false
+    cleanupParticles.value = []
+    cleanupDissolvingIds.value = new Set()
+    cleanupRunning.value = false
   }
 }
 
@@ -320,7 +435,7 @@ function screenPoint(event?: MouseEvent): XYPosition {
 }
 
 async function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: MouseEvent) {
-  if (wormholeOpen.value) return
+  if (wormholeOpen.value || cleanupRunning.value) return
   mobilePanel.value = 'graph'
   const point = screenPoint(event)
   const graphBox = graphElement.value?.getBoundingClientRect()
@@ -492,13 +607,13 @@ function redoDelete() {
 }
 
 function handleGraphDoubleClick(event: MouseEvent) {
-  if (!(event.target instanceof Element) || !event.target.closest('.vue-flow__pane')) return
+  if (cleanupRunning.value || !(event.target instanceof Element) || !event.target.closest('.vue-flow__pane')) return
   event.preventDefault()
   void beginCreate('note', undefined, event)
 }
 
 function handleKeyboard(event: KeyboardEvent) {
-  if (event.altKey || event.repeat || wormholeOpen.value) return
+  if (event.altKey || event.repeat || wormholeOpen.value || cleanupRunning.value) return
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') {
     pasteShortcutExpiresAt = Date.now() + 1000
     return
@@ -528,7 +643,7 @@ function readImage(file: File): Promise<string> {
 }
 
 async function handlePaste(event: ClipboardEvent) {
-  if (wormholeOpen.value || Date.now() > pasteShortcutExpiresAt) return
+  if (wormholeOpen.value || cleanupRunning.value || Date.now() > pasteShortcutExpiresAt) return
   pasteShortcutExpiresAt = 0
   const creatingNote = draft.value?.kind === 'note' ? draft.value : undefined
   const file = Array.from(event.clipboardData?.items ?? []).find(item => item.type.startsWith('image/'))?.getAsFile()
@@ -573,7 +688,7 @@ onBeforeUnmount(() => {
 })
 
 async function toggleWormhole() {
-  if (blackHoleActive.value) return
+  if (blackHoleActive.value || cleanupRunning.value) return
   savedViews[wormholeOpen.value ? 'wormhole' : 'main'] = flow.getViewport()
   const opening = !wormholeOpen.value
   wormholeOpen.value = opening
@@ -657,7 +772,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
 </script>
 
 <template>
-  <div class="workspace" :data-mobile-panel="mobilePanel" :data-theme="theme" :data-palette="palette" :data-wormhole="wormholeOpen">
+  <div class="workspace" :class="{ 'cleanup-running': cleanupRunning }" :data-mobile-panel="mobilePanel" :data-theme="theme" :data-palette="palette" :data-wormhole="wormholeOpen">
     <div class="workspace-bar">
       <div class="workspace-brand"><span class="brand-mark">◉</span> Orbitree <span v-if="wormholeOpen || userName" class="workspace-demo">{{ wormholeOpen ? 'Архив' : userName }}</span></div>
       <div class="workspace-tools">
@@ -749,7 +864,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
       </div>
 
       <div ref="graphElement" class="workspace-graph" :data-background="shownBackground" :style="[graphBackgroundStyle, edgeDashStyle]"
-        :class="{ 'graph-is-dragging': draggingId || gathering || blackHoleActive, 'graph-animated-edges': animatedEdges, 'graph-black-hole': blackHoleActive }"
+        :class="{ 'graph-is-dragging': draggingId || gathering || blackHoleActive || cleanupRunning, 'graph-animated-edges': animatedEdges, 'graph-black-hole': blackHoleActive, 'cleanup-active': cleanupRunning }"
         @pointerdown.capture="handleGraphPointer"
         @wheel.capture="handleGraphWheel" @auxclick.capture="blockAuxClick" @dblclick="handleGraphDoubleClick">
         <VueFlow id="orbitree-workspace" v-model:nodes="nodes" v-model:edges="edges"
@@ -762,7 +877,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           </template>
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />
-            <div class="topic-node-shell" :style="nodeMotionStyle(data.id)">
+            <div class="topic-node-shell" :class="{ 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
               <button class="topic-node" :class="{ 'topic-completed': completedTopics.has(data.id), 'topic-selected': selectedTopicId === data.id, 'link-drop-target': noteLinkDrag?.targetId === data.id, 'linked-flash': recentlyLinkedTopicId === data.id }"
                 :data-topic-id="data.id" :aria-expanded="expanded.has(data.id)" @click.stop.prevent
                 @keydown.enter.prevent.stop="toggleTopicFromKeyboard(data.id)" @keydown.space.prevent.stop="toggleTopicFromKeyboard(data.id)">
@@ -795,7 +910,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           </template>
           <template #node-note="{ data }">
             <Handle type="target" :position="Position.Left" class="graph-handle" />
-            <div class="note-node-shell" :class="{ 'link-source-active': noteLinkDrag?.noteId === data.id }" :style="nodeMotionStyle(data.id)">
+            <div class="note-node-shell" :class="{ 'link-source-active': noteLinkDrag?.noteId === data.id, 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
               <button class="note-node" :class="{ attachment: data.image, selected: activeNote?.id === data.id, completed: noteIsComplete(data.id) }"
                 :aria-pressed="activeNote?.id === data.id" @click="canClickNode(data.id) && selectNote(data)">
                 <span class="note-text">
@@ -837,6 +952,11 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <div v-if="blackHoleCenter" class="black-hole-layer">
           <BlackHole :center="blackHoleCenter.screen" :strength="blackHolePull" />
         </div>
+        <div v-if="cleanupWaveVisible" class="cleanup-effects" aria-hidden="true">
+          <div class="cleanup-wave" :style="{ left: `${cleanupWaveX}px` }"></div>
+          <i v-for="particle in cleanupParticles" :key="particle.id" class="cleanup-particle"
+            :style="{ left: `${particle.x}px`, top: `${particle.y}px`, width: `${particle.size}px`, height: `${particle.size}px`, color: particle.color, background: particle.color, '--particle-x': `${particle.dx}px`, '--particle-y': `${particle.dy}px`, '--particle-duration': `${particle.duration}ms` }"></i>
+        </div>
         <div v-if="!shownTopics.length && !blackHoleActive" class="graph-empty">
           {{ wormholeOpen ? 'Здесь появятся завершённые группы' : 'Дважды нажмите на поле, чтобы создать заметку' }}
         </div>
@@ -862,6 +982,10 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           <button v-if="shownTopics.length" class="fit-button" @click="showWholeGraph">Весь граф</button>
           <button v-if="shownTopics.length" class="fit-button gather-button" :disabled="gathering" @click="gatherTopics" aria-label="Собрать темы">
             {{ gathering ? 'Собираем…' : 'Собрать' }}
+          </button>
+          <button v-if="!wormholeOpen" class="fit-button cleanup-button" :disabled="cleanupRunning || branchAnimating || blackHoleActive || gathering || !clearableTopics.length"
+            @click="cleanCompletedGroups" aria-label="Очистка: отправить завершённые группы в архив">
+            {{ cleanupRunning ? 'Волна…' : 'Очистка' }}
           </button>
         </div>
       </div>

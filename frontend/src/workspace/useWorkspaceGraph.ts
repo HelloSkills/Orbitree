@@ -523,7 +523,7 @@ export function useWorkspaceGraph(
     return { cameraStart, cameraEnd, width, height }
   }
 
-  async function animateBranch(topic: Topic, open: boolean) {
+  async function animateBranch(topic: Topic, open: boolean, options: { fitCamera?: boolean; duration?: number } = {}) {
     if (!visibleTopics.value.includes(topic)) return
     cancelGather()
     stopPhysics()
@@ -539,7 +539,7 @@ export function useWorkspaceGraph(
       ? defaultNotePosition(topic, index)
       : notePosition(topic, note, index))
     const spaceMoves = open ? planExpansionSpace(topic, targets) : []
-    const cameraPlan = open ? expansionViewport(topic, targets, spaceMoves) : undefined
+    const cameraPlan = open && options.fitCamera !== false ? expansionViewport(topic, targets, spaceMoves) : undefined
     let reservation: Map<string, XYPosition> | undefined
     if (open) {
       reservation = new Map(topic.notes.map((note, index) => [note.id, targets[index]]))
@@ -642,7 +642,7 @@ export function useWorkspaceGraph(
         return
       }
       tweens.set(topic.id, gsap.to(progress, {
-        value: 1, duration: open ? 1.1 : 0.65, ease: open ? 'none' : 'sine.inOut',
+        value: 1, duration: open ? (options.duration ?? 1.1) : 0.65, ease: open ? 'none' : 'sine.inOut',
         onUpdate: move, onComplete: finish, onInterrupt: interrupted,
       }))
     })
@@ -699,6 +699,24 @@ export function useWorkspaceGraph(
       pendingBranchTransitions.value = Math.max(0, pendingBranchTransitions.value - 1)
       restoreGraphDraggingWhenIdle()
     })
+  }
+
+  function prepareTopicsForCleanup(targets: Topic[]) {
+    for (const topic of targets) {
+      if (expanded.has(topic.id) || pendingBranchTopics.has(topic.id)) continue
+      expanded.add(topic.id)
+      pendingBranchTopics.add(topic.id)
+      pendingBranchTransitions.value++
+      setGraphDraggable(false)
+      branchQueue = branchQueue.then(() => animateBranch(topic, true, { fitCamera: false, duration: 0.42 })).catch(error => {
+        console.error('Не удалось подготовить группу к очистке', error)
+      }).finally(() => {
+        pendingBranchTopics.delete(topic.id)
+        pendingBranchTransitions.value = Math.max(0, pendingBranchTransitions.value - 1)
+        restoreGraphDraggingWhenIdle()
+      })
+    }
+    return branchQueue
   }
 
   function canClickNode(_id: string) {
@@ -836,7 +854,7 @@ export function useWorkspaceGraph(
 
   return {
     flow, nodes, edges, expanded, draggingId, gathering, branchAnimating, transitioningTopics, expansionReservations, gatherTopics, cancelGather, stopPhysics,
-    toggleTopic, animateNoteLink, noteTarget, setNewNotePosition, startDrag, dragNode, endDrag,
+    toggleTopic, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, startDrag, dragNode, endDrag,
     setNewTopicPosition: (id: string, position: XYPosition) => positions.set(id, position), savePositions, moveGraphCenterTo,
     canClickNode,
   }
