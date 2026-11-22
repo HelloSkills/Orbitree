@@ -3,14 +3,14 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import { backgrounds, palettes, type AppearanceBackground, type AppearancePalette, type AppearanceTheme } from './useAppearance'
 
 defineProps<{
-  theme: AppearanceTheme; palette: AppearancePalette; background: AppearanceBackground; imageUrl: string; error: string; busy: boolean
+  theme: AppearanceTheme; palette: AppearancePalette; background: AppearanceBackground; error: string
   animatedEdges: boolean; edgeSpeed: number
   breathing: boolean; breathingStrength: number
   magneticField: boolean
   blackHoleEnabled: boolean
 }>()
 const emit = defineEmits<{
-  theme: [AppearanceTheme]; palette: [AppearancePalette]; background: [AppearanceBackground]; upload: [File]
+  theme: [AppearanceTheme]; palette: [AppearancePalette]; background: [AppearanceBackground]
   animatedEdges: [boolean]; edgeSpeed: [number]
   breathing: [boolean]; breathingStrength: [number]
   magneticField: [boolean]
@@ -19,14 +19,6 @@ const emit = defineEmits<{
 const open = ref(false)
 const container = ref<HTMLDivElement>()
 const trigger = ref<HTMLButtonElement>()
-const picker = ref<HTMLInputElement>()
-
-function pickImage(event: Event) {
-  const input = event.currentTarget as HTMLInputElement
-  const file = input.files?.[0]
-  if (file) emit('upload', file)
-  input.value = ''
-}
 
 function close() {
   if (!open.value) return
@@ -62,14 +54,11 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
       </div>
       <div class="appearance-title">Фон холста</div>
       <div class="appearance-options">
-        <button v-for="item in backgrounds" :key="item.id" type="button" :disabled="busy" :aria-pressed="background === item.id" @click="emit('background', item.id)">
+        <button v-for="item in backgrounds" :key="item.id" type="button" :aria-pressed="background === item.id" @click="emit('background', item.id)">
           <span class="background-swatch" :data-background="item.id"></span>
           {{ item.label }}
         </button>
       </div>
-      <button v-if="imageUrl" type="button" :disabled="busy" :aria-pressed="background === 'custom'" @click="emit('background', 'custom')">Мой фон</button>
-      <button type="button" class="appearance-upload" :disabled="busy" @click="picker?.click()">{{ busy ? 'Загрузка…' : 'Загрузить изображение' }}</button>
-      <input ref="picker" type="file" accept="image/*" hidden @change="pickImage">
       <div class="appearance-title">Связи графа</div>
       <label class="appearance-toggle">
         <input type="checkbox" :checked="animatedEdges" @change="emit('animatedEdges', ($event.currentTarget as HTMLInputElement).checked)">

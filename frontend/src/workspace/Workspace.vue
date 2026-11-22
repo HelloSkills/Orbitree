@@ -20,9 +20,9 @@ import './workspace.css'
 const props = defineProps<{ userId?: number; userName?: string; initData?: string }>()
 const { visibleTopics, archivedTopics, archiveCompleted, storedLocally } = useWormhole(props.userId)
 const {
-  theme, palette, background, imageUrl, error, busy, animatedEdges, edgeSpeed, breathing, breathingStrength,
+  theme, palette, background, error, animatedEdges, edgeSpeed, breathing, breathingStrength,
   magneticField, setTheme, setPalette, setBackground, setAnimatedEdges, setEdgeSpeed,
-  setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled, setBlackHoleEnabled, upload,
+  setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled, setBlackHoleEnabled,
 } = useAppearance()
 const edgeDashStyle = computed(() => {
   const slowDuration = 6
@@ -83,6 +83,8 @@ const {
   flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics,
   toggleTopic, animateNoteLink, noteTarget, setNewNotePosition, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, moveGraphCenterTo,
 } = useWorkspaceGraph(magneticField, shownTopics, savedPositions, loaded)
+const allShownTopicsExpanded = computed(() => shownTopics.value.length > 0 && shownTopics.value.every(topic => expanded.has(topic.id)))
+const allShownTopicsCollapsed = computed(() => shownTopics.value.every(topic => !expanded.has(topic.id)))
 const { dimensions, findNode, fitView, setCenter, viewport } = flow
 const {
   center: blackHoleCenter, pull: blackHolePull, active: blackHoleActive,
@@ -219,6 +221,12 @@ function toggleTopicFromKeyboard(id: string) {
   toggleTopic(id)
 }
 
+function setAllTopicsExpanded(open: boolean) {
+  for (const topic of shownTopics.value) {
+    if (expanded.has(topic.id) !== open) toggleTopic(topic.id)
+  }
+}
+
 function startRenameTopic(topic: DemoTopic, surface: 'tree' | 'detail' = 'tree') {
   if (wormholeOpen.value) return
   renamingTopicId.value = topic.id
@@ -284,9 +292,6 @@ function nodeMotionStyle(id: string) {
 }
 
 const graphBackgroundStyle = computed(() => {
-  if (shownBackground.value === 'custom' && imageUrl.value) {
-    return { '--custom-background': `url(${imageUrl.value})` }
-  }
   if (shownBackground.value === 'space') {
     const { x, y, zoom } = viewport.value
     return {
@@ -671,18 +676,30 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <button :aria-pressed="mobilePanel === 'tree'" @click="togglePanel('tree')">Дерево</button>
         <button :aria-pressed="mobilePanel === 'detail'" @click="togglePanel('detail')">Заметка</button>
       </div>
-      <AppearanceSettings :theme="theme" :palette="palette" :background="background" :image-url="imageUrl" :error="error" :busy="busy"
+      <AppearanceSettings :theme="theme" :palette="palette" :background="background" :error="error"
         :animated-edges="animatedEdges" :edge-speed="edgeSpeed" :breathing="breathing" :breathing-strength="breathingStrength"
         :magnetic-field="magneticField" @magnetic-field="setMagneticField"
         :black-hole-enabled="blackHoleEnabled" @black-hole-enabled="setBlackHoleEnabled"
-        @theme="setTheme" @palette="setPalette" @background="setBackground" @upload="upload"
+        @theme="setTheme" @palette="setPalette" @background="setBackground"
         @animated-edges="setAnimatedEdges" @edge-speed="setEdgeSpeed" @breathing="setBreathing" @breathing-strength="setBreathingStrength" />
       </div>
     </div>
 
     <div class="workspace-grid">
       <div v-show="treeVisible" class="workspace-tree">
-        <div class="panel-title">{{ wormholeOpen ? 'Завершённые группы' : 'Группы и заметки' }}</div>
+        <div class="tree-panel-heading">
+          <div class="panel-title">{{ wormholeOpen ? 'Завершённые группы' : 'Группы и заметки' }}</div>
+          <div class="tree-panel-actions" role="group" aria-label="Управление раскрытием групп">
+            <button type="button" title="Свернуть все группы" aria-label="Свернуть все группы"
+              :disabled="branchAnimating || allShownTopicsCollapsed" @click="setAllTopicsExpanded(false)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
+            </button>
+            <button type="button" title="Открыть все группы" aria-label="Открыть все группы"
+              :disabled="branchAnimating || allShownTopicsExpanded" @click="setAllTopicsExpanded(true)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 14 5-5 5 5" /></svg>
+            </button>
+          </div>
+        </div>
         <div v-if="saveError" class="workspace-save-error" role="status">{{ saveError }}</div>
         <div v-if="wormholeOpen && !storedLocally" class="panel-title" role="status">Архив доступен только в текущем сеансе.</div>
         <div v-for="topic in shownTopics" :key="topic.id" class="tree-group">
@@ -703,6 +720,11 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             <button v-if="!wormholeOpen && !(renamingTopicId === topic.id && topicRenameSurface === 'tree')" type="button" class="tree-rename-topic"
               :aria-label="`Переименовать группу ${topic.title}`" title="Переименовать группу" @click="startRenameTopic(topic)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 4 4 4M4 20l4.5-1 11-11a2.12 2.12 0 0 0-3-3l-11 11L4 20Z" /></svg>
+            </button>
+            <button v-if="!wormholeOpen" type="button" class="tree-delete-topic"
+              :aria-label="`Удалить группу ${topic.title}`" title="Удалить группу"
+              @pointerdown.stop @mousedown.stop @click.stop="removeTopic(topic)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 13h11l1-13M9 7V4h6v3" /></svg>
             </button>
           </div>
           <div class="tree-branch" :class="{ open: expanded.has(topic.id) }" :inert="!expanded.has(topic.id)">

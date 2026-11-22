@@ -1,9 +1,28 @@
-[data-palette="standard"] { --primary: #b8a5fc; --ink: #6945ba; --secondary: #8266bd; --dark-tint: #23203b; --light-tint: #eaeaf4; }
-[data-palette="rose"] { --primary: #f59ac3; --ink: #a62f64; --secondary: #b9a1f4; --dark-tint: #2d1528; --light-tint: #ffe9f3; }
-[data-palette="neon"] { --primary: #cbfa76; --ink: #436800; --secondary: #4de8b0; --dark-tint: #172623; --light-tint: #eef7d7; }
-[data-palette="blue"] { --primary: #8ad9ff; --ink: #1b5d91; --secondary: #91aff9; --dark-tint: #15283e; --light-tint: #e1f4ff; }
-[data-palette="mono"] { --primary: #eeeeee; --ink: #333; --secondary: #b9b9b9; --dark-tint: #242424; --light-tint: #efefef; }
-[data-palette="ember"] { --primary: #ffb168; --ink: #9c460f; --secondary: #75aaff; --dark-tint: #162748; --light-tint: #e2ebff; }
+[data-palette="standard"] {
+  --primary: #b8a5fc; --ink: #6945ba; --secondary: #8266bd; --tertiary: #eaeaf4;
+  --swatch-one: #b8a5fc; --swatch-two: #8266bd; --swatch-three: #eaeaf4;
+  --dark-tint: #23203b; --light-tint: #eaeaf4;
+}
+[data-palette="pink-orange"] {
+  --primary: #db3996; --ink: #9c2468; --secondary: #fc734d; --tertiary: #f59acc;
+  --swatch-one: #db3996; --swatch-two: #fc734d; --swatch-three: #f59acc;
+  --dark-tint: #291221; --light-tint: #fce8f2;
+}
+[data-palette="midnight-blue"] {
+  --primary: #0297de; --ink: #0a4266; --secondary: #fc734d; --tertiary: #0a1430;
+  --swatch-one: #0a1430; --swatch-two: #0297de; --swatch-three: #fc734d;
+  --dark-tint: #091428; --light-tint: #e7f1f8;
+}
+[data-palette="deep-blue"] {
+  --primary: #f59acc; --ink: #09318d; --secondary: #ffffff; --tertiary: #09318d;
+  --swatch-one: #09318d; --swatch-two: #ffffff; --swatch-three: #f59acc;
+  --dark-tint: #0b1734; --light-tint: #e9effa;
+}
+[data-palette="sky-pink"] {
+  --primary: #0593c6; --ink: #075d7d; --secondary: #db3996; --tertiary: #ffffff;
+  --swatch-one: #0593c6; --swatch-two: #ffffff; --swatch-three: #db3996;
+  --dark-tint: #0a202c; --light-tint: #e5f6fa;
+}
 
 .workspace {
   --accent: light-dark(var(--ink), var(--primary));
@@ -46,18 +65,32 @@
 .workspace-detail { border-left: 1px solid var(--border); }
 .workspace-graph { position: relative; flex: 1; min-width: 0; background: var(--canvas); }
 .panel-title { margin-bottom: 14px; line-height: 18px; text-align: center; }
+.tree-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+.tree-panel-heading .panel-title { margin: 0; text-align: start; }
+.tree-panel-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; }
+.workspace .tree-panel-actions button {
+  display: grid; place-items: center; width: 28px; height: 28px; padding: 4px;
+  border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--muted);
+  transition: background-color 160ms ease, color 160ms ease, opacity 160ms ease;
+}
+.workspace .tree-panel-actions button:hover:not(:disabled) { background: var(--active); color: var(--text); }
+.workspace .tree-panel-actions button:disabled { cursor: default; opacity: .4; }
+.tree-panel-actions svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tree-group { margin-bottom: 8px; }
 .tree-topic-row { display: flex; align-items: center; gap: 6px; width: 100%; border-radius: 8px; transition: background-color 180ms ease; }
 .tree-topic-row:hover, .tree-topic-row:focus-within { background: var(--hover, color-mix(in srgb, var(--accent) 9%, var(--surface))); }
 .tree-topic-row .tree-topic { flex: 1; width: auto; min-width: 0; }
-.workspace button.tree-rename-topic {
+.workspace button.tree-rename-topic, .workspace button.tree-delete-topic {
   display: grid; flex: 0 0 28px; place-items: center; width: 28px; height: 28px; padding: 6px;
   border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted);
   opacity: 0; transform: translateX(-3px); transition: opacity 180ms ease, transform 180ms ease, color 180ms ease, background-color 180ms ease;
 }
-.tree-topic-row:hover .tree-rename-topic, .tree-topic-row:focus-within .tree-rename-topic { opacity: 1; transform: translateX(0); }
-.workspace button.tree-rename-topic:hover, .workspace button.tree-rename-topic:focus-visible { border-color: var(--border); background: var(--active); color: var(--text); }
-.tree-rename-topic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tree-topic-row:hover .tree-rename-topic, .tree-topic-row:focus-within .tree-rename-topic,
+.tree-topic-row:hover .tree-delete-topic, .tree-topic-row:focus-within .tree-delete-topic { opacity: 1; transform: translateX(0); }
+.workspace button.tree-rename-topic:hover, .workspace button.tree-rename-topic:focus-visible,
+.workspace button.tree-delete-topic:hover, .workspace button.tree-delete-topic:focus-visible { border-color: var(--border); background: var(--active); color: var(--text); }
+.workspace button.tree-delete-topic:hover, .workspace button.tree-delete-topic:focus-visible { border-color: color-mix(in srgb, #c85c67 45%, var(--border)); color: #c85c67; }
+.tree-rename-topic svg, .tree-delete-topic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .workspace button.detail-topic-title { display: block; width: 100%; padding: 0; border: 0; background: transparent; cursor: text; transition: color 160ms ease; }
 .workspace button.detail-topic-title:hover { color: var(--text); }
 .workspace input.tree-topic-rename-input {
@@ -289,7 +322,7 @@
 .note-node:focus-visible .node-tooltip { display: grid; gap: 5px; }
 @media (hover: hover) { .note-node:hover .node-tooltip { display: grid; gap: 5px; } }
 @media (hover: none) {
-  .workspace button.tree-rename-topic { opacity: 1; transform: none; }
+  .workspace button.tree-rename-topic, .workspace button.tree-delete-topic { opacity: 1; transform: none; }
   .workspace button.note-completion-action { font-size: 11px; opacity: 1; pointer-events: auto; transform: scale(1); }
   .workspace button.node-delete-action { opacity: 1; pointer-events: auto; transform: scale(1); }
 }
@@ -410,8 +443,8 @@
 .appearance-palettes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .appearance-palettes button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px; text-align: center; font-size: 12px; line-height: 16px; }
 .palette-swatch {
-  flex: 0 0 15px; height: 15px; border-radius: 50%;
-  background: linear-gradient(135deg, var(--primary) 50%, var(--secondary) 50%);
+  flex: 0 0 23px; height: 15px; border-radius: 5px;
+  background: linear-gradient(90deg, var(--swatch-one) 0 33.33%, var(--swatch-two) 33.33% 66.66%, var(--swatch-three) 66.66% 100%);
   box-shadow: inset 0 0 0 1px #0002;
 }
 .appearance-error { color: var(--muted); font-size: 12px; }
@@ -448,11 +481,7 @@
 .workspace[data-wormhole="true"] .note-completion-badge,
 .workspace[data-wormhole="true"] .tree-completion { animation: none; }
 .background-swatch[data-background="plain"] { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--border); }
-.workspace-graph[data-background="custom"] {
-  background-image: linear-gradient(#11132145, #11132165), var(--custom-background, none);
-}
-.workspace-graph[data-background="space"] .vue-flow__edge-path,
-.workspace-graph[data-background="custom"] .vue-flow__edge-path { stroke: var(--image-edge, var(--secondary)); }
+.workspace-graph[data-background="space"] .vue-flow__edge-path { stroke: var(--image-edge, var(--secondary)); }
 
 .workspace[data-theme="light"] { color-scheme: light; }
 .workspace[data-palette="standard"] {
@@ -474,12 +503,10 @@
   --selection-border: light-dark(#6945ba, #c4afff);
   --selection-glow: #aa8dff26;
   --edge: #686384;
-  --image-edge: #c5b9e7a8;
   --nebula-core: #23203b;
   --nebula-mid: #15182b;
   --success: light-dark(#45806d, #72aa96);
 }
-.workspace[data-palette="mono"] { --muted: light-dark(#555, #bcbcbc); --success: light-dark(#454545, #d1d1d1); }
 @media (max-width: 540px) {
   .workspace-bar { padding-inline: 9px; gap: 6px; flex-wrap: wrap; }
   .workspace-tools { gap: 5px; flex-wrap: wrap; margin-inline-start: auto; }

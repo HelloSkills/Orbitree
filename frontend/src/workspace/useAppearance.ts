@@ -1,24 +1,22 @@
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 
 type Theme = 'dark' | 'light'
 export const backgrounds = [
   { id: 'space', label: 'Космос' },
   { id: 'plain', label: 'Без фона' },
 ] as const
-type Background = typeof backgrounds[number]['id'] | 'custom'
+type Background = typeof backgrounds[number]['id']
 export const palettes = [
   { id: 'standard', label: 'Стандартная' },
-  { id: 'rose', label: 'Розовый кварц' },
-  { id: 'neon', label: 'Неоновый импульс' },
-  { id: 'blue', label: 'Лазурь' },
-  { id: 'mono', label: 'Монохром' },
-  { id: 'ember', label: 'Синий закат' },
+  { id: 'pink-orange', label: 'Ярко-розовая' },
+  { id: 'midnight-blue', label: 'Ночной синий' },
+  { id: 'deep-blue', label: 'Глубокий синий' },
+  { id: 'sky-pink', label: 'Небесно-голубая' },
 ] as const
 export type AppearancePalette = typeof palettes[number]['id']
 export type { Theme as AppearanceTheme, Background as AppearanceBackground }
 
 const settingsKey = 'orbitree:appearance'
-const imageKey = 'graph-background'
 const defaultEdgeSpeed = 80
 const defaultBreathingStrength = 8
 
@@ -26,28 +24,11 @@ function normalizeEdgeSpeed(value: number) {
   return Number.isFinite(value) ? Math.max(1, Math.min(100, Math.round(value))) : defaultEdgeSpeed
 }
 
-function imageStore<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const open = indexedDB.open('orbitree-appearance', 1)
-    open.onupgradeneeded = () => open.result.createObjectStore('images')
-    open.onerror = () => reject(open.error)
-    open.onsuccess = () => {
-      const db = open.result
-      const tx = db.transaction('images', mode)
-      const request = action(tx.objectStore('images'))
-      tx.oncomplete = () => { db.close(); resolve(request.result) }
-      tx.onabort = () => { db.close(); reject(tx.error) }
-    }
-  })
-}
-
 export function useAppearance() {
   const theme = ref<Theme>('dark')
   const palette = ref<AppearancePalette>('standard')
   const background = ref<Background>('space')
-  const imageUrl = ref('')
   const error = ref('')
-  const busy = ref(false)
   const animatedEdges = ref(true)
   const edgeSpeed = ref(defaultEdgeSpeed)
   const breathing = ref(true)
@@ -56,7 +37,6 @@ export function useAppearance() {
   const testBlackHole = new URLSearchParams(window.location.search).get('blackhole') === '1'
   const blackHoleEnabled = ref(testBlackHole)
   let savedBlackHole = false
-  let disposed = false
 
   function save() {
     try {
@@ -127,40 +107,6 @@ export function useAppearance() {
     save()
   }
 
-  function showImage(file: Blob) {
-    if (disposed) return
-    if (imageUrl.value) URL.revokeObjectURL(imageUrl.value)
-    imageUrl.value = URL.createObjectURL(file)
-  }
-
-  async function upload(file: File) {
-    error.value = ''
-    busy.value = true
-    try {
-      const preview = new Image()
-      const url = URL.createObjectURL(file)
-      try {
-        preview.src = url
-        await preview.decode()
-      } catch {
-        error.value = 'Это изображение не удалось открыть.'
-        return
-      } finally {
-        URL.revokeObjectURL(url)
-      }
-      showImage(file)
-      try {
-        await imageStore('readwrite', store => store.put(file, imageKey))
-        setBackground('custom')
-      } catch {
-        background.value = 'custom'
-        error.value = 'Изображение доступно только в текущем сеансе.'
-      }
-    } finally {
-      busy.value = false
-    }
-  }
-
   onMounted(async () => {
     try {
       const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Partial<{
@@ -171,7 +117,7 @@ export function useAppearance() {
       const savedPalette = palettes.find(item => item.id === saved.palette)
       if (savedPalette) palette.value = savedPalette.id
       const choice = saved.background
-      if (choice && (choice === 'custom' || backgrounds.some(item => item.id === choice))) background.value = choice
+      if (choice && backgrounds.some(item => item.id === choice)) background.value = choice
       if (typeof saved.animatedEdges === 'boolean') animatedEdges.value = saved.animatedEdges
       if (typeof saved.edgeSpeed === 'number') edgeSpeed.value = normalizeEdgeSpeed(saved.edgeSpeed)
       if (typeof saved.breathing === 'boolean') breathing.value = saved.breathing
@@ -186,23 +132,11 @@ export function useAppearance() {
     } catch {
       // Use the defaults when browser preferences are unavailable.
     }
-    try {
-      const file = await imageStore<Blob | undefined>('readonly', store => store.get(imageKey))
-      if (file && !imageUrl.value) showImage(file)
-    } catch {
-      // IndexedDB may be unavailable in the embedded browser.
-    }
-    if (background.value === 'custom' && !imageUrl.value && !busy.value) background.value = 'space'
-  })
-
-  onUnmounted(() => {
-    disposed = true
-    if (imageUrl.value) URL.revokeObjectURL(imageUrl.value)
   })
 
   return {
-    theme, palette, background, imageUrl, error, busy, animatedEdges, edgeSpeed, breathing, breathingStrength,
+    theme, palette, background, error, animatedEdges, edgeSpeed, breathing, breathingStrength,
     magneticField, setTheme, setPalette, setBackground, setAnimatedEdges, setEdgeSpeed,
-    setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled, setBlackHoleEnabled, upload,
+    setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled, setBlackHoleEnabled,
   }
 }
