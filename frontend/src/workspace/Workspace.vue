@@ -59,6 +59,7 @@ const treeVisible = ref(true)
 const detailVisible = ref(true)
 const mobilePanel = ref<'graph' | 'tree' | 'detail'>('graph')
 const imageOpen = ref(false)
+let pasteShortcutExpiresAt = 0
 const selectedTopicId = ref('')
 const createMenuOpen = ref(false)
 const draft = ref<{ kind: 'topic' | 'note'; topicId?: string; title: string; screen: XYPosition; position: XYPosition }>()
@@ -242,6 +243,7 @@ function commitDraft() {
   if (!item) return
   const title = item.title.trim()
   if (!title && item.kind === 'topic') { draft.value = undefined; draftImage.value = undefined; return }
+  if (!title && item.kind === 'note' && !draftImage.value) { draft.value = undefined; return }
   if (item.kind === 'topic') {
     const topic: DemoTopic = { id: crypto.randomUUID(), title, notes: [] }
     setNewTopicPosition(topic.id, { x: item.position.x - 58, y: item.position.y - 58 })
@@ -266,6 +268,12 @@ function commitDraft() {
     selectNote(note)
   }
   draft.value = undefined
+}
+
+function handleDraftBlur() {
+  if (!draft.value) return
+  if (draftImage.value) commitDraft()
+  else { draft.value = undefined; draftImage.value = undefined }
 }
 
 function applyDelete(entry: DeletedEntry) {
@@ -375,6 +383,10 @@ function handleGraphDoubleClick(event: MouseEvent) {
 
 function handleKeyboard(event: KeyboardEvent) {
   if (event.altKey || event.repeat || wormholeOpen.value) return
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') {
+    pasteShortcutExpiresAt = Date.now() + 1000
+    return
+  }
   const target = event.target
   if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, [role="dialog"]'))) return
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
@@ -400,7 +412,8 @@ function readImage(file: File): Promise<string> {
 }
 
 async function handlePaste(event: ClipboardEvent) {
-  if (wormholeOpen.value) return
+  if (wormholeOpen.value || Date.now() > pasteShortcutExpiresAt) return
+  pasteShortcutExpiresAt = 0
   const creatingNote = draft.value?.kind === 'note' ? draft.value : undefined
   const file = Array.from(event.clipboardData?.items ?? []).find(item => item.type.startsWith('image/'))?.getAsFile()
   if (!file) return
@@ -666,7 +679,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <form v-if="draft" class="graph-create-draft" :style="{ left: `${draft.screen.x}px`, top: `${draft.screen.y}px` }"
           @submit.prevent="commitDraft" @keydown.esc.stop.prevent="draft = undefined; draftImage = undefined">
           <label>{{ draft.kind === 'topic' ? 'Новая группа' : 'Новая заметка' }}</label>
-          <input ref="draftInput" v-model="draft.title" maxlength="180" placeholder="Название" aria-label="Название" @blur="commitDraft">
+          <input ref="draftInput" v-model="draft.title" maxlength="180" placeholder="Название" aria-label="Название" @blur="handleDraftBlur">
           <span>{{ draft.kind === 'note' ? 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить' : 'Enter — создать · Esc — отменить' }}</span>
         </form>
         <div class="graph-actions">
