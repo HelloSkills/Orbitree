@@ -434,6 +434,10 @@ function screenPoint(event?: MouseEvent): XYPosition {
     : { x: box.width / 2, y: box.height / 2 }
 }
 
+function isMobileWorkspace() {
+  return window.matchMedia('(max-width: 1020px)').matches
+}
+
 async function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: MouseEvent) {
   if (wormholeOpen.value || cleanupRunning.value) return
   mobilePanel.value = 'graph'
@@ -495,7 +499,7 @@ function commitDraft() {
       setNewNotePosition(note.id, item.position)
     }
     draftImage.value = undefined
-    selectNote(note)
+    if (!isMobileWorkspace()) selectNote(note)
   }
   draft.value = undefined
 }
@@ -666,7 +670,7 @@ async function handlePaste(event: ClipboardEvent) {
     draft.value = undefined
     topic.notes.push(note)
     if (!expanded.has(topic.id)) toggleTopic(topic.id)
-    selectNote(note)
+    if (!isMobileWorkspace()) selectNote(note)
   } catch { /* The clipboard remains untouched if the image cannot be read. */ }
 }
 

@@ -48,7 +48,7 @@
 .workspace button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .workspace-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
 .workspace-brand { display: flex; align-items: baseline; gap: 9px; font-weight: 650; }
-.brand-mark { align-self: center; color: var(--accent); font-size: 20px; }
+.brand-mark { align-self: center; color: var(--accent); font-size: 20px; transform: translateY(-4px); }
 .brand-name, .workspace-demo { line-height: 1; }
 .workspace-demo, .panel-title, .tree-count { color: var(--muted); font-size: 12px; }
 .workspace-actions { display: flex; align-items: center; gap: 6px; }
@@ -451,7 +451,7 @@
 @media (max-width: 1020px) {
   .desktop-actions { display: none; }
   .mobile-actions { display: flex; }
-  .workspace-tree, .workspace-detail { position: absolute; z-index: 15; inset-block: 0; width: min(320px, 85%); background: var(--surface); }
+  .workspace-tree, .workspace-detail { position: absolute; z-index: 15; inset-block: 0; width: min(340px, 100%); background: var(--surface); }
   .workspace-tree { left: 0; }
   .workspace-detail { right: 0; }
   .workspace:not([data-mobile-panel="tree"]) .workspace-tree,
