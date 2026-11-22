@@ -316,6 +316,16 @@
   background: var(--surface); box-shadow: 0 12px 32px #0008;
 }
 .graph-create-draft label { font-size: 12px; color: var(--muted); }
+.draft-image-preview {
+  display: flex; align-items: center; gap: 9px; min-width: 0; padding: 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 8px; background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+.draft-image-preview img {
+  display: block; flex: none; width: 58px; height: 42px; object-fit: cover;
+  border: 1px solid var(--border); border-radius: 5px; background: var(--surface);
+}
+.draft-image-preview span { color: var(--text); font-size: 11px; line-height: 1.35; }
 .graph-create-draft input, .detail-input, .detail-editor {
   box-sizing: border-box; width: 100%; padding: 8px 10px; border: 1px solid var(--border);
   border-radius: 7px; background: var(--surface); color: var(--text); font: inherit;

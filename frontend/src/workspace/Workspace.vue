@@ -81,7 +81,7 @@ const draftInput = ref<HTMLInputElement>()
 const graphElement = ref<HTMLElement>()
 const {
   flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics,
-  toggleTopic, noteTarget, setNewNotePosition, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, moveGraphCenterTo,
+  toggleTopic, animateNoteLink, noteTarget, setNewNotePosition, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, moveGraphCenterTo,
 } = useWorkspaceGraph(magneticField, shownTopics, savedPositions, loaded)
 const { dimensions, findNode, fitView, setCenter, viewport } = flow
 const {
@@ -186,17 +186,21 @@ function handleGraphPointerUp(event: PointerEvent) {
     const noteIndex = standaloneNotes.findIndex(item => item.id === linkDrag.noteId)
     noteLinkDrag.value = undefined
     if (topic && noteIndex >= 0 && !wormholeOpen.value) {
-      const [note] = standaloneNotes.splice(noteIndex, 1)
-      topic.notes.push(note)
-      selectedTopicId.value = topic.id
-      if (!expanded.has(topic.id)) toggleTopic(topic.id, true)
-      selectNote(note)
-      savePositions()
-      recentlyLinkedTopicId.value = topic.id
-      if (linkFlashTimer) clearTimeout(linkFlashTimer)
-      linkFlashTimer = setTimeout(() => {
-        if (recentlyLinkedTopicId.value === topic.id) recentlyLinkedTopicId.value = ''
-      }, 620)
+      const note = standaloneNotes[noteIndex]
+      animateNoteLink(note.id, topic.id, () => {
+        const currentIndex = standaloneNotes.findIndex(item => item.id === note.id)
+        if (currentIndex < 0) return
+        standaloneNotes.splice(currentIndex, 1)
+        topic.notes.push(note)
+        selectedTopicId.value = topic.id
+        selectNote(note, false)
+        savePositions()
+        recentlyLinkedTopicId.value = topic.id
+        if (linkFlashTimer) clearTimeout(linkFlashTimer)
+        linkFlashTimer = setTimeout(() => {
+          if (recentlyLinkedTopicId.value === topic.id) recentlyLinkedTopicId.value = ''
+        }, 620)
+      })
     }
     return
   }
@@ -326,10 +330,8 @@ async function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: Mou
 }
 
 function beginCreateNote(topicId?: string, event?: MouseEvent) {
-  const parent = topicId ?? selectedTopic.value?.id
-  if (!parent) { void beginCreate('note', undefined, event); return }
-  selectedTopicId.value = parent
-  void beginCreate('note', parent, event)
+  if (topicId) selectedTopicId.value = topicId
+  void beginCreate('note', topicId, event)
 }
 
 function convertStandaloneToTopic(note: DemoNote) {
@@ -367,7 +369,7 @@ function commitDraft() {
     }
     if (topic) {
       topic.notes.push(note)
-      if (!expanded.has(topic.id)) toggleTopic(topic.id, true)
+      if (!expanded.has(topic.id)) toggleTopic(topic.id)
     } else {
       standaloneNotes.push(note)
       setNewNotePosition(note.id, item.position)
@@ -486,7 +488,8 @@ function redoDelete() {
 
 function handleGraphDoubleClick(event: MouseEvent) {
   if (!(event.target instanceof Element) || !event.target.closest('.vue-flow__pane')) return
-  void beginCreate('topic', undefined, event)
+  event.preventDefault()
+  void beginCreate('note', undefined, event)
 }
 
 function handleKeyboard(event: KeyboardEvent) {
@@ -542,7 +545,7 @@ async function handlePaste(event: ClipboardEvent) {
     }
     draft.value = undefined
     topic.notes.push(note)
-    if (!expanded.has(topic.id)) toggleTopic(topic.id, true)
+    if (!expanded.has(topic.id)) toggleTopic(topic.id)
     selectNote(note)
   } catch { /* The clipboard remains untouched if the image cannot be read. */ }
 }
@@ -587,10 +590,10 @@ async function toggleWormhole() {
   if (boxes.length && width && height) void flow.setViewport(frameGather(boxes, 'end', width, height, 1.1))
 }
 
-function selectNote(note: DemoNote) {
+function selectNote(note: DemoNote, expandParent = true) {
   activeNote.value = note
   selectedTopicId.value = ''
-  if (activeTopic.value) expanded.add(activeTopic.value.id)
+  if (expandParent && activeTopic.value) expanded.add(activeTopic.value.id)
   detailVisible.value = true
   mobilePanel.value = 'detail'
 }
@@ -729,7 +732,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         @wheel.capture="handleGraphWheel" @auxclick.capture="blockAuxClick" @dblclick="handleGraphDoubleClick">
         <VueFlow id="orbitree-workspace" v-model:nodes="nodes" v-model:edges="edges"
           :min-zoom="0.2" :max-zoom="2.5" :nodes-connectable="false" :elements-selectable="false"
-          :delete-key-code="null" :node-drag-threshold="24" fit-view-on-init
+          :delete-key-code="null" :node-drag-threshold="24" :zoom-on-double-click="false" fit-view-on-init
           @node-drag-start="startDrag" @node-drag="dragNode" @node-drag-stop="endDrag">
           <Background v-if="shownBackground !== 'space'" :gap="24" :pattern-color="gridColor" />
           <template #edge-arc="edge">
@@ -813,13 +816,17 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           <BlackHole :center="blackHoleCenter.screen" :strength="blackHolePull" />
         </div>
         <div v-if="!shownTopics.length && !blackHoleActive" class="graph-empty">
-          {{ wormholeOpen ? 'Здесь появятся завершённые группы' : 'Дважды нажмите на поле, чтобы создать группу' }}
+          {{ wormholeOpen ? 'Здесь появятся завершённые группы' : 'Дважды нажмите на поле, чтобы создать заметку' }}
         </div>
         <form v-if="draft" class="graph-create-draft" :style="{ left: `${draft.screen.x}px`, top: `${draft.screen.y}px` }"
           @submit.prevent="commitDraft" @keydown.esc.stop.prevent="draft = undefined; draftImage = undefined">
           <label>{{ draft.kind === 'topic' ? 'Новая группа' : 'Новая заметка' }}</label>
+          <div v-if="draft.kind === 'note' && draftImage" class="draft-image-preview">
+            <img :src="draftImage" alt="Предпросмотр добавленного скриншота">
+            <span>Скриншот добавлен. Введите название</span>
+          </div>
           <input ref="draftInput" v-model="draft.title" maxlength="180" placeholder="Название" aria-label="Название" @blur="handleDraftBlur">
-          <span>{{ draft.kind === 'note' ? 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить' : 'Enter — создать · Esc — отменить' }}</span>
+          <span>{{ draft.kind === 'note' ? (draftImage ? 'Enter — создать заметку · Esc — отменить' : 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить') : 'Enter — создать · Esc — отменить' }}</span>
         </form>
         <div class="graph-actions">
           <div v-if="!wormholeOpen" class="create-menu-wrap">
@@ -827,7 +834,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             <div v-if="createMenuOpen" class="create-menu">
               <button type="button" @click="beginCreate('topic')">Группа <kbd>G</kbd></button>
               <button type="button" @click="beginCreateNote()">Заметка <kbd>N</kbd></button>
-              <span>Двойной клик по полю — группа. Ctrl+V — скриншот в выбранную группу или отдельную заметку.</span>
+              <span>Двойной клик по полю — новая заметка. Ctrl+V — скриншот в выбранную группу или отдельную заметку.</span>
             </div>
           </div>
           <button v-if="shownTopics.length" class="fit-button" @click="showWholeGraph">Весь граф</button>

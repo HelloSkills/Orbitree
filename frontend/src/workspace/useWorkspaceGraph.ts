@@ -42,6 +42,7 @@ export function useWorkspaceGraph(
   const expanded = reactive(new Set(['cards']))
   const positions = new Map<string, XYPosition>()
   const tweens = new Map<string, gsap.core.Tween>()
+  const linkTweens = new Map<string, gsap.core.Tween>()
   const transitioningTopics = reactive(new Set<string>())
   const expansionReservations = shallowRef(new Map<string, XYPosition>())
   const branchReservations = new Map<string, Map<string, XYPosition>>()
@@ -142,6 +143,52 @@ export function useWorkspaceGraph(
     if (additions.length) edges.value = [...edges.value, ...additions]
   }
 
+  function animateNoteLink(noteId: string, topicId: string, onComplete: () => void) {
+    const topic = topics.find(item => item.id === topicId)
+    const node = flow.findNode(noteId)
+    if (!topic || !node) { onComplete(); return }
+    cancelGather()
+    stopPhysics()
+    linkTweens.get(noteId)?.kill()
+    const start = { ...node.position }
+    const target = expanded.has(topic.id) ? defaultNotePosition(topic, topic.notes.length) : rootCenterForNote(topic)
+    const startOpacity = opacities.get(noteId) ?? 1
+    const endOpacity = expanded.has(topic.id) ? startOpacity : 0
+    const progress = { value: 0 }
+    const update = () => {
+      const t = progress.value
+      const position = {
+        x: start.x + (target.x - start.x) * t,
+        y: start.y + (target.y - start.y) * t,
+      }
+      const opacity = startOpacity + (endOpacity - startOpacity) * t
+      positions.set(noteId, position)
+      opacities.set(noteId, opacity)
+      flow.updateNode(noteId, { position, style: { opacity, pointerEvents: 'none' }, draggable: false })
+    }
+    const finish = () => {
+      linkTweens.delete(noteId)
+      positions.set(noteId, target)
+      opacities.set(noteId, endOpacity)
+      const noteRemainsVisible = expanded.has(topic.id)
+      flow.updateNode(noteId, {
+        position: target,
+        style: { opacity: endOpacity, pointerEvents: noteRemainsVisible ? 'auto' : 'none' },
+        draggable: noteRemainsVisible,
+      })
+      onComplete()
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      progress.value = 1
+      update()
+      finish()
+      return
+    }
+    linkTweens.set(noteId, gsap.to(progress, {
+      value: 1, duration: 0.42, ease: 'power2.inOut', onUpdate: update, onComplete: finish,
+    }))
+  }
+
   function addTopic(topic: Topic, targetNodes: Node[], targetEdges: Edge[]) {
     if (!targetNodes.some(node => node.id === topic.id)) {
       targetNodes.push({ id: topic.id, type: 'topic', position: { ...rootPosition(topic) }, data: topic })
@@ -230,15 +277,11 @@ export function useWorkspaceGraph(
     })
     const nextEdges = edges.value.filter(edge => visible.has(edge.source) && validIds.has(edge.target))
     const existing = new Set(nextNodes.map(node => node.id))
-    const addedNoteIds = new Set<string>()
     for (const topic of current) {
       if (!existing.has(topic.id)) { addTopic(topic, nextNodes, nextEdges); continue }
       if (!expanded.has(topic.id)) continue
       topic.notes.forEach((note, index) => {
-        if (!existing.has(note.id)) {
-          nextNodes.push(noteNode(note, notePosition(topic, note, index)))
-          addedNoteIds.add(note.id)
-        }
+        if (!existing.has(note.id)) nextNodes.push(noteNode(note, notePosition(topic, note, index)))
       })
     }
     for (const note of standaloneNotes) {
@@ -251,25 +294,14 @@ export function useWorkspaceGraph(
       relaidOut = true
     }
     const edgeIds = new Set(nextEdges.map(edge => edge.id))
-    const deferredEdges: Edge[] = []
     for (const topic of current) if (expanded.has(topic.id)) {
       for (const edge of branchEdges(topic)) {
         if (edgeIds.has(edge.id) || pendingBranchTopics.has(topic.id)) continue
-        if (addedNoteIds.has(edge.target)) deferredEdges.push(edge)
-        else nextEdges.push(edge)
+        nextEdges.push(edge)
       }
     }
     nodes.value = nextNodes
     edges.value = nextEdges
-    if (deferredEdges.length) void nextTick(() => {
-      const additions = deferredEdges.filter(edge => {
-        const topic = current.find(item => item.id === edge.source)
-        return topic && visibleTopics.value.includes(topic) && expanded.has(topic.id)
-          && !pendingBranchTopics.has(topic.id) && nodes.value.some(node => node.id === edge.target)
-          && !edges.value.some(existingEdge => existingEdge.id === edge.id)
-      })
-      if (additions.length) edges.value = [...edges.value, ...additions]
-    })
     if (relaidOut) savePositions()
     if (loaded.value) {
       const kept = new Set([...topics.flatMap(topic => [topic.id, ...topic.notes.map(note => note.id)]), ...standaloneNotes.map(note => note.id)])
@@ -491,7 +523,7 @@ export function useWorkspaceGraph(
     return { cameraStart, cameraEnd, width, height }
   }
 
-  async function animateBranch(topic: Topic, open: boolean, deferOpeningEdges = false) {
+  async function animateBranch(topic: Topic, open: boolean) {
     if (!visibleTopics.value.includes(topic)) return
     cancelGather()
     stopPhysics()
@@ -501,8 +533,8 @@ export function useWorkspaceGraph(
     if (open) topic.notes.forEach(note => positions.delete(note.id))
     const ids = new Set(topic.notes.map(note => note.id))
     const home = rootCenterForNote(topic)
-    const starts = topic.notes.map(note => ({ ...(flow.findNode(note.id)?.position ?? home) }))
-    const startOpacities = topic.notes.map(note => flow.findNode(note.id) ? opacities.get(note.id) ?? 1 : 0)
+    const starts = topic.notes.map(note => open ? { ...home } : { ...(flow.findNode(note.id)?.position ?? home) })
+    const startOpacities = topic.notes.map(note => open ? 0 : flow.findNode(note.id) ? opacities.get(note.id) ?? 1 : 0)
     const targets = topic.notes.map((note, index) => open
       ? defaultNotePosition(topic, index)
       : notePosition(topic, note, index))
@@ -523,8 +555,12 @@ export function useWorkspaceGraph(
       const shown = new Set(nodes.value.map(node => node.id))
       const appearing = topic.notes.filter(note => !shown.has(note.id))
         .map(note => ({ ...noteNode(note, home, 0), style: { opacity: 0, pointerEvents: 'none' as const }, draggable: false }))
-      nodes.value = [...nodes.value, ...appearing]
-      if (!deferOpeningEdges) appendBranchEdges(topic)
+      const resetChildren = nodes.value.map(node => ids.has(node.id)
+        ? { ...node, position: { ...home }, style: { ...node.style, opacity: 0, pointerEvents: 'none' as const }, draggable: false }
+        : node)
+      nodes.value = [...resetChildren, ...appearing]
+      topic.notes.forEach(note => opacities.set(note.id, 0))
+      appendBranchEdges(topic)
     }
     await nextTick()
     if (generations.get(topic.id) !== generation) return
@@ -647,7 +683,7 @@ export function useWorkspaceGraph(
     savePositions()
   }
 
-  function toggleTopic(id: string, deferOpeningEdges = false) {
+  function toggleTopic(id: string) {
     const topic = topics.find(item => item.id === id)
     if (!topic || pendingBranchTopics.has(id)) return
     const open = !expanded.has(id)
@@ -656,7 +692,7 @@ export function useWorkspaceGraph(
     pendingBranchTopics.add(id)
     pendingBranchTransitions.value++
     setGraphDraggable(false)
-    branchQueue = branchQueue.then(() => animateBranch(topic, open, deferOpeningEdges)).catch(error => {
+    branchQueue = branchQueue.then(() => animateBranch(topic, open)).catch(error => {
       console.error('Не удалось анимировать раскрытие группы', error)
     }).finally(() => {
       pendingBranchTopics.delete(id)
@@ -786,11 +822,13 @@ export function useWorkspaceGraph(
     cancelGather()
     stopPhysics()
     for (const topic of topics) cancelBranch(topic)
+    for (const tween of linkTweens.values()) tween.kill()
+    linkTweens.clear()
   })
 
   return {
     flow, nodes, edges, expanded, draggingId, gathering, branchAnimating, transitioningTopics, expansionReservations, gatherTopics, cancelGather, stopPhysics,
-    toggleTopic, noteTarget, setNewNotePosition, startDrag, dragNode, endDrag,
+    toggleTopic, animateNoteLink, noteTarget, setNewNotePosition, startDrag, dragNode, endDrag,
     setNewTopicPosition: (id: string, position: XYPosition) => positions.set(id, position), savePositions, moveGraphCenterTo,
     canClickNode,
   }
