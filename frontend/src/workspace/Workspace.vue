@@ -569,14 +569,16 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             </div>
           </div>
         </div>
-      </div>
-      <div v-if="!wormholeOpen && standaloneNotes.length" class="tree-group">
-        <div class="tree-topic"><span class="tree-topic-label">Без группы</span><span class="tree-count">{{ standaloneNotes.length }}</span></div>
-        <div class="tree-branch open"><div class="tree-branch-inner">
+        <section v-if="!wormholeOpen && standaloneNotes.length" class="tree-standalone" aria-label="Одиночные заметки">
+          <div class="tree-separator" role="separator" aria-orientation="horizontal"></div>
+          <div class="tree-standalone-heading">
+            <span>Одиночные заметки</span>
+            <span class="tree-count">{{ standaloneNotes.length }}</span>
+          </div>
           <button v-for="note in standaloneNotes" :key="note.id" class="tree-note" :aria-pressed="activeNote?.id === note.id" @click="selectNoteFromTree(note)">
             <span class="note-symbol">{{ note.image ? '▧' : '·' }}</span><span class="tree-note-label">{{ note.title }}</span>
           </button>
-        </div></div>
+        </section>
       </div>
 
       <div ref="graphElement" class="workspace-graph" :data-background="shownBackground" :style="[graphBackgroundStyle, edgeDashStyle]"

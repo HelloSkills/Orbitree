@@ -40,12 +40,16 @@
 .workspace-actions button[aria-pressed="true"] { background: var(--active); border-color: var(--border); }
 .mobile-actions { display: none; }
 .workspace-grid { position: relative; display: flex; flex: 1; min-height: 0; }
-.workspace-tree, .workspace-detail { box-sizing: border-box; flex: 0 0 clamp(204px, 22vw, 292px); overflow: auto; padding: 16px; }
-.workspace-tree { border-right: 1px solid var(--border); }
+.workspace-tree, .workspace-detail { box-sizing: border-box; overflow: auto; padding: 16px; }
+.workspace-tree { flex: 0 0 clamp(276px, 25vw, 344px); min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; border-right: 1px solid var(--border); }
+.workspace-detail { flex: 0 0 clamp(204px, 22vw, 292px); }
 .workspace-detail { border-left: 1px solid var(--border); }
 .workspace-graph { position: relative; flex: 1; min-width: 0; background: var(--canvas); }
 .panel-title { margin-bottom: 14px; line-height: 18px; text-align: center; }
 .tree-group { margin-bottom: 8px; }
+.tree-standalone { margin-top: 14px; }
+.tree-separator { height: 1px; margin: 0 4px 12px; background: var(--border); }
+.tree-standalone-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .detail-remove { border: 0; background: transparent; color: var(--muted) !important; font-size: 11px !important; }
 .detail-remove { display: block; margin: 12px auto; }
 .detail-remove:hover { color: var(--text) !important; text-decoration: underline; }

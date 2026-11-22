@@ -1,5 +1,5 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch, type Ref } from 'vue'
-import { useVueFlow, type Edge, type Node, type XYPosition } from '@vue-flow/core'
+import { useVueFlow, type Edge, type Node, type ViewportTransform, type XYPosition } from '@vue-flow/core'
 import { gsap } from 'gsap'
 import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
 import { createDragPhysics } from './graphDragPhysics'
@@ -387,6 +387,49 @@ export function useWorkspaceGraph(
     return moves
   }
 
+  function expansionViewport(topic: Topic, noteTargets: XYPosition[], spaceMoves: { id: string; start: XYPosition; delta: XYPosition }[]) {
+    const { width, height } = flow.dimensions.value
+    if (!width || !height) return undefined
+    const boxes = [
+      nodeBox(flow.findNode(topic.id) ?? { id: topic.id, type: 'topic', position: rootPosition(topic) }),
+      ...topic.notes.map((note, index) => {
+        const node = flow.findNode(note.id) ?? noteNode(note, noteTargets[index])
+        return nodeBox({ ...node, position: noteTargets[index] })
+      }),
+      ...spaceMoves.flatMap(item => {
+        const node = flow.findNode(item.id) ?? nodes.value.find(candidate => candidate.id === item.id)
+        return node ? [nodeBox({ ...node, position: { x: item.start.x + item.delta.x, y: item.start.y + item.delta.y } })] : []
+      }),
+    ]
+    const left = Math.min(...boxes.map(box => box.x))
+    const right = Math.max(...boxes.map(box => box.x + box.width))
+    const top = Math.min(...boxes.map(box => box.y))
+    const bottom = Math.max(...boxes.map(box => box.y + box.height))
+    const cameraStart = flow.getViewport()
+    const margin = { left: 24, right: 24, top: 24, bottom: 88 }
+    const screenLeft = left * cameraStart.zoom + cameraStart.x
+    const screenRight = right * cameraStart.zoom + cameraStart.x
+    const screenTop = top * cameraStart.zoom + cameraStart.y
+    const screenBottom = bottom * cameraStart.zoom + cameraStart.y
+    if (screenLeft >= margin.left && screenRight <= width - margin.right
+      && screenTop >= margin.top && screenBottom <= height - margin.bottom) return undefined
+
+    const zoom = Math.max(0.2, Math.min(
+      cameraStart.zoom,
+      (width - margin.left - margin.right) / Math.max(1, right - left),
+      (height - margin.top - margin.bottom) / Math.max(1, bottom - top),
+    ))
+    const centerX = (left + right) / 2
+    const centerY = (top + bottom) / 2
+    const viewCenterY = (margin.top + height - margin.bottom) / 2
+    const cameraEnd: ViewportTransform = {
+      x: width / 2 - centerX * zoom,
+      y: viewCenterY - centerY * zoom,
+      zoom,
+    }
+    return { cameraStart, cameraEnd, width, height }
+  }
+
   async function animateBranch(topic: Topic, open: boolean) {
     if (!visibleTopics.value.includes(topic)) return
     cancelGather()
@@ -402,6 +445,7 @@ export function useWorkspaceGraph(
       ? defaultNotePosition(topic, index)
       : notePosition(topic, note, index))
     const spaceMoves = open ? planExpansionSpace(topic, targets) : []
+    const cameraPlan = open ? expansionViewport(topic, targets, spaceMoves) : undefined
     let reservation: Map<string, XYPosition> | undefined
     if (open) {
       reservation = new Map(topic.notes.map((note, index) => [note.id, targets[index]]))
@@ -428,6 +472,9 @@ export function useWorkspaceGraph(
       const closeTarget = rootCenterForNote(topic)
       const noteProgress = open ? progress.value * progress.value * (3 - 2 * progress.value) : progress.value
       const spaceProgress = open ? 1 - (1 - progress.value) ** 2 : progress.value
+      if (cameraPlan) {
+        void flow.setViewport(mixGatherCamera(cameraPlan.cameraStart, cameraPlan.cameraEnd, gatherEase(progress.value), cameraPlan.width, cameraPlan.height))
+      }
       for (const item of spaceMoves) {
         const position = {
           x: item.start.x + item.delta.x * spaceProgress,
@@ -578,11 +625,19 @@ export function useWorkspaceGraph(
     }
     const columns = Math.ceil(Math.sqrt(groups.length))
     const rows = Math.ceil(groups.length / columns)
+    const maxChildOffset = Math.max(0, ...groups.filter(topic => expanded.has(topic.id)).flatMap(topic =>
+      topic.notes.map((_, index) => {
+        const offset = noteOffset(index)
+        return Math.max(Math.abs(offset.x), Math.abs(offset.y))
+      }),
+    ))
+    // Keep outward-facing child notes beyond the magnetic field of neighboring bundles.
+    const gatherSpacing = Math.max(720, maxChildOffset * 2 + 166 + 100)
     const moves: GatherNode[] = []
     groups.forEach((topic, index) => {
       const destination = {
-        x: center.x + (index % columns - (columns - 1) / 2) * 410,
-        y: center.y + (Math.floor(index / columns) - (rows - 1) / 2) * 400,
+        x: center.x + (index % columns - (columns - 1) / 2) * gatherSpacing,
+        y: center.y + (Math.floor(index / columns) - (rows - 1) / 2) * gatherSpacing,
       }
       const add = (id: string, end: XYPosition, isTopic: boolean) => {
         const node = flow.findNode(id)
