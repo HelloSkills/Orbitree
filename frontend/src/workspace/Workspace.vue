@@ -602,7 +602,9 @@ function toggleDesktop(panel: 'tree' | 'detail') {
               <span class="tree-topic-label">{{ topic.title }}</span>
               <span class="tree-topic-meta">
                 <span class="tree-count">{{ topic.notes.length }}</span>
-                <span v-if="completedTopics.has(topic.id)" class="tree-completion" aria-label="Тема завершена">✓</span>
+                <span class="tree-completion-slot">
+                  <span v-if="completedTopics.has(topic.id)" class="tree-completion" aria-label="Тема завершена">✓</span>
+                </span>
               </span>
             </button>
             <button v-if="!wormholeOpen && !(renamingTopicId === topic.id && topicRenameSurface === 'tree')" type="button" class="tree-rename-topic"

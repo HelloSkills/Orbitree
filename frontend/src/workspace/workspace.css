@@ -51,7 +51,7 @@
 .tree-topic-row:hover, .tree-topic-row:focus-within { background: var(--hover, color-mix(in srgb, var(--accent) 9%, var(--surface))); }
 .tree-topic-row .tree-topic { flex: 1; width: auto; min-width: 0; }
 .workspace button.tree-rename-topic {
-  display: grid; flex: 0 0 34px; place-items: center; width: 34px; height: 34px; padding: 8px;
+  display: grid; flex: 0 0 28px; place-items: center; width: 28px; height: 28px; padding: 6px;
   border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted);
   opacity: 0; transform: translateX(-3px); transition: opacity 180ms ease, transform 180ms ease, color 180ms ease, background-color 180ms ease;
 }
@@ -79,7 +79,7 @@
   display: grid; align-items: center; gap: 6px; width: 100%; border: 0;
   padding: 10px; border-radius: 8px; background: transparent; text-align: center;
 }
-.tree-topic { grid-template-columns: 18px minmax(0, 1fr) 32px; padding: 9px 8px; font-weight: 600; text-align: start; }
+.tree-topic { grid-template-columns: 18px minmax(0, 1fr) 54px; padding: 9px 0 9px 8px; font-weight: 600; text-align: start; }
 .tree-note { grid-template-columns: 18px minmax(0, 1fr); }
 .tree-topic-label, .tree-note-label { min-width: 0; overflow-wrap: anywhere; }
 .tree-topic-label { text-align: start; }
@@ -88,7 +88,10 @@
 .tree-note[aria-pressed="true"] { background: var(--active); }
 .tree-chevron { display: inline-block; transition: transform 220ms ease; }
 .tree-chevron.open { transform: rotate(90deg); }
-.tree-topic-meta { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.tree-topic-meta { display: grid; grid-template-columns: 28px 16px; align-items: center; gap: 10px; width: 54px; }
+.tree-topic-meta .tree-count { width: 28px; text-align: right; font-variant-numeric: tabular-nums; }
+.tree-completion-slot { display: grid; place-items: center; width: 16px; height: 18px; }
+.tree-completion { display: block; font-size: 15px; line-height: 1; transform: translateX(-8px); }
 .tree-branch { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 240ms ease, opacity 180ms ease; }
 .tree-branch.open { grid-template-rows: 1fr; opacity: 1; }
 .tree-branch-inner { overflow: hidden; margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--border); }
