@@ -67,7 +67,7 @@ let pendingTopicPointer: { id: string; pointerId: number; x: number; y: number }
 const draftInput = ref<HTMLInputElement>()
 const graphElement = ref<HTMLElement>()
 const {
-  flow, nodes, edges, expanded, draggingId, transitioningTopics, gathering, gatherTopics, cancelGather, stopPhysics,
+  flow, nodes, edges, expanded, draggingId, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics,
   toggleTopic, noteTarget, setNewNotePosition, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, moveGraphCenterTo,
 } = useWorkspaceGraph(magneticField, shownTopics, savedPositions, loaded)
 const { dimensions, findNode, fitView, setCenter, viewport } = flow
@@ -86,9 +86,13 @@ const {
 const { offset: breathingOffset } = useGraphBreathing(
   breathing, breathingStrength, computed(() => Boolean(gathering.value || blackHoleActive.value)),
   () => {
-    const hidden = new Set(topics.filter(topic => transitioningTopics.has(topic.id)).flatMap(topic => topic.notes.map(note => note.id)))
-    return nodes.value.filter(node => !hidden.has(node.id)).map(node => {
-      const box = nodeBox(findNode(node.id) ?? node)
+    const closingNotes = new Set(topics
+      .filter(topic => transitioningTopics.has(topic.id) && !expanded.has(topic.id))
+      .flatMap(topic => topic.notes.map(note => note.id)))
+    return nodes.value.filter(node => !closingNotes.has(node.id)).map(node => {
+      const current = findNode(node.id) ?? node
+      const reservedPosition = expansionReservations.value.get(node.id)
+      const box = nodeBox(reservedPosition ? { ...current, position: reservedPosition } : current)
       const group = topics.find(topic => topic.id === node.id || topic.notes.some(note => note.id === node.id))?.id ?? node.id
       return { ...box, group }
     })

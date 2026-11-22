@@ -1,4 +1,4 @@
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type Ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch, type Ref } from 'vue'
 import { useVueFlow, type Edge, type Node, type XYPosition } from '@vue-flow/core'
 import { gsap } from 'gsap'
 import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
@@ -43,6 +43,8 @@ export function useWorkspaceGraph(
   const positions = new Map<string, XYPosition>()
   const tweens = new Map<string, gsap.core.Tween>()
   const transitioningTopics = reactive(new Set<string>())
+  const expansionReservations = shallowRef(new Map<string, XYPosition>())
+  const branchReservations = new Map<string, Map<string, XYPosition>>()
   const branchAnimating = computed(() => transitioningTopics.size > 0)
   const generations = new Map<string, number>()
   const opacities = new Map<string, number>()
@@ -53,6 +55,7 @@ export function useWorkspaceGraph(
   let gatherTween: gsap.core.Tween | undefined
   let gatherRevision = 0
   let physics: ReturnType<typeof createDragPhysics> | undefined
+  let branchQueue: Promise<void> = Promise.resolve()
 
   function rootPosition(topic: Topic) {
     const index = topics.indexOf(topic)
@@ -277,7 +280,111 @@ export function useWorkspaceGraph(
     tweens.get(topic.id)?.kill()
     tweens.delete(topic.id)
     transitioningTopics.delete(topic.id)
+    clearExpansionReservation(topic.id)
     return generation
+  }
+
+  function clearExpansionReservation(topicId: string, expected?: Map<string, XYPosition>) {
+    const reservation = branchReservations.get(topicId)
+    if (!reservation || (expected && reservation !== expected)) return
+    const next = new Map(expansionReservations.value)
+    for (const [id, position] of reservation) {
+      if (next.get(id) === position) next.delete(id)
+    }
+    branchReservations.delete(topicId)
+    expansionReservations.value = next
+  }
+
+  function planExpansionSpace(topic: Topic, noteTargets: XYPosition[]) {
+    const clearance = 42
+    const openingBoxes = [
+      flow.findNode(topic.id),
+      ...topic.notes.map((note, index) => {
+        const existing = flow.findNode(note.id)
+        return existing
+          ? { ...existing, position: noteTargets[index] }
+          : { ...noteNode(note, noteTargets[index]), dimensions: { width: 166, height: 60 } }
+      }),
+    ].filter((node): node is NonNullable<typeof node> => Boolean(node)).map(nodeBox)
+    if (!openingBoxes.length) return [] as { id: string; start: XYPosition; delta: XYPosition }[]
+
+    const bundleBoxes = (ids: string[]) => [...new Set(ids)].flatMap(id => {
+      const node = flow.findNode(id) ?? nodes.value.find(item => item.id === id)
+      return node ? [nodeBox(node)] : []
+    })
+    const bundles = visibleTopics.value
+      .filter(other => other.id !== topic.id)
+      .map(other => ({ topic: other, boxes: bundleBoxes([other.id, ...(expanded.has(other.id) ? other.notes.map(note => note.id) : [])]) }))
+      .filter(bundle => bundle.boxes.length)
+    for (const note of standaloneNotes) {
+      if (flow.findNode(note.id)) bundles.push({ topic: { id: note.id, title: note.title, notes: [note] }, boxes: bundleBoxes([note.id]) })
+    }
+
+    const boundsCenter = (boxes: typeof openingBoxes) => {
+      const left = Math.min(...boxes.map(box => box.x))
+      const right = Math.max(...boxes.map(box => box.x + box.width))
+      const top = Math.min(...boxes.map(box => box.y))
+      const bottom = Math.max(...boxes.map(box => box.y + box.height))
+      return { x: (left + right) / 2, y: (top + bottom) / 2 }
+    }
+    const openingCenter = boundsCenter(openingBoxes)
+    bundles.sort((a, b) => {
+      const centerA = boundsCenter(a.boxes)
+      const centerB = boundsCenter(b.boxes)
+      return Math.hypot(centerA.x - openingCenter.x, centerA.y - openingCenter.y)
+        - Math.hypot(centerB.x - openingCenter.x, centerB.y - openingCenter.y)
+    })
+
+    const overlaps = (a: typeof openingBoxes[number], b: typeof openingBoxes[number], dx = 0, dy = 0) =>
+      Math.abs((a.x + dx + a.width / 2) - (b.x + b.width / 2)) < (a.width + b.width) / 2 + clearance
+      && Math.abs((a.y + dy + a.height / 2) - (b.y + b.height / 2)) < (a.height + b.height) / 2 + clearance
+    const occupied = [...openingBoxes]
+    const moves: { id: string; start: XYPosition; delta: XYPosition }[] = []
+    const { x: cameraX, y: cameraY, zoom } = flow.getViewport()
+    const { width: viewWidth, height: viewHeight } = flow.dimensions.value
+
+    for (const bundle of bundles) {
+      const xs = new Set([0])
+      const ys = new Set([0])
+      for (const box of bundle.boxes) for (const obstacle of occupied) {
+        xs.add(obstacle.x + obstacle.width + clearance - box.x)
+        xs.add(obstacle.x - clearance - (box.x + box.width))
+        ys.add(obstacle.y + obstacle.height + clearance - box.y)
+        ys.add(obstacle.y - clearance - (box.y + box.height))
+      }
+      const near = (values: Set<number>) => [...values].sort((a, b) => Math.abs(a) - Math.abs(b)).slice(0, 24)
+      let candidates = near(xs).flatMap(dx => near(ys).map(dy => ({ x: dx, y: dy })))
+      if (!candidates.some(delta => bundle.boxes.every(box => occupied.every(obstacle => !overlaps(box, obstacle, delta.x, delta.y))))) {
+        for (let radius = 1; radius <= 12; radius++) {
+          const distance = radius * 180
+          for (let step = -radius; step <= radius; step++) {
+            candidates.push({ x: step * 180, y: -distance }, { x: step * 180, y: distance })
+            if (step !== -radius && step !== radius) candidates.push({ x: -distance, y: step * 180 }, { x: distance, y: step * 180 })
+          }
+          if (candidates.some(delta => bundle.boxes.every(box => occupied.every(obstacle => !overlaps(box, obstacle, delta.x, delta.y))))) break
+        }
+      }
+      const overflow = (delta: XYPosition) => bundle.boxes.reduce((sum, box) => {
+        const left = (box.x + delta.x) * zoom + cameraX
+        const top = (box.y + delta.y) * zoom + cameraY
+        const right = (box.x + box.width + delta.x) * zoom + cameraX
+        const bottom = (box.y + box.height + delta.y) * zoom + cameraY
+        return sum + Math.max(0, 16 - left) + Math.max(0, right - viewWidth + 16)
+          + Math.max(0, 16 - top) + Math.max(0, bottom - viewHeight + 74)
+      }, 0)
+      const score = (delta: XYPosition) => Math.hypot(delta.x, delta.y) + overflow(delta) * 3
+      const selected = candidates
+        .filter(delta => bundle.boxes.every(box => occupied.every(obstacle => !overlaps(box, obstacle, delta.x, delta.y))))
+        .sort((a, b) => score(a) - score(b))[0] ?? { x: 0, y: 0 }
+      if (selected.x || selected.y) {
+        for (const box of bundle.boxes) {
+          const start = { x: box.x, y: box.y }
+          moves.push({ id: box.id, start, delta: { ...selected } })
+        }
+      }
+      occupied.push(...bundle.boxes.map(box => ({ ...box, x: box.x + selected.x, y: box.y + selected.y })))
+    }
+    return moves
   }
 
   async function animateBranch(topic: Topic, open: boolean) {
@@ -294,6 +401,14 @@ export function useWorkspaceGraph(
     const targets = topic.notes.map((note, index) => open
       ? defaultNotePosition(topic, index)
       : notePosition(topic, note, index))
+    const spaceMoves = open ? planExpansionSpace(topic, targets) : []
+    let reservation: Map<string, XYPosition> | undefined
+    if (open) {
+      reservation = new Map(topic.notes.map((note, index) => [note.id, targets[index]]))
+      for (const item of spaceMoves) reservation.set(item.id, { x: item.start.x + item.delta.x, y: item.start.y + item.delta.y })
+      branchReservations.set(topic.id, reservation)
+      expansionReservations.value = new Map([...expansionReservations.value, ...reservation])
+    }
     topic.notes.forEach(note => {
       if (flow.findNode(note.id)) flow.updateNode(note.id, { style: { pointerEvents: 'none' }, draggable: false })
     })
@@ -311,9 +426,19 @@ export function useWorkspaceGraph(
     const progress = { value: 0 }
     const move = (settled = false) => {
       const closeTarget = rootCenterForNote(topic)
+      const noteProgress = open ? progress.value * progress.value * (3 - 2 * progress.value) : progress.value
+      const spaceProgress = open ? 1 - (1 - progress.value) ** 2 : progress.value
+      for (const item of spaceMoves) {
+        const position = {
+          x: item.start.x + item.delta.x * spaceProgress,
+          y: item.start.y + item.delta.y * spaceProgress,
+        }
+        flow.updateNode(item.id, { position })
+        positions.set(item.id, position)
+      }
       topic.notes.forEach((note, index) => {
         const delay = open ? 0.12 + index * 0.035 : index * 0.055
-        const t = Math.max(0, (progress.value - delay) / (1 - delay))
+        const t = Math.max(0, (noteProgress - delay) / (1 - delay))
         const start = starts[index]
         const end = open ? targets[index] : closeTarget
         const opacity = startOpacities[index] + ((open ? 1 : 0) - startOpacities[index]) * t
@@ -325,26 +450,41 @@ export function useWorkspaceGraph(
         })
       })
     }
-    const finish = () => {
-      progress.value = 1
-      move(true)
-      tweens.delete(topic.id)
-      if (open) {
-        remember(topic)
+    await new Promise<void>(resolve => {
+      let settled = false
+      const finish = () => {
+        if (settled) return
+        settled = true
+        progress.value = 1
+        move(true)
+        tweens.delete(topic.id)
+        if (open) {
+          remember(topic)
+        }
+        else {
+          edges.value = edges.value.filter(edge => edge.source !== topic.id)
+          nodes.value = nodes.value.filter(node => !ids.has(node.id))
+        }
+        transitioningTopics.delete(topic.id)
+        savePositions()
+        if (reservation) void nextTick(() => clearExpansionReservation(topic.id, reservation))
+        resolve()
       }
-      else {
-        edges.value = edges.value.filter(edge => edge.source !== topic.id)
-        nodes.value = nodes.value.filter(node => !ids.has(node.id))
+      const interrupted = () => {
+        if (settled) return
+        settled = true
+        resolve()
       }
-      transitioningTopics.delete(topic.id)
-      savePositions()
-    }
 
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      finish()
-      return
-    }
-    tweens.set(topic.id, gsap.to(progress, { value: 1, duration: open ? 1.1 : 0.65, ease: 'sine.inOut', onUpdate: move, onComplete: finish }))
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        finish()
+        return
+      }
+      tweens.set(topic.id, gsap.to(progress, {
+        value: 1, duration: open ? 1.1 : 0.65, ease: open ? 'none' : 'sine.inOut',
+        onUpdate: move, onComplete: finish, onInterrupt: interrupted,
+      }))
+    })
   }
 
   function startDrag({ node }: { node: Node }) {
@@ -382,7 +522,9 @@ export function useWorkspaceGraph(
     const open = !expanded.has(id)
     if (open) expanded.add(id)
     else expanded.delete(id)
-    void animateBranch(topic, open)
+    branchQueue = branchQueue.then(() => animateBranch(topic, open)).catch(error => {
+      console.error('Не удалось анимировать раскрытие группы', error)
+    })
   }
 
   function canClickNode(_id: string) {
@@ -501,7 +643,7 @@ export function useWorkspaceGraph(
   })
 
   return {
-    flow, nodes, edges, expanded, draggingId, gathering, branchAnimating, transitioningTopics, gatherTopics, cancelGather, stopPhysics,
+    flow, nodes, edges, expanded, draggingId, gathering, branchAnimating, transitioningTopics, expansionReservations, gatherTopics, cancelGather, stopPhysics,
     toggleTopic, noteTarget, setNewNotePosition, startDrag, dragNode, endDrag,
     setNewTopicPosition: (id: string, position: XYPosition) => positions.set(id, position), savePositions, moveGraphCenterTo,
     canClickNode,
