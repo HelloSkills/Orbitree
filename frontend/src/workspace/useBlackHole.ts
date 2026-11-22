@@ -7,9 +7,11 @@ const smooth = (value: number) => {
   const t = Math.max(0, Math.min(1, value))
   return t * t * (3 - 2 * t)
 }
-const absorptionStart = 4
-const absorptionDuration = 1.45
-const absorptionTime = absorptionStart + absorptionDuration
+const absorptionTime = 5.45
+const childInitialSpeed = 0.22
+const childPulledSpeed = 0.82
+const contactAcceleration = 0.34
+type BlackHoleNodeOffset = XYPosition & { absorption: number; contact: number }
 
 export function useBlackHole(
   enabled: Readonly<Ref<boolean>>,
@@ -21,11 +23,10 @@ export function useBlackHole(
   const elapsed = ref(0)
   const visibility = ref(0)
   const pull = computed(() => smooth(elapsed.value / 0.8) * visibility.value)
-  const absorption = computed(() => smooth((elapsed.value - absorptionStart) / absorptionDuration) * visibility.value)
+  const suctionProgress = computed(() => smooth(elapsed.value / absorptionTime))
   const active = computed(() => center.value !== undefined)
   let holding = false
   let tween: gsap.core.Tween | undefined
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
   function release() {
     if (!holding) return
@@ -71,23 +72,58 @@ export function useBlackHole(
     if (enabled.value && event.button === 1) event.preventDefault()
   }
 
-  function offset(box: GraphBox, index: number, count: number, zoom: number): XYPosition | undefined {
+  function offset(
+    box: GraphBox, index: number, count: number, zoom: number,
+    groupBox?: GraphBox, groupIndex = index, groupCount = count, childIndex = -1,
+  ): BlackHoleNodeOffset | undefined {
     const world = center.value?.world
     if (!world || !pull.value) return
-    const dx = box.x + box.width / 2 - world.x
-    const dy = box.y + box.height / 2 - world.y
-    const entry = smooth(elapsed.value / 1.28)
-    const sink = smooth((elapsed.value - absorptionStart) / absorptionDuration)
-    const startAngle = Math.atan2(dy, dx)
-    const orbitAngle = index * 2 * Math.PI / Math.max(1, count) - Math.PI / 2
-    const delta = Math.atan2(Math.sin(orbitAngle - startAngle), Math.cos(orbitAngle - startAngle))
-    const turn = reducedMotion.matches ? 0 : elapsed.value * 0.86 + sink * 1.7
-    const angle = startAngle + (delta + turn) * entry
-    const orbitRadius = (112 + (index % 3) * 13) / Math.max(0.02, zoom)
-    const radius = (Math.hypot(dx, dy) * (1 - entry) + orbitRadius * entry) * (1 - sink)
+
+    const root = groupBox ?? box
+    const rootX = root.x + root.width / 2
+    const rootY = root.y + root.height / 2
+    const rootDx = rootX - world.x
+    const rootDy = rootY - world.y
+    const rootDistance = Math.hypot(rootDx, rootDy)
+    const safeZoom = Math.max(0.02, zoom)
+    const groupRadius = (112 + (groupIndex % 3) * 13) / safeZoom
+    const groupContact = rootDistance > 0 ? Math.max(0, Math.min(1, 1 - groupRadius / rootDistance)) : 0
+    const directionX = rootDistance > 0 ? rootDx / rootDistance : Math.cos(groupIndex * 2 * Math.PI / Math.max(1, groupCount))
+    const directionY = rootDistance > 0 ? rootDy / rootDistance : Math.sin(groupIndex * 2 * Math.PI / Math.max(1, groupCount))
+    const boxCenterX = box.x + box.width / 2
+    const boxCenterY = box.y + box.height / 2
+    const noteDx = boxCenterX - rootX
+    const noteDy = boxCenterY - rootY
+    const forwardOffset = Math.max(0, -(noteDx * directionX + noteDy * directionY))
+    const overtakeProgress = childIndex >= 0 && rootDistance > 0
+      ? Math.min(0.82, forwardOffset / (rootDistance * (1 - childInitialSpeed)))
+      : 0
+    const progress = suctionProgress.value
+    let nodeProgress = progress
+    if (childIndex >= 0 && overtakeProgress < 1) {
+      const childAtEnd = childInitialSpeed * overtakeProgress + childPulledSpeed * (1 - overtakeProgress)
+      const childProgress = progress <= overtakeProgress
+        ? childInitialSpeed * progress
+        : childInitialSpeed * overtakeProgress + childPulledSpeed * (progress - overtakeProgress)
+      nodeProgress = Math.min(1, childProgress / Math.max(0.01, childAtEnd))
+    }
+    const nodeDistance = Math.hypot(boxCenterX - world.x, boxCenterY - world.y)
+    const nodeRadius = (112 + (index % 3) * 13) / safeZoom
+    const nodeContact = nodeDistance > 0 ? Math.max(0, Math.min(1, 1 - nodeRadius / nodeDistance)) : 0
+    const contact = nodeProgress > nodeContact
+      ? Math.max(0, Math.min(1, (nodeProgress - nodeContact) / Math.max(0.01, 1 - nodeContact)))
+      : 0
+    if (contact > 0) {
+      const accelerated = contact + contactAcceleration * contact * (1 - contact)
+      nodeProgress = nodeContact + (1 - nodeContact) * accelerated
+    }
+    // Fade a whole group on one shared timeline so none of its links can linger.
+    const sink = smooth((progress - groupContact) / Math.max(0.01, 1 - groupContact)) * visibility.value
     return {
-      x: (Math.cos(angle) * radius - dx) * visibility.value,
-      y: (Math.sin(angle) * radius - dy) * visibility.value,
+      x: (world.x - boxCenterX) * nodeProgress * visibility.value,
+      y: (world.y - boxCenterY) * nodeProgress * visibility.value,
+      absorption: sink,
+      contact,
     }
   }
 
@@ -106,5 +142,5 @@ export function useBlackHole(
     window.removeEventListener('pointercancel', release)
   })
 
-  return { center, pull, absorption, active, press, blockAuxClick, offset }
+  return { center, pull, active, press, blockAuxClick, offset }
 }

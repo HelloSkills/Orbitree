@@ -22,7 +22,7 @@ export function useWormhole(userId?: number) {
   function archiveCompleted(completed: ReadonlySet<string>) {
     const next = new Set(archived.value)
     for (const topic of visibleTopics.value) {
-      if (completed.has(topic.id)) next.add(topic.id)
+      if (topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id))) next.add(topic.id)
     }
     if (next.size === archived.value.size) return
     archived.value = next

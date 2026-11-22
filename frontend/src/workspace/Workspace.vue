@@ -18,7 +18,7 @@ import '@vue-flow/core/dist/style.css'
 import './workspace.css'
 
 const props = defineProps<{ userId?: number; userName?: string; initData?: string }>()
-const { visibleTopics, archivedTopics, storedLocally } = useWormhole(props.userId)
+const { visibleTopics, archivedTopics, archiveCompleted, storedLocally } = useWormhole(props.userId)
 const {
   theme, palette, background, imageUrl, error, busy, animatedEdges, edgeSpeed, breathing, breathingStrength,
   magneticField, setTheme, setPalette, setBackground, setAnimatedEdges, setEdgeSpeed,
@@ -69,7 +69,7 @@ const {
 } = useWorkspaceGraph(magneticField, shownTopics, savedPositions, loaded)
 const { dimensions, findNode, fitView, setCenter, viewport } = flow
 const {
-  center: blackHoleCenter, pull: blackHolePull, absorption: blackHoleAbsorption, active: blackHoleActive,
+  center: blackHoleCenter, pull: blackHolePull, active: blackHoleActive,
   press: pressBlackHole, blockAuxClick, offset: blackHoleOffset,
 } = useBlackHole(blackHoleEnabled, flow.screenToFlowCoordinate, () => {
   cancelGather()
@@ -78,6 +78,7 @@ const {
 }, () => {
   const center = blackHoleCenter.value?.world
   if (center) moveGraphCenterTo(center)
+  archiveCompleted(completed)
 })
 const { offset: breathingOffset } = useGraphBreathing(
   breathing, breathingStrength, computed(() => Boolean(gathering.value || blackHoleActive.value)),
@@ -103,21 +104,33 @@ function handleGraphWheel(event: WheelEvent) {
 
 function nodeOffset(id: string) {
   const drift = breathingOffset(id)
-  if (!blackHoleActive.value) return drift
+  if (!blackHoleActive.value) return drift ? { ...drift, absorption: 0, contact: 0 } : undefined
   const node = findNode(id)
   const index = nodes.value.findIndex(item => item.id === id)
-  const pull = node && index >= 0 && blackHoleOffset(nodeBox(node), index, nodes.value.length, viewport.value.zoom)
-  if (!pull) return drift
-  return { x: pull.x + (drift?.x ?? 0), y: pull.y + (drift?.y ?? 0) }
+  const topic = shownTopics.value.find(item => item.id === id || item.notes.some(note => note.id === id))
+  const groupNode = topic && findNode(topic.id)
+  const groupIndex = topic ? shownTopics.value.indexOf(topic) : -1
+  const childIndex = topic && topic.id !== id ? topic.notes.findIndex(note => note.id === id) : -1
+  const pull = node && index >= 0 && blackHoleOffset(
+    nodeBox(node), index, nodes.value.length, viewport.value.zoom,
+    groupNode ? nodeBox(groupNode) : undefined, groupIndex, shownTopics.value.length, childIndex,
+  )
+  if (!pull) return drift ? { ...drift, absorption: 0, contact: 0 } : undefined
+  return {
+    x: pull.x + (drift?.x ?? 0), y: pull.y + (drift?.y ?? 0),
+    absorption: pull.absorption, contact: pull.contact,
+  }
 }
 
 function nodeMotionStyle(id: string) {
   const point = nodeOffset(id)
   if (!point) return
   const pull = blackHolePull.value
-  const absorption = blackHoleAbsorption.value
+  const absorption = point.absorption
+  const stretch = Math.sin(Math.min(1, point.contact * 2) * Math.PI) * 0.055
+  const scale = (1 - 0.25 * pull) * (1 - 0.86 * absorption)
   return {
-    transform: `translate3d(${point.x}px, ${point.y}px, 0) scale(${(1 - 0.25 * pull) * (1 - 0.86 * absorption)})`,
+    transform: `translate3d(${point.x}px, ${point.y}px, 0) scaleX(${scale * (1 + stretch)}) scaleY(${scale * (1 - stretch * 0.55)})`,
     opacity: 1 - Math.max(0, (absorption - 0.58) / 0.42),
   }
 }
