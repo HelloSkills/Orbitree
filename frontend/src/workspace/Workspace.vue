@@ -223,17 +223,18 @@ function beginCreateNote(topicId?: string, event?: MouseEvent) {
   void beginCreate('note', parent, event)
 }
 
-function addNoteToStandalone(note: DemoNote, event: MouseEvent) {
+function convertStandaloneToTopic(note: DemoNote) {
   const index = standaloneNotes.findIndex(item => item.id === note.id)
   if (index < 0) return
   const nodePosition = findNode(note.id)?.position ?? { x: 300, y: 200 }
+  // Keep the original note as the group's first child so its text and attachment remain accessible.
   const topic: DemoTopic = { id: crypto.randomUUID(), title: note.title, notes: [note] }
   standaloneNotes.splice(index, 1)
   topics.push(topic)
   expanded.add(topic.id)
   setNewTopicPosition(topic.id, { x: nodePosition.x + 25, y: nodePosition.y - 28 })
   selectedTopicId.value = topic.id
-  void beginCreateNote(topic.id, event)
+  selectNote(note)
 }
 
 function commitDraft() {
@@ -648,9 +649,11 @@ function toggleDesktop(panel: 'tree' | 'detail') {
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 13h11l1-13M9 7V4h6v3" /></svg>
               </button>
               <button v-if="!wormholeOpen && standaloneNotes.some(note => note.id === data.id)" type="button"
-                class="topic-add-note standalone-add-note nodrag nopan" :aria-label="`Добавить дочернюю заметку к ${data.title}`"
-                title="Добавить заметку и превратить в группу" @pointerdown.stop @mousedown.stop
-                @click.stop="addNoteToStandalone(data, $event)"><span aria-hidden="true">+</span></button>
+                class="topic-add-note standalone-add-note nodrag nopan" :aria-label="`Превратить заметку ${data.title} в группу`"
+                title="Превратить заметку в группу" @pointerdown.stop @mousedown.stop
+                @click.stop="convertStandaloneToTopic(data)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              </button>
             </div>
           </template>
         </VueFlow>
