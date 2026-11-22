@@ -750,8 +750,6 @@ export function useWorkspaceGraph(
       x: (Math.min(...roots.map(point => point.x)) + Math.max(...roots.map(point => point.x))) / 2,
       y: (Math.min(...roots.map(point => point.y)) + Math.max(...roots.map(point => point.y))) / 2,
     }
-    const columns = Math.ceil(Math.sqrt(groups.length))
-    const rows = Math.ceil(groups.length / columns)
     const maxChildOffset = Math.max(0, ...groups.filter(topic => expanded.has(topic.id)).flatMap(topic =>
       topic.notes.map((_, index) => {
         const offset = noteOffset(index)
@@ -760,11 +758,21 @@ export function useWorkspaceGraph(
     ))
     // Keep outward-facing child notes beyond the magnetic field of neighboring bundles.
     const gatherSpacing = Math.max(720, maxChildOffset * 2 + 166 + 100)
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5))
+    const spiralTargets = groups.map((_, index) => {
+      const radius = gatherSpacing * 0.45 * Math.sqrt(index + 1)
+      const angle = index * goldenAngle
+      return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius }
+    })
+    const spiralCenter = {
+      x: spiralTargets.reduce((sum, point) => sum + point.x, 0) / spiralTargets.length,
+      y: spiralTargets.reduce((sum, point) => sum + point.y, 0) / spiralTargets.length,
+    }
     const moves: GatherNode[] = []
     groups.forEach((topic, index) => {
       const destination = {
-        x: center.x + (index % columns - (columns - 1) / 2) * gatherSpacing,
-        y: center.y + (Math.floor(index / columns) - (rows - 1) / 2) * gatherSpacing,
+        x: center.x + spiralTargets[index].x - spiralCenter.x,
+        y: center.y + spiralTargets[index].y - spiralCenter.y,
       }
       const add = (id: string, end: XYPosition, isTopic: boolean) => {
         const node = flow.findNode(id)
