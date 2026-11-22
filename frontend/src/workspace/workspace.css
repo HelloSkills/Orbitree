@@ -186,7 +186,7 @@
   background: color-mix(in srgb, var(--success) 12%, var(--surface));
 }
 .workspace .note-node-shell:hover .note-completion-action,
-.workspace .note-node-shell:focus-within .note-completion-action,
+.workspace button.note-completion-action:focus-visible,
 .workspace button.note-completion-action[aria-pressed="true"] {
   opacity: 1; pointer-events: auto; transform: scale(1);
 }
@@ -219,6 +219,28 @@
 }
 .note-node-shell { position: relative; width: 166px; min-height: 60px; }
 .note-node { position: relative; width: 166px; min-height: 60px; padding: 10px 12px; background: var(--note-fill, color-mix(in srgb, var(--accent) 9%, var(--surface))); border-radius: 30px; text-align: center; }
+.workspace button.note-link-action {
+  position: absolute; z-index: 5; top: auto; bottom: -14px; left: 50%; display: grid; place-items: center;
+  width: 32px; height: 32px; padding: 0; border: 1px solid var(--accent); border-radius: 50%;
+  background: var(--surface); color: var(--accent); opacity: 0; pointer-events: none;
+  transform: translateX(-50%) scale(.78);
+  transition: opacity 180ms ease, transform 220ms cubic-bezier(.16,1,.3,1), background-color 180ms ease, color 180ms ease;
+}
+.workspace .note-node-shell:hover .note-link-action,
+.workspace .note-node-shell:focus-within .note-link-action { opacity: 1; pointer-events: auto; transform: translateX(-50%) scale(1); }
+.workspace button.note-link-action:hover, .workspace button.note-link-action:focus-visible { background: var(--active); color: var(--success); }
+.workspace button.note-link-action svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.note-node-shell.link-source-active .note-node .note-text { opacity: .16; }
+.note-link-preview-layer { position: absolute; z-index: 12; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.note-link-preview-layer path {
+  fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 6; stroke-linecap: round;
+  animation: note-link-dash 700ms linear infinite;
+}
+.note-link-preview-layer path.is-targeted { stroke: var(--success); }
+.note-link-preview-layer circle { fill: var(--surface); stroke: var(--accent); stroke-width: 2; }
+.note-link-preview-layer circle.is-targeted { stroke: var(--success); fill: color-mix(in srgb, var(--success) 22%, var(--surface)); }
+@keyframes note-link-dash { to { stroke-dashoffset: -11; } }
+.topic-node.link-drop-target { border-color: var(--success); box-shadow: 0 0 0 4px color-mix(in srgb, var(--success) 35%, transparent); }
 .workspace-graph .topic-node, .workspace-graph .note-node-shell {
   cursor: grab;
   transform: translate3d(0, 0, 0);
@@ -311,7 +333,10 @@
   .workspace:not([data-mobile-panel="detail"]) .workspace-detail { display: none; }
   .workspace-actions button, .fit-button, .complete-button { min-height: 40px; }
 }
-@media (hover: none) { .workspace button.topic-add-note { opacity: 1; transform: translateX(-50%) scale(1); pointer-events: auto; } }
+@media (hover: none) {
+  .workspace button.topic-add-note { opacity: 1; transform: translateX(-50%) scale(1); pointer-events: auto; }
+  .workspace button.note-link-action { opacity: .86; pointer-events: auto; transform: translateX(-50%); }
+}
 @media (prefers-reduced-motion: reduce) {
   .workspace *, .workspace *::before, .workspace *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
   .graph-animated-edges .vue-flow__edge-path { animation: none !important; }

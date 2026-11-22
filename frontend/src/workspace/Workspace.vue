@@ -68,6 +68,13 @@ const topicTitleDraft = ref('')
 const draft = ref<{ kind: 'topic' | 'note'; topicId?: string; title: string; screen: XYPosition; position: XYPosition }>()
 const draftImage = ref<string>()
 let pendingTopicPointer: { id: string; pointerId: number; x: number; y: number } | undefined
+const noteLinkDrag = ref<{
+  noteId: string
+  pointerId: number
+  from: XYPosition
+  point: XYPosition
+  targetId?: string
+}>()
 const draftInput = ref<HTMLInputElement>()
 const graphElement = ref<HTMLElement>()
 const {
@@ -105,6 +112,7 @@ const { offset: breathingOffset } = useGraphBreathing(
 
 function handleGraphPointer(event: PointerEvent) {
   pendingTopicPointer = undefined
+  if (event.target instanceof Element && event.target.closest('.note-link-action')) return
   if (event.button === 0 && event.target instanceof Element) {
     const topicButton = event.target.closest<HTMLButtonElement>('.topic-node')
     if (topicButton?.dataset.topicId) {
@@ -118,7 +126,65 @@ function handleGraphPointer(event: PointerEvent) {
   if (blackHoleActive.value) event.stopPropagation()
 }
 
+function graphPoint(clientX: number, clientY: number): XYPosition {
+  const box = graphElement.value?.getBoundingClientRect()
+  return box ? { x: clientX - box.left, y: clientY - box.top } : { x: clientX, y: clientY }
+}
+
+const noteLinkPreviewPath = computed(() => {
+  const drag = noteLinkDrag.value
+  if (!drag) return ''
+  const dx = drag.point.x - drag.from.x
+  const dy = drag.point.y - drag.from.y
+  const bend = 0.18 / (1 + Math.hypot(dx, dy) / 360)
+  const controlX = drag.from.x + dx * 0.52 - dy * bend
+  const controlY = drag.from.y + dy * 0.52 + dx * bend
+  return `M ${drag.from.x} ${drag.from.y} Q ${controlX} ${controlY} ${drag.point.x} ${drag.point.y}`
+})
+
+function startNoteLink(event: PointerEvent, note: DemoNote) {
+  if (wormholeOpen.value || blackHoleActive.value || gathering.value || transitioningTopics.size) return
+  const button = event.currentTarget
+  if (!(button instanceof HTMLButtonElement)) return
+  event.preventDefault()
+  event.stopPropagation()
+  const box = button.getBoundingClientRect()
+  const from = graphPoint(box.left + box.width / 2, box.top + box.height / 2)
+  noteLinkDrag.value = { noteId: note.id, pointerId: event.pointerId, from, point: from }
+  button.setPointerCapture?.(event.pointerId)
+}
+
+function updateNoteLinkDrag(event: PointerEvent) {
+  const drag = noteLinkDrag.value
+  if (!drag || event.pointerId !== drag.pointerId) return
+  const hit = document.elementFromPoint(event.clientX, event.clientY)
+  const targetId = hit?.closest<HTMLElement>('.topic-node')?.dataset.topicId
+  const validTarget = targetId && visibleTopics.value.some(topic => topic.id === targetId) ? targetId : undefined
+  noteLinkDrag.value = { ...drag, point: graphPoint(event.clientX, event.clientY), targetId: validTarget }
+}
+
+function cancelNoteLinkDrag(event: PointerEvent) {
+  if (noteLinkDrag.value?.pointerId === event.pointerId) noteLinkDrag.value = undefined
+}
+
 function handleGraphPointerUp(event: PointerEvent) {
+  const linkDrag = noteLinkDrag.value
+  if (linkDrag && event.pointerId === linkDrag.pointerId) {
+    const targetId = document.elementFromPoint(event.clientX, event.clientY)
+      ?.closest<HTMLElement>('.topic-node')?.dataset.topicId
+    const topic = visibleTopics.value.find(item => item.id === targetId)
+    const noteIndex = standaloneNotes.findIndex(item => item.id === linkDrag.noteId)
+    noteLinkDrag.value = undefined
+    if (topic && noteIndex >= 0 && !wormholeOpen.value) {
+      const [note] = standaloneNotes.splice(noteIndex, 1)
+      topic.notes.push(note)
+      selectedTopicId.value = topic.id
+      if (!expanded.has(topic.id)) toggleTopic(topic.id)
+      selectNote(note)
+      savePositions()
+    }
+    return
+  }
   const pressed = pendingTopicPointer
   pendingTopicPointer = undefined
   if (!pressed || event.button !== 0 || event.pointerId !== pressed.pointerId || blackHoleActive.value) return
@@ -468,11 +534,18 @@ async function handlePaste(event: ClipboardEvent) {
 
 window.addEventListener('keydown', handleKeyboard)
 window.addEventListener('paste', handlePaste)
-onMounted(() => window.addEventListener('pointerup', handleGraphPointerUp, true))
+onMounted(() => {
+  window.addEventListener('pointermove', updateNoteLinkDrag, true)
+  window.addEventListener('pointerup', handleGraphPointerUp, true)
+  window.addEventListener('pointercancel', cancelNoteLinkDrag, true)
+})
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleKeyboard)
   window.removeEventListener('paste', handlePaste)
+  window.removeEventListener('pointermove', updateNoteLinkDrag, true)
   window.removeEventListener('pointerup', handleGraphPointerUp, true)
+  window.removeEventListener('pointercancel', cancelNoteLinkDrag, true)
+  noteLinkDrag.value = undefined
 })
 
 async function toggleWormhole() {
@@ -648,7 +721,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />
             <div class="topic-node-shell" :style="nodeMotionStyle(data.id)">
-              <button class="topic-node" :class="{ 'topic-completed': completedTopics.has(data.id), 'topic-selected': selectedTopicId === data.id }"
+              <button class="topic-node" :class="{ 'topic-completed': completedTopics.has(data.id), 'topic-selected': selectedTopicId === data.id, 'link-drop-target': noteLinkDrag?.targetId === data.id }"
                 :data-topic-id="data.id" :aria-expanded="expanded.has(data.id)" @click.stop.prevent
                 @keydown.enter.prevent.stop="toggleTopicFromKeyboard(data.id)" @keydown.space.prevent.stop="toggleTopicFromKeyboard(data.id)">
                 <span class="topic-text">
@@ -679,7 +752,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           </template>
           <template #node-note="{ data }">
             <Handle type="target" :position="Position.Left" class="graph-handle" />
-            <div class="note-node-shell" :style="nodeMotionStyle(data.id)">
+            <div class="note-node-shell" :class="{ 'link-source-active': noteLinkDrag?.noteId === data.id }" :style="nodeMotionStyle(data.id)">
               <button class="note-node" :class="{ attachment: data.image, selected: activeNote?.id === data.id, completed: noteIsComplete(data.id) }"
                 :aria-pressed="activeNote?.id === data.id" @click="canClickNode(data.id) && selectNote(data)">
                 <span class="note-text">
@@ -694,6 +767,11 @@ function toggleDesktop(panel: 'tree' | 'detail') {
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" /></svg>
               </button>
               <span v-else class="note-completion-badge" aria-label="Заметка завершена">✓</span>
+              <button v-if="!wormholeOpen && standaloneNotes.some(note => note.id === data.id)" type="button"
+                class="note-link-action nodrag nopan" :aria-label="`Связать заметку ${data.title} с группой`"
+                title="Зажмите и перетащите к группе" @pointerdown.stop.prevent="startNoteLink($event, data)" @click.stop.prevent>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.72M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.72-1.72" /></svg>
+              </button>
               <button v-if="!wormholeOpen" type="button" class="node-delete-action note-delete-action nodrag nopan"
                 :aria-label="`Удалить заметку ${data.title}`" title="Удалить заметку"
                 @pointerdown.stop @mousedown.stop @click.stop="removeNote(data)">
@@ -708,6 +786,11 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             </div>
           </template>
         </VueFlow>
+        <svg v-if="noteLinkDrag" class="note-link-preview-layer" aria-hidden="true">
+          <path :d="noteLinkPreviewPath" :class="{ 'is-targeted': noteLinkDrag.targetId }" />
+          <circle :cx="noteLinkDrag.point.x" :cy="noteLinkDrag.point.y" r="5"
+            :class="{ 'is-targeted': noteLinkDrag.targetId }" />
+        </svg>
         <div v-if="blackHoleCenter" class="black-hole-layer">
           <BlackHole :center="blackHoleCenter.screen" :strength="blackHolePull" />
         </div>
