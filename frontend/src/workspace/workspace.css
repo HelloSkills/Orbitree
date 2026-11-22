@@ -84,7 +84,11 @@
   border: 1px solid var(--node-border, var(--border));
   transition: background-color 600ms ease-in-out, border-color 600ms ease-in-out, box-shadow 600ms ease-in-out;
 }
+.topic-node-shell { position: relative; display: block; flex: 0 0 116px; box-sizing: border-box; width: 116px; height: 116px; }
+.topic-node-actions { position: absolute; inset: 0; width: 116px; height: 116px; pointer-events: none; }
+.workspace-graph .vue-flow__node-topic { z-index: 4 !important; }
 .topic-node { position: relative; width: 116px; height: 116px; flex-direction: column; gap: 5px; padding: 12px; border-radius: 50%; background: var(--topic); }
+.topic-node.topic-selected { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
 .topic-node[aria-expanded="true"] { border-color: var(--topic-open-border, var(--accent)); background: var(--topic-open, color-mix(in srgb, var(--accent) 32%, var(--surface))); }
 .topic-node::before {
   content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
@@ -172,6 +176,8 @@
 .note-node-shell:has(.note-node.attachment) .note-delete-action { left: -10px; bottom: -10px; }
 .workspace .vue-flow__node:hover .topic-delete-action,
 .workspace .vue-flow__node:focus-within .topic-delete-action { opacity: 1; pointer-events: auto; transform: translateX(-50%) scale(1); }
+.workspace-graph .vue-flow__node.dragging .topic-add-note,
+.workspace-graph .vue-flow__node.dragging .topic-delete-action { transition: none; }
 .workspace .note-node-shell:hover .note-delete-action,
 .workspace .note-node-shell:focus-within .note-delete-action { opacity: 1; pointer-events: auto; transform: scale(1); }
 .workspace button.node-delete-action:hover { border-color: #c85c67; color: #c85c67; }

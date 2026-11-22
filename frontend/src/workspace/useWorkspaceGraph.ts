@@ -1,19 +1,36 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type Ref } from 'vue'
 import { useVueFlow, type Edge, type Node, type XYPosition } from '@vue-flow/core'
 import { gsap } from 'gsap'
-import { topics, type DemoNote, type DemoTopic } from './demo'
+import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
 import { createDragPhysics } from './graphDragPhysics'
 import { nodeBox } from './graphCollision'
 import { hasMagneticContact } from './graphMagneticField'
 import { frameGather, gatherEase, gatherMix, mixGatherCamera, type GatherNode } from './graphGather'
 
 type Topic = DemoTopic
-const offsets = [{ x: -139, y: -150 }, { x: 173, y: -82 }, { x: -77, y: 158 }]
+const noteSpacing = 230
+const firstRingOffsets = [
+  { x: -1, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 },
+  { x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 },
+]
 function noteOffset(index: number) {
-  if (index < offsets.length) return offsets[index]
-  const angle = -Math.PI / 2 + index * 2.399963229728653
-  const radius = 205 + Math.floor((index - offsets.length) / 6) * 105
-  return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius }
+  if (index < firstRingOffsets.length) {
+    const slot = firstRingOffsets[index]
+    return { x: slot.x * noteSpacing, y: slot.y * noteSpacing }
+  }
+  let ring = 2
+  let slot = index - firstRingOffsets.length
+  while (slot >= ring * 8) {
+    slot -= ring * 8
+    ring++
+  }
+  const perimeter: Array<{ x: number; y: number }> = []
+  for (let x = -ring; x <= ring; x++) perimeter.push({ x, y: -ring })
+  for (let y = -ring + 1; y <= ring; y++) perimeter.push({ x: ring, y })
+  for (let x = ring - 1; x >= -ring; x--) perimeter.push({ x, y: ring })
+  for (let y = ring - 1; y > -ring; y--) perimeter.push({ x: -ring, y })
+  const point = perimeter[slot]
+  return { x: point.x * noteSpacing, y: point.y * noteSpacing }
 }
 const nodeGroup = (id: string) => topics.find(topic => topic.id === id || topic.notes.some(note => note.id === id))?.id ?? id
 
@@ -36,7 +53,6 @@ export function useWorkspaceGraph(
   let gatherTween: gsap.core.Tween | undefined
   let gatherRevision = 0
   let physics: ReturnType<typeof createDragPhysics> | undefined
-  let lastDragEnd = -Infinity
 
   function rootPosition(topic: Topic) {
     const index = topics.indexOf(topic)
@@ -47,6 +63,38 @@ export function useWorkspaceGraph(
     const origin = rootPosition(topic)
     const offset = noteOffset(index)
     return flow.findNode(note.id)?.position ?? positions.get(note.id) ?? { x: origin.x + offset.x, y: origin.y + offset.y }
+  }
+
+  function defaultNotePosition(topic: Topic, index: number) {
+    const origin = rootPosition(topic)
+    const offset = noteOffset(index)
+    return { x: origin.x + offset.x, y: origin.y + offset.y }
+  }
+
+  function topicHasOverlappingNodes(topic: Topic, targetNodes: Node[]) {
+    const members = [topic.id, ...topic.notes.map(note => note.id)]
+      .map(id => targetNodes.find(node => node.id === id))
+      .filter((node): node is Node => Boolean(node))
+      .map(node => nodeBox(flow.findNode(node.id) ?? node))
+    for (let i = 0; i < members.length; i++) {
+      const a = members[i]
+      for (let j = i + 1; j < members.length; j++) {
+        const b = members[j]
+        const dx = Math.abs((a.x + a.width / 2) - (b.x + b.width / 2))
+        const dy = Math.abs((a.y + a.height / 2) - (b.y + b.height / 2))
+        if (dx < (a.width + b.width) / 2 + 28 && dy < (a.height + b.height) / 2 + 28) return true
+      }
+    }
+    return false
+  }
+
+  function resetTopicNotePositions(topic: Topic, targetNodes: Node[]) {
+    topic.notes.forEach((note, index) => {
+      const position = defaultNotePosition(topic, index)
+      positions.set(note.id, position)
+      const nodeIndex = targetNodes.findIndex(node => node.id === note.id)
+      if (nodeIndex >= 0) targetNodes[nodeIndex] = { ...targetNodes[nodeIndex], position }
+    })
   }
 
   function rootCenterForNote(topic: Topic) {
@@ -69,14 +117,26 @@ export function useWorkspaceGraph(
   }
 
   function addTopic(topic: Topic, targetNodes: Node[], targetEdges: Edge[]) {
-    targetNodes.push({ id: topic.id, type: 'topic', position: { ...rootPosition(topic) }, data: topic })
+    if (!targetNodes.some(node => node.id === topic.id)) {
+      targetNodes.push({ id: topic.id, type: 'topic', position: { ...rootPosition(topic) }, data: topic })
+    }
     if (expanded.has(topic.id)) {
-      targetNodes.push(...topic.notes.map((note, index) => noteNode(note, notePosition(topic, note, index))))
-      targetEdges.push(...branchEdges(topic))
+      const nodeIds = new Set(targetNodes.map(node => node.id))
+      for (const [index, note] of topic.notes.entries()) {
+        if (!nodeIds.has(note.id)) {
+          const position = defaultNotePosition(topic, index)
+          positions.set(note.id, position)
+          targetNodes.push(noteNode(note, position))
+          nodeIds.add(note.id)
+        }
+      }
+      const edgeIds = new Set(targetEdges.map(edge => edge.id))
+      targetEdges.push(...branchEdges(topic).filter(edge => !edgeIds.has(edge.id)))
     }
   }
 
   for (const topic of visibleTopics.value) addTopic(topic, nodes.value, edges.value)
+  nodes.value.push(...standaloneNotes.map(note => noteNode(note, savedPositions.value[note.id] ?? { x: 300, y: 200 })))
   watch(loaded, ready => {
     if (!ready) return
     positions.clear()
@@ -115,7 +175,7 @@ export function useWorkspaceGraph(
     savePositions()
   }
 
-  watch(() => visibleTopics.value.map(topic => `${topic.id}:${topic.notes.map(note => note.id).join(',')}`).join('|'), () => {
+  watch(() => `${visibleTopics.value.map(topic => `${topic.id}:${topic.notes.map(note => note.id).join(',')}`).join('|')}#${standaloneNotes.map(note => note.id).join(',')}`, () => {
     const current = visibleTopics.value
     const visible = new Set(current.map(topic => topic.id))
     stopPhysics()
@@ -125,8 +185,13 @@ export function useWorkspaceGraph(
       if (flow.findNode(topic.id) && !tweens.has(topic.id)) remember(topic)
       cancelBranch(topic)
     }
-    const validIds = new Set(current.flatMap(topic => [topic.id, ...(expanded.has(topic.id) ? topic.notes.map(note => note.id) : [])]))
-    const nextNodes: Node[] = nodes.value.filter(node => validIds.has(node.id)).map(node => {
+    const validIds = new Set([...current.flatMap(topic => [topic.id, ...(expanded.has(topic.id) ? topic.notes.map(note => note.id) : [])]), ...standaloneNotes.map(note => note.id)])
+    const keptNodeIds = new Set<string>()
+    const nextNodes: Node[] = nodes.value.filter(node => {
+      if (!validIds.has(node.id) || keptNodeIds.has(node.id)) return false
+      keptNodeIds.add(node.id)
+      return true
+    }).map(node => {
       const topic = current.find(item => item.id === node.id || item.notes.some(note => note.id === node.id))
       return { ...node, data: topic?.id === node.id ? topic : topic?.notes.find(note => note.id === node.id) ?? node.data }
     })
@@ -139,14 +204,24 @@ export function useWorkspaceGraph(
         if (!existing.has(note.id)) nextNodes.push(noteNode(note, notePosition(topic, note, index)))
       })
     }
+    for (const note of standaloneNotes) {
+      if (!existing.has(note.id)) nextNodes.push(noteNode(note, positions.get(note.id) ?? savedPositions.value[note.id] ?? { x: 300, y: 200 }))
+    }
+    let relaidOut = false
+    for (const topic of current) {
+      if (!expanded.has(topic.id) || !topicHasOverlappingNodes(topic, nextNodes)) continue
+      resetTopicNotePositions(topic, nextNodes)
+      relaidOut = true
+    }
     const edgeIds = new Set(nextEdges.map(edge => edge.id))
     for (const topic of current) if (expanded.has(topic.id)) {
       for (const edge of branchEdges(topic)) if (!edgeIds.has(edge.id)) nextEdges.push(edge)
     }
     nodes.value = nextNodes
     edges.value = nextEdges
+    if (relaidOut) savePositions()
     if (loaded.value) {
-      const kept = new Set(topics.flatMap(topic => [topic.id, ...topic.notes.map(note => note.id)]))
+      const kept = new Set([...topics.flatMap(topic => [topic.id, ...topic.notes.map(note => note.id)]), ...standaloneNotes.map(note => note.id)])
       let removed = false
       for (const id of positions.keys()) if (!kept.has(id)) { positions.delete(id); removed = true }
       if (removed) savePositions()
@@ -205,136 +280,36 @@ export function useWorkspaceGraph(
     return generation
   }
 
-  function planExpansionSpace(topic: Topic) {
-    const origin = rootPosition(topic)
-    const planned = [
-      { x: origin.x, y: origin.y, width: 116, height: 116 },
-      ...topic.notes.map((_, index) => ({ x: origin.x + noteOffset(index).x, y: origin.y + noteOffset(index).y, width: 166, height: 60 })),
-    ]
-    // Reserve enough room for two nodes drifting toward each other at maximum breathing strength.
-    const clearance = 78
-    const overlaps = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
-      a.x < b.x + b.width + clearance && a.x + a.width + clearance > b.x &&
-      a.y < b.y + b.height + clearance && a.y + a.height + clearance > b.y
-    const bounds = (boxes: typeof planned) => ({
-      left: Math.min(...boxes.map(box => box.x)), right: Math.max(...boxes.map(box => box.x + box.width)),
-      top: Math.min(...boxes.map(box => box.y)), bottom: Math.max(...boxes.map(box => box.y + box.height)),
-    })
-    const targetBounds = bounds(planned)
-    const { x: cameraX, y: cameraY, zoom } = flow.getViewport()
-    const { width: viewWidth, height: viewHeight } = flow.dimensions.value
-    const moves: { id: string; start: XYPosition; delta: XYPosition; curve: XYPosition }[] = []
-    const reserved = [...planned]
-    for (const other of visibleTopics.value) {
-      if (other.id === topic.id) continue
-      const ids = [other.id, ...other.notes.map(note => note.id)]
-      const boxes = ids.flatMap(id => {
-        const node = flow.findNode(id)
-        return node ? [nodeBox(node)] : []
-      })
-      if (!boxes.some(box => planned.some(target => overlaps(box, target)))) {
-        reserved.push(...boxes)
-        continue
-      }
-      const current = bounds(boxes)
-      const candidates = [
-        { x: targetBounds.left - clearance - current.right, y: 0 },
-        { x: targetBounds.right + clearance - current.left, y: 0 },
-        { x: 0, y: targetBounds.top - clearance - current.bottom },
-        { x: 0, y: targetBounds.bottom + clearance - current.top },
-      ]
-      const ranked = candidates.map(delta => {
-        const shifted = boxes.map(box => ({ ...box, x: box.x + delta.x, y: box.y + delta.y }))
-        const collisionCount = shifted.reduce((count, box) => count + reserved.filter(target => overlaps(box, target)).length, 0)
-        const frame = bounds(shifted)
-        const overflow = Math.max(0, 20 - (frame.left * zoom + cameraX))
-          + Math.max(0, frame.right * zoom + cameraX - (viewWidth - 20))
-          + Math.max(0, 20 - (frame.top * zoom + cameraY))
-          + Math.max(0, frame.bottom * zoom + cameraY - (viewHeight - 82))
-        return { delta, shifted, score: collisionCount * 100000 + overflow * 12 + Math.hypot(delta.x, delta.y) }
-      }).sort((a, b) => a.score - b.score)
-      const chosen = ranked[0]
-      const distance = Math.hypot(chosen.delta.x, chosen.delta.y)
-      const perpendicular = { x: -chosen.delta.y / distance, y: chosen.delta.x / distance }
-      const away = (current.left + current.right) / 2 - origin.x
-      const verticalAway = (current.top + current.bottom) / 2 - origin.y
-      const side = Math.sign(perpendicular.x * away + perpendicular.y * verticalAway) || 1
-      const bend = Math.min(34, distance * 0.14) * side
-      const curve = { x: perpendicular.x * bend, y: perpendicular.y * bend }
-      for (const box of boxes) moves.push({ id: box.id, start: { x: box.x, y: box.y }, delta: chosen.delta, curve })
-      reserved.push(...chosen.shifted)
-    }
-    const destinations = new Map(moves.map(item => [item.id, {
-      x: item.start.x + item.delta.x, y: item.start.y + item.delta.y,
-    }]))
-    const move = (progress: number) => {
-      const arc = 4 * progress * (1 - progress)
-      for (const item of moves) {
-        const position = {
-          x: item.start.x + item.delta.x * progress + item.curve.x * arc,
-          y: item.start.y + item.delta.y * progress + item.curve.y * arc,
-        }
-        flow.updateNode(item.id, { position })
-        positions.set(item.id, position)
-      }
-    }
-    return { destinations, move }
-  }
-
-  function frameExpandedBranch(topic: Topic, destinations: Map<string, XYPosition>) {
-    const { width, height } = flow.dimensions.value
-    if (!width || !height) return
-    const { x, y, zoom } = flow.getViewport()
-    const planned = topic.notes.map((_, index) => ({
-      x: rootPosition(topic).x + noteOffset(index).x,
-      y: rootPosition(topic).y + noteOffset(index).y,
-      width: 166, height: 60,
-    }))
-    const boxes = [
-      ...nodes.value.filter(node => !topic.notes.some(note => note.id === node.id)).map(node => {
-        const box = nodeBox(flow.findNode(node.id) ?? node)
-        return { ...box, ...(destinations.get(node.id) ?? {}) }
-      }),
-      ...planned.map((box, index) => ({ id: topic.notes[index].id, ...box })),
-    ]
-    if (boxes.every(box => box.x * zoom + x >= 18 && box.y * zoom + y >= 18
-      && (box.x + box.width) * zoom + x <= width - 18
-      && (box.y + box.height) * zoom + y <= height - 82)) return
-    const moves = boxes.map(box => ({ ...box, start: { x: box.x, y: box.y }, end: { x: box.x, y: box.y } }))
-    void flow.setViewport(frameGather(moves, 'end', width, height, 1.12), {
-      duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1100,
-      interpolate: 'smooth',
-    })
-  }
-
   async function animateBranch(topic: Topic, open: boolean) {
     if (!visibleTopics.value.includes(topic)) return
     cancelGather()
     stopPhysics()
     const generation = cancelBranch(topic)
     transitioningTopics.add(topic.id)
-    const space = open ? planExpansionSpace(topic) : undefined
     if (open) topic.notes.forEach(note => positions.delete(note.id))
     const ids = new Set(topic.notes.map(note => note.id))
     const home = rootCenterForNote(topic)
     const starts = topic.notes.map(note => ({ ...(flow.findNode(note.id)?.position ?? home) }))
     const startOpacities = topic.notes.map(note => flow.findNode(note.id) ? opacities.get(note.id) ?? 1 : 0)
-    const targets = topic.notes.map((note, index) => notePosition(topic, note, index))
+    const targets = topic.notes.map((note, index) => open
+      ? defaultNotePosition(topic, index)
+      : notePosition(topic, note, index))
+    topic.notes.forEach(note => {
+      if (flow.findNode(note.id)) flow.updateNode(note.id, { style: { pointerEvents: 'none' }, draggable: false })
+    })
 
     if (open) {
       const shown = new Set(nodes.value.map(node => node.id))
       const appearing = topic.notes.filter(note => !shown.has(note.id))
-        .map(note => ({ ...noteNode(note, home, 0), draggable: false }))
+        .map(note => ({ ...noteNode(note, home, 0), style: { opacity: 0, pointerEvents: 'none' as const }, draggable: false }))
       nodes.value = [...nodes.value, ...appearing]
       edges.value = [...edges.value.filter(edge => edge.source !== topic.id), ...branchEdges(topic)]
-      frameExpandedBranch(topic, space?.destinations ?? new Map())
     }
     await nextTick()
     if (generations.get(topic.id) !== generation) return
 
     const progress = { value: 0 }
     const move = (settled = false) => {
-      space?.move(progress.value)
       const closeTarget = rootCenterForNote(topic)
       topic.notes.forEach((note, index) => {
         const delay = open ? 0.12 + index * 0.035 : index * 0.055
@@ -345,7 +320,7 @@ export function useWorkspaceGraph(
         opacities.set(note.id, opacity)
         flow.updateNode(note.id, {
           position: { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t },
-          style: { opacity },
+          style: { opacity, pointerEvents: settled && open ? 'auto' as const : 'none' as const },
           draggable: open && settled,
         })
       })
@@ -396,7 +371,6 @@ export function useWorkspaceGraph(
 
   function endDrag({ node }: { node: Node }) {
     draggingId.value = ''
-    lastDragEnd = performance.now()
     positions.set(node.id, { ...node.position })
     physics?.release(node.position)
     savePositions()
@@ -411,10 +385,21 @@ export function useWorkspaceGraph(
     void animateBranch(topic, open)
   }
 
+  function canClickNode(_id: string) {
+    return true
+  }
+
   function noteTarget(id: string) {
     const topic = topics.find(item => item.notes.some(note => note.id === id))
     const index = topic?.notes.findIndex(note => note.id === id) ?? -1
     return topic && index >= 0 ? notePosition(topic, topic.notes[index], index) : undefined
+  }
+
+  function setNewNotePosition(id: string, position: XYPosition) {
+    positions.set(id, { ...position })
+    const node = flow.findNode(id)
+    if (node) flow.updateNode(id, { position: { ...position } })
+    savePositions()
   }
 
   function cancelGather() {
@@ -517,8 +502,8 @@ export function useWorkspaceGraph(
 
   return {
     flow, nodes, edges, expanded, draggingId, gathering, branchAnimating, transitioningTopics, gatherTopics, cancelGather, stopPhysics,
-    toggleTopic, noteTarget, startDrag, dragNode, endDrag,
+    toggleTopic, noteTarget, setNewNotePosition, startDrag, dragNode, endDrag,
     setNewTopicPosition: (id: string, position: XYPosition) => positions.set(id, position), savePositions, moveGraphCenterTo,
-    canClickNode: () => performance.now() - lastDragEnd > 150,
+    canClickNode,
   }
 }

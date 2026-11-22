@@ -42,3 +42,5 @@ export const topics = reactive<DemoTopic[]>([
     ],
   },
 ])
+
+export const standaloneNotes = reactive<DemoNote[]>([])

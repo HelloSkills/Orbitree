@@ -1,9 +1,10 @@
 import { onBeforeUnmount, reactive, ref, watch } from 'vue'
 import type { XYPosition } from '@vue-flow/core'
-import { topics, type DemoTopic } from './demo'
+import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
 
 interface WorkspaceData {
   topics: DemoTopic[]
+  standaloneNotes?: DemoNote[]
   completed: string[]
   positions?: Record<string, XYPosition>
   savedAt: number
@@ -39,6 +40,7 @@ export function useWorkspaceData(userId?: number, initData?: string) {
   function apply(data: WorkspaceData) {
     savedPositions.value = data.positions ?? {}
     if (Array.isArray(data.topics)) topics.splice(0, topics.length, ...data.topics)
+    if (Array.isArray(data.standaloneNotes)) standaloneNotes.splice(0, standaloneNotes.length, ...data.standaloneNotes)
     if (Array.isArray(data.completed)) {
       completed.clear()
       data.completed.filter(id => typeof id === 'string').forEach(id => completed.add(id))
@@ -93,11 +95,13 @@ export function useWorkspaceData(userId?: number, initData?: string) {
     else if (remoteResult.status === 'rejected' && initData) saveError.value = 'Сервер временно недоступен. Данные сохранены на устройстве.'
   })
 
-  watch([topics, completed, savedPositions], () => {
+  watch([topics, standaloneNotes, completed, savedPositions], () => {
     if (!ready) return
     const snapshot: WorkspaceData = {
       topics: JSON.parse(JSON.stringify(topics)) as DemoTopic[], completed: [...completed],
-      positions: savedPositions.value, savedAt: Date.now(),
+      standaloneNotes: JSON.parse(JSON.stringify(standaloneNotes)) as DemoNote[],
+      positions: JSON.parse(JSON.stringify(savedPositions.value)) as Record<string, XYPosition>,
+      savedAt: Date.now(),
     }
     void storage(key, 'readwrite', store => store.put(snapshot, key)).then(() => { saveError.value = '' })
       .catch(() => { saveError.value = 'Не удалось сохранить изменения на этом устройстве.' })

@@ -4,6 +4,7 @@ export interface GraphBox extends XYPosition {
   id: string
   width: number
   height: number
+  group?: string
 }
 
 export function nodeBox(node: {
@@ -36,6 +37,7 @@ export function separateGraphBoxes<T extends GraphBox>(
       const a = boxes[i]
       for (let j = i + 1; j < boxes.length; j++) {
         const b = boxes[j]
+        if (a.group && a.group === b.group) continue
         const dx = b.x + b.width / 2 - a.x - a.width / 2
         const dy = b.y + b.height / 2 - a.y - a.height / 2
         const halfWidth = (a.width + b.width) / 2 + gap
