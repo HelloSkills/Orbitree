@@ -62,7 +62,7 @@
 .workspace-grid { position: relative; display: flex; flex: 1; min-height: 0; }
 .workspace-tree, .workspace-detail { box-sizing: border-box; overflow: auto; padding: 16px; }
 .workspace-tree { flex: 0 0 clamp(276px, 25vw, 344px); min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; border-right: 1px solid var(--border); }
-.workspace-detail { flex: 0 0 clamp(292px, 29.5vw, 420px); }
+.workspace-detail { flex: 0 0 420px; }
 .workspace-detail { border-left: 1px solid var(--border); }
 .workspace-graph { position: relative; flex: 1; min-width: 0; background: var(--canvas); }
 .panel-title { margin-bottom: 14px; line-height: 18px; text-align: center; }
