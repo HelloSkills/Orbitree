@@ -7,6 +7,9 @@ const smooth = (value: number) => {
   const t = Math.max(0, Math.min(1, value))
   return t * t * (3 - 2 * t)
 }
+const absorptionStart = 4
+const absorptionDuration = 1.45
+const absorptionTime = absorptionStart + absorptionDuration
 
 export function useBlackHole(
   enabled: Readonly<Ref<boolean>>,
@@ -18,7 +21,7 @@ export function useBlackHole(
   const elapsed = ref(0)
   const visibility = ref(0)
   const pull = computed(() => smooth(elapsed.value / 0.8) * visibility.value)
-  const absorption = computed(() => smooth((elapsed.value - 5) / 1.45) * visibility.value)
+  const absorption = computed(() => smooth((elapsed.value - absorptionStart) / absorptionDuration) * visibility.value)
   const active = computed(() => center.value !== undefined)
   let holding = false
   let tween: gsap.core.Tween | undefined
@@ -50,7 +53,7 @@ export function useBlackHole(
     visibility.value = 1
     const clock = { seconds: 0 }
     tween = gsap.to(clock, {
-      seconds: 6.45, duration: 6.45, ease: 'none',
+      seconds: absorptionTime, duration: absorptionTime, ease: 'none',
       onUpdate: () => { elapsed.value = clock.seconds },
       onComplete: () => { if (holding) onAbsorbed() },
     })
@@ -74,7 +77,7 @@ export function useBlackHole(
     const dx = box.x + box.width / 2 - world.x
     const dy = box.y + box.height / 2 - world.y
     const entry = smooth(elapsed.value / 1.28)
-    const sink = smooth((elapsed.value - 5) / 1.45)
+    const sink = smooth((elapsed.value - absorptionStart) / absorptionDuration)
     const startAngle = Math.atan2(dy, dx)
     const orbitAngle = index * 2 * Math.PI / Math.max(1, count) - Math.PI / 2
     const delta = Math.atan2(Math.sin(orbitAngle - startAngle), Math.cos(orbitAngle - startAngle))

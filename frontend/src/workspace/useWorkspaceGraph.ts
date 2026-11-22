@@ -46,7 +46,7 @@ export function useWorkspaceGraph(
   function notePosition(topic: Topic, note: DemoNote, index: number) {
     const origin = rootPosition(topic)
     const offset = noteOffset(index)
-    return positions.get(note.id) ?? { x: origin.x + offset.x, y: origin.y + offset.y }
+    return flow.findNode(note.id)?.position ?? positions.get(note.id) ?? { x: origin.x + offset.x, y: origin.y + offset.y }
   }
 
   function rootCenterForNote(topic: Topic) {
@@ -87,6 +87,34 @@ export function useWorkspaceGraph(
   function savePositions() {
     savedPositions.value = Object.fromEntries(positions)
   }
+
+  function moveGraphCenterTo(center: XYPosition) {
+    const layout = visibleTopics.value.flatMap(topic => {
+      const root = rootPosition(topic)
+      return [
+        { id: topic.id, position: root, width: 116, height: 116 },
+        ...topic.notes.map((note, index) => ({
+          id: note.id, position: notePosition(topic, note, index), width: 166, height: 60,
+        })),
+      ]
+    })
+    if (!layout.length) return
+    const bounds = layout.reduce((result, item) => ({
+      left: Math.min(result.left, item.position.x),
+      top: Math.min(result.top, item.position.y),
+      right: Math.max(result.right, item.position.x + item.width),
+      bottom: Math.max(result.bottom, item.position.y + item.height),
+    }), { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity })
+    const dx = center.x - (bounds.left + bounds.right) / 2
+    const dy = center.y - (bounds.top + bounds.bottom) / 2
+    for (const item of layout) {
+      const position = { x: item.position.x + dx, y: item.position.y + dy }
+      positions.set(item.id, position)
+      if (flow.findNode(item.id)) flow.updateNode(item.id, { position })
+    }
+    savePositions()
+  }
+
   watch(() => visibleTopics.value.map(topic => `${topic.id}:${topic.notes.map(note => note.id).join(',')}`).join('|'), () => {
     const current = visibleTopics.value
     const visible = new Set(current.map(topic => topic.id))
@@ -490,7 +518,7 @@ export function useWorkspaceGraph(
   return {
     flow, nodes, edges, expanded, draggingId, gathering, branchAnimating, transitioningTopics, gatherTopics, cancelGather, stopPhysics,
     toggleTopic, noteTarget, startDrag, dragNode, endDrag,
-    setNewTopicPosition: (id: string, position: XYPosition) => positions.set(id, position), savePositions,
+    setNewTopicPosition: (id: string, position: XYPosition) => positions.set(id, position), savePositions, moveGraphCenterTo,
     canClickNode: () => performance.now() - lastDragEnd > 150,
   }
 }

@@ -45,23 +45,20 @@
 .workspace-detail { border-left: 1px solid var(--border); }
 .workspace-graph { position: relative; flex: 1; min-width: 0; background: var(--canvas); }
 .panel-title { margin-bottom: 14px; line-height: 18px; text-align: center; }
-.tree-group { margin-bottom: 7px; }
-.tree-create, .tree-add-note { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); text-align: center; }
-.tree-create { margin-bottom: 12px; }
-.tree-add-note { margin: 0 0 5px; color: var(--muted) !important; font-size: 12px !important; }
-.tree-create:hover, .tree-add-note:hover { border-color: var(--accent); background: var(--active); }
-.tree-remove, .detail-remove { border: 0; background: transparent; color: var(--muted) !important; font-size: 11px !important; }
-.tree-remove { display: block; margin: 0 auto 10px; }
+.tree-group { margin-bottom: 8px; }
+.detail-remove { border: 0; background: transparent; color: var(--muted) !important; font-size: 11px !important; }
 .detail-remove { display: block; margin: 12px auto; }
-.tree-remove:hover, .detail-remove:hover { color: var(--text) !important; text-decoration: underline; }
+.detail-remove:hover { color: var(--text) !important; text-decoration: underline; }
 .workspace-save-error { margin: 0 0 10px; color: #e9a29c; font-size: 12px; text-align: center; }
 .tree-topic, .tree-note {
   display: grid; align-items: center; gap: 6px; width: 100%; border: 0;
   padding: 10px; border-radius: 8px; background: transparent; text-align: center;
 }
-.tree-topic { grid-template-columns: 32px minmax(0, 1fr) 32px; }
-.tree-note { grid-template-columns: 18px minmax(0, 1fr) 18px; }
+.tree-topic { grid-template-columns: 18px minmax(0, 1fr) 32px; padding: 9px 8px; font-weight: 600; text-align: start; }
+.tree-note { grid-template-columns: 18px minmax(0, 1fr); }
 .tree-topic-label, .tree-note-label { min-width: 0; overflow-wrap: anywhere; }
+.tree-topic-label { text-align: start; }
+.tree-note { padding: 8px; text-align: start; }
 .tree-topic:hover, .tree-note:hover { background: var(--hover, color-mix(in srgb, var(--accent) 9%, var(--surface))); }
 .tree-note[aria-pressed="true"] { background: var(--active); }
 .tree-chevron { display: inline-block; transition: transform 220ms ease; }
@@ -69,7 +66,7 @@
 .tree-topic-meta { display: flex; align-items: center; justify-content: center; gap: 4px; }
 .tree-branch { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 240ms ease, opacity 180ms ease; }
 .tree-branch.open { grid-template-rows: 1fr; opacity: 1; }
-.tree-branch-inner { overflow: hidden; padding-left: 12px; }
+.tree-branch-inner { overflow: hidden; margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--border); }
 .note-symbol { flex: none; color: var(--accent); }
 .graph-handle.vue-flow__handle {
   opacity: 0; pointer-events: none;
@@ -102,15 +99,18 @@
 }
 .topic-node.topic-completed::before { opacity: 1; }
 .workspace button.topic-add-note {
-  position: absolute; z-index: 3; top: -7px; right: -14px; width: 28px; height: 28px;
+  position: absolute; z-index: 3; top: -14px; left: 50%; right: auto; width: 28px; height: 28px;
   display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 0;
   border: 1px solid var(--accent); border-radius: 50%;
   background: var(--surface); color: var(--accent); line-height: 1; font-size: 19px;
-  opacity: 0; transform: scale(.78); pointer-events: none;
-  transition: opacity 220ms ease, transform 220ms ease;
+  opacity: 0; transform: translateX(-50%) scale(.78); pointer-events: none;
+  transition: opacity 220ms ease, transform 220ms ease, border-color 220ms ease, background-color 220ms ease, color 220ms ease;
 }
-.topic-add-note span { display: block; width: 1em; height: 1em; text-align: center; line-height: 1; transform: translateY(-1px); }
-.vue-flow__node:hover .topic-add-note, .vue-flow__node:focus-within .topic-add-note { opacity: 1; transform: scale(1); pointer-events: auto; }
+.topic-add-note span { display: grid; place-items: center; width: 14px; height: 14px; font-size: 16px; line-height: 14px; }
+.vue-flow__node:hover .topic-add-note, .vue-flow__node:focus-within .topic-add-note { opacity: 1; transform: translateX(-50%) scale(1); pointer-events: auto; }
+.workspace button.topic-add-note:hover, .workspace button.topic-add-note:focus-visible {
+  border-color: var(--success); background: color-mix(in srgb, var(--success) 12%, var(--surface)); color: var(--success);
+}
 .topic-completion-ring {
   position: absolute; inset: -9px; width: calc(100% + 18px); height: calc(100% + 18px);
   overflow: visible; pointer-events: none; color: var(--success);
@@ -129,20 +129,20 @@
 }
 .topic-completion-badge, .note-completion-badge { pointer-events: none; }
 .topic-completion-badge {
-  right: 0; bottom: 2px; width: 27px; height: 27px; font-size: 16px; z-index: 1;
+  right: 0; bottom: 2px; width: 28px; height: 28px; box-sizing: border-box; font-size: 14px; z-index: 1;
 }
 .topic-check-enter-active, .topic-check-leave-active { transition: opacity 300ms ease, transform 300ms cubic-bezier(.16,1,.3,1); }
 .topic-check-enter-active { transition-delay: 760ms; }
 .topic-check-enter-from, .topic-check-leave-to { opacity: 0; transform: scale(.72); }
 .note-completion-badge, .note-completion-action {
-  right: -5px; bottom: -5px; width: 19px; height: 19px; font-size: 12px;
+  right: -5px; bottom: -5px; width: 28px; height: 28px; box-sizing: border-box; font-size: 14px;
   background: color-mix(in srgb, var(--success) 12%, var(--surface));
 }
 .note-completion-badge {
   animation: topic-check-in 260ms cubic-bezier(.16,1,.3,1) both;
 }
 .workspace button.note-completion-action {
-  width: 24px; height: 24px; min-width: 24px; min-height: 24px; aspect-ratio: 1; padding: 0;
+  width: 28px; height: 28px; min-width: 28px; min-height: 28px; aspect-ratio: 1; padding: 0;
   border-radius: 50%; line-height: 1; z-index: 2; opacity: 0; pointer-events: none; transform: scale(.72);
   border-color: var(--border); background: var(--surface); color: var(--muted);
   transition: opacity 220ms ease, transform 260ms cubic-bezier(.16,1,.3,1),
@@ -158,6 +158,23 @@
   opacity: 1; pointer-events: auto; transform: scale(1);
 }
 .workspace button.note-completion-action:hover { border-color: var(--success); color: var(--success); }
+.workspace button.node-delete-action {
+  position: absolute; z-index: 4; display: grid; place-items: center; box-sizing: border-box;
+  width: 28px; height: 28px; min-width: 28px; min-height: 28px; padding: 0;
+  border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--muted);
+  line-height: 1; opacity: 0; pointer-events: none; transform: scale(.72);
+  transition: opacity 220ms ease, transform 260ms cubic-bezier(.16,1,.3,1), border-color 220ms ease, color 220ms ease;
+}
+.workspace button.node-delete-action svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.workspace button.topic-delete-action { left: 50%; right: auto; bottom: -12px; transform: translateX(-50%) scale(.72); }
+.workspace button.note-delete-action { left: -5px; right: auto; bottom: -5px; transform: scale(.72); }
+.note-node-shell:has(.note-node.attachment) .note-completion-action { right: -10px; bottom: -10px; }
+.note-node-shell:has(.note-node.attachment) .note-delete-action { left: -10px; bottom: -10px; }
+.workspace .vue-flow__node:hover .topic-delete-action,
+.workspace .vue-flow__node:focus-within .topic-delete-action { opacity: 1; pointer-events: auto; transform: translateX(-50%) scale(1); }
+.workspace .note-node-shell:hover .note-delete-action,
+.workspace .note-node-shell:focus-within .note-delete-action { opacity: 1; pointer-events: auto; transform: scale(1); }
+.workspace button.node-delete-action:hover { border-color: #c85c67; color: #c85c67; }
 .tree-completion { color: var(--success); animation: topic-check-in 260ms ease 760ms both; }
 @keyframes topic-ring-trace { to { stroke-dashoffset: 0; } }
 @keyframes topic-ring-fade { to { opacity: 0; } }
@@ -195,7 +212,8 @@
 .note-node:focus-visible .node-tooltip { display: grid; gap: 5px; }
 @media (hover: hover) { .note-node:hover .node-tooltip { display: grid; gap: 5px; } }
 @media (hover: none) {
-  .workspace button.note-completion-action { width: 28px; height: 28px; min-width: 28px; min-height: 28px; font-size: 14px; opacity: 1; pointer-events: auto; transform: scale(1); }
+  .workspace button.note-completion-action { font-size: 14px; opacity: 1; pointer-events: auto; transform: scale(1); }
+  .workspace button.node-delete-action { opacity: 1; pointer-events: auto; transform: scale(1); }
 }
 .workspace .vue-flow__node:focus-within { z-index: 10 !important; }
 @media (hover: hover) { .workspace .vue-flow__node:hover { z-index: 10 !important; } }
@@ -257,7 +275,7 @@
   .workspace:not([data-mobile-panel="detail"]) .workspace-detail { display: none; }
   .workspace-actions button, .fit-button, .complete-button { min-height: 40px; }
 }
-@media (hover: none) { .workspace button.topic-add-note { opacity: 1; transform: scale(1); pointer-events: auto; } }
+@media (hover: none) { .workspace button.topic-add-note { opacity: 1; transform: translateX(-50%) scale(1); pointer-events: auto; } }
 @media (prefers-reduced-motion: reduce) {
   .workspace *, .workspace *::before, .workspace *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
   .graph-animated-edges .vue-flow__edge-path { animation: none !important; }
