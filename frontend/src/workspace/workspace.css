@@ -129,27 +129,48 @@
 .tree-branch.open { grid-template-rows: 1fr; opacity: 1; }
 .tree-branch-inner { overflow: hidden; margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--border); }
 .note-symbol { flex: none; color: var(--accent); }
+.workspace { --orbit-edge-glow: color-mix(in srgb, var(--edge) 48%, transparent); }
 .graph-handle.vue-flow__handle {
   opacity: 0; pointer-events: none;
   top: 50%; left: 50%; right: auto; transform: translate(-50%, -50%);
 }
-.workspace .vue-flow__edge-path { stroke: var(--edge); stroke-width: 1.5; stroke-linecap: round; }
+.workspace .vue-flow__edge-path { stroke: var(--edge); stroke-width: 1.5; stroke-linecap: round; filter: drop-shadow(0 0 2px var(--orbit-edge-glow)); }
 .graph-animated-edges .vue-flow__edge-path {
   stroke-dasharray: 5 6;
-  animation: orbit-edge-dash var(--edge-dash-duration, 3s) linear infinite;
+  animation: orbit-edge-dash var(--edge-dash-duration, 3s) linear infinite, orbit-edge-sheen 4.8s ease-in-out infinite;
 }
 @keyframes orbit-edge-dash { to { stroke-dashoffset: -11; } }
+@keyframes orbit-edge-sheen {
+  0%, 100% { stroke: var(--edge); filter: drop-shadow(0 0 2px var(--orbit-edge-glow)); }
+  50% { stroke: color-mix(in srgb, var(--edge) 48%, var(--secondary)); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--secondary) 64%, transparent)); }
+}
 .workspace .vue-flow__edge { animation: orbit-edge-in 340ms ease both; }
 .topic-node, .note-node {
   display: flex; justify-content: center; align-items: center; box-sizing: border-box;
   border: 2px solid var(--node-border, var(--border));
+  isolation: isolate;
   transition: background-color 600ms ease-in-out, border-color 600ms ease-in-out, box-shadow 600ms ease-in-out;
 }
+.topic-node::after, .note-node::after {
+  content: ''; position: absolute; z-index: 0; inset: -2px; padding: 1.5px; border-radius: inherit;
+  --orbit-sheen-angle: 0deg;
+  background: conic-gradient(from var(--orbit-sheen-angle), transparent 0 48%, color-mix(in srgb, var(--accent) 65%, white) 64%,
+    color-mix(in srgb, var(--secondary) 75%, white) 72%, color-mix(in srgb, var(--accent) 55%, #7be7ff) 80%, transparent 94%);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: .18; pointer-events: none; filter: blur(.2px);
+  animation: orbit-node-sheen 16s linear infinite;
+  transition: opacity 240ms ease, filter 240ms ease;
+}
+@property --orbit-sheen-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes orbit-node-sheen { to { --orbit-sheen-angle: 360deg; } }
+.topic-node:hover::after, .topic-node.topic-selected::after, .topic-node[aria-expanded="true"]::after,
+.note-node:hover::after, .note-node.selected::after { opacity: .92; filter: blur(.55px); }
 .topic-node-shell { position: relative; display: block; flex: 0 0 116px; box-sizing: border-box; width: 116px; height: 116px; }
 .topic-node-actions { position: absolute; inset: 0; width: 116px; height: 116px; pointer-events: none; }
 .workspace-graph .vue-flow__node-topic { z-index: 4 !important; }
 .topic-node { position: relative; width: 116px; height: 116px; flex-direction: column; gap: 5px; padding: 12px; border-radius: 50%; background: var(--topic); }
-.topic-node.topic-selected { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+.topic-node.topic-selected { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent), 0 0 20px color-mix(in srgb, var(--accent) 24%, transparent); }
 .topic-node[aria-expanded="true"] { border-color: var(--topic-open-border, var(--accent)); background: var(--topic-open, color-mix(in srgb, var(--accent) 32%, var(--surface))); }
 .topic-node::before {
   content: ''; position: absolute; inset: 1px; border-radius: inherit; pointer-events: none;
@@ -303,7 +324,7 @@
 .workspace-graph .vue-flow__node.dragging .note-completion-action { pointer-events: none; }
 .graph-is-dragging .note-node .node-tooltip { display: none; }
 .note-node.attachment { background: var(--attachment); border-color: var(--attachment-border, color-mix(in srgb, var(--edge) 65%, var(--surface))); border-radius: 13px; }
-.note-node.selected { border-color: var(--selection-border, var(--accent)); box-shadow: 0 0 0 3px var(--selection-glow, color-mix(in srgb, var(--accent) 20%, transparent)); }
+.note-node.selected { border-color: var(--selection-border, var(--accent)); box-shadow: 0 0 0 3px var(--selection-glow, color-mix(in srgb, var(--accent) 20%, transparent)), 0 0 18px color-mix(in srgb, var(--accent) 22%, transparent); }
 .note-node.completed {
   border-color: var(--success);
   background: color-mix(in srgb, var(--success) 16%, var(--surface));
