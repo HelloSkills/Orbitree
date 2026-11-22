@@ -47,8 +47,9 @@
 .workspace button { box-sizing: border-box; font: inherit; line-height: 20px; color: inherit; cursor: pointer; }
 .workspace button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .workspace-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
-.workspace-brand { display: flex; align-items: center; gap: 9px; font-weight: 650; }
-.brand-mark { color: var(--accent); font-size: 20px; }
+.workspace-brand { display: flex; align-items: baseline; gap: 9px; font-weight: 650; }
+.brand-mark { align-self: center; color: var(--accent); font-size: 20px; }
+.brand-name, .workspace-demo { line-height: 1; }
 .workspace-demo, .panel-title, .tree-count { color: var(--muted); font-size: 12px; }
 .workspace-actions { display: flex; align-items: center; gap: 6px; }
 .workspace-actions button, .fit-button, .complete-button, .image-overlay button, .appearance-trigger {
@@ -61,7 +62,7 @@
 .workspace-grid { position: relative; display: flex; flex: 1; min-height: 0; }
 .workspace-tree, .workspace-detail { box-sizing: border-box; overflow: auto; padding: 16px; }
 .workspace-tree { flex: 0 0 clamp(276px, 25vw, 344px); min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; border-right: 1px solid var(--border); }
-.workspace-detail { flex: 0 0 clamp(204px, 22vw, 292px); }
+.workspace-detail { flex: 0 0 clamp(292px, 29.5vw, 420px); }
 .workspace-detail { border-left: 1px solid var(--border); }
 .workspace-graph { position: relative; flex: 1; min-width: 0; background: var(--canvas); }
 .panel-title { margin-bottom: 14px; line-height: 18px; text-align: center; }

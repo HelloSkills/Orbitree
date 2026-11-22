@@ -774,7 +774,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
 <template>
   <div class="workspace" :class="{ 'cleanup-running': cleanupRunning }" :data-mobile-panel="mobilePanel" :data-theme="theme" :data-palette="palette" :data-wormhole="wormholeOpen">
     <div class="workspace-bar">
-      <div class="workspace-brand"><span class="brand-mark">◉</span> Orbitree <span v-if="wormholeOpen || userName" class="workspace-demo">{{ wormholeOpen ? 'Архив' : userName }}</span></div>
+      <div class="workspace-brand"><span class="brand-mark">◉</span><span class="brand-name">Orbitree</span><span v-if="wormholeOpen || userName" class="workspace-demo">{{ wormholeOpen ? 'Архив' : userName }}</span></div>
       <div class="workspace-tools">
       <div class="workspace-actions">
         <button type="button" class="wormhole-tab" :aria-pressed="wormholeOpen"
