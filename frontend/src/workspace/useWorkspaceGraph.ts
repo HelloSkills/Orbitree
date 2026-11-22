@@ -45,7 +45,9 @@ export function useWorkspaceGraph(
   const transitioningTopics = reactive(new Set<string>())
   const expansionReservations = shallowRef(new Map<string, XYPosition>())
   const branchReservations = new Map<string, Map<string, XYPosition>>()
-  const branchAnimating = computed(() => transitioningTopics.size > 0)
+  const pendingBranchTransitions = ref(0)
+  const pendingBranchTopics = reactive(new Set<string>())
+  const branchAnimating = computed(() => transitioningTopics.size > 0 || pendingBranchTransitions.value > 0)
   const generations = new Map<string, number>()
   const opacities = new Map<string, number>()
   const nodes = ref<Node[]>([])
@@ -78,7 +80,7 @@ export function useWorkspaceGraph(
     const members = [topic.id, ...topic.notes.map(note => note.id)]
       .map(id => targetNodes.find(node => node.id === id))
       .filter((node): node is Node => Boolean(node))
-      .map(node => nodeBox(flow.findNode(node.id) ?? node))
+      .map(nodeBox)
     for (let i = 0; i < members.length; i++) {
       const a = members[i]
       for (let j = i + 1; j < members.length; j++) {
@@ -100,6 +102,18 @@ export function useWorkspaceGraph(
     })
   }
 
+  function reflowTopic(topic: Topic, targetNodes: Node[]) {
+    resetTopicNotePositions(topic, targetNodes)
+    const targets = topic.notes.map((_, index) => defaultNotePosition(topic, index))
+    const moves = planExpansionSpace(topic, targets, targetNodes)
+    for (const move of moves) {
+      const position = { x: move.start.x + move.delta.x, y: move.start.y + move.delta.y }
+      positions.set(move.id, position)
+      const nodeIndex = targetNodes.findIndex(node => node.id === move.id)
+      if (nodeIndex >= 0) targetNodes[nodeIndex] = { ...targetNodes[nodeIndex], position }
+    }
+  }
+
   function rootCenterForNote(topic: Topic) {
     const root = rootPosition(topic)
     return { x: root.x - 25, y: root.y + 28 }
@@ -110,13 +124,22 @@ export function useWorkspaceGraph(
   }
 
   function branchEdges(topic: Topic): Edge[] {
-    return topic.notes.map((note, index) => ({
-      id: topic.id + '-' + note.id,
-      source: topic.id,
-      target: note.id,
-      type: 'arc',
-      data: { direction: index % 2 ? -1 : 1 },
-    }))
+    return topic.notes.map((note, index) => {
+      const offset = noteOffset(index)
+      return {
+        id: topic.id + '-' + note.id,
+        source: topic.id,
+        target: note.id,
+        type: 'arc',
+        data: { direction: index % 2 ? -1 : 1, restLength: Math.hypot(offset.x, offset.y) },
+      }
+    })
+  }
+
+  function appendBranchEdges(topic: Topic) {
+    const edgeIds = new Set(edges.value.map(edge => edge.id))
+    const additions = branchEdges(topic).filter(edge => !edgeIds.has(edge.id))
+    if (additions.length) edges.value = [...edges.value, ...additions]
   }
 
   function addTopic(topic: Topic, targetNodes: Node[], targetEdges: Edge[]) {
@@ -145,6 +168,13 @@ export function useWorkspaceGraph(
     positions.clear()
     for (const [id, position] of Object.entries(savedPositions.value)) positions.set(id, position)
     nodes.value = nodes.value.map(node => ({ ...node, position: positions.get(node.id) ?? node.position }))
+    let relaidOut = false
+    for (const topic of visibleTopics.value) {
+      if (!expanded.has(topic.id) || !topicHasOverlappingNodes(topic, nodes.value)) continue
+      reflowTopic(topic, nodes.value)
+      relaidOut = true
+    }
+    if (relaidOut) savePositions()
   })
 
   function savePositions() {
@@ -200,11 +230,15 @@ export function useWorkspaceGraph(
     })
     const nextEdges = edges.value.filter(edge => visible.has(edge.source) && validIds.has(edge.target))
     const existing = new Set(nextNodes.map(node => node.id))
+    const addedNoteIds = new Set<string>()
     for (const topic of current) {
       if (!existing.has(topic.id)) { addTopic(topic, nextNodes, nextEdges); continue }
       if (!expanded.has(topic.id)) continue
       topic.notes.forEach((note, index) => {
-        if (!existing.has(note.id)) nextNodes.push(noteNode(note, notePosition(topic, note, index)))
+        if (!existing.has(note.id)) {
+          nextNodes.push(noteNode(note, notePosition(topic, note, index)))
+          addedNoteIds.add(note.id)
+        }
       })
     }
     for (const note of standaloneNotes) {
@@ -213,15 +247,29 @@ export function useWorkspaceGraph(
     let relaidOut = false
     for (const topic of current) {
       if (!expanded.has(topic.id) || !topicHasOverlappingNodes(topic, nextNodes)) continue
-      resetTopicNotePositions(topic, nextNodes)
+      reflowTopic(topic, nextNodes)
       relaidOut = true
     }
     const edgeIds = new Set(nextEdges.map(edge => edge.id))
+    const deferredEdges: Edge[] = []
     for (const topic of current) if (expanded.has(topic.id)) {
-      for (const edge of branchEdges(topic)) if (!edgeIds.has(edge.id)) nextEdges.push(edge)
+      for (const edge of branchEdges(topic)) {
+        if (edgeIds.has(edge.id) || pendingBranchTopics.has(topic.id)) continue
+        if (addedNoteIds.has(edge.target)) deferredEdges.push(edge)
+        else nextEdges.push(edge)
+      }
     }
     nodes.value = nextNodes
     edges.value = nextEdges
+    if (deferredEdges.length) void nextTick(() => {
+      const additions = deferredEdges.filter(edge => {
+        const topic = current.find(item => item.id === edge.source)
+        return topic && visibleTopics.value.includes(topic) && expanded.has(topic.id)
+          && !pendingBranchTopics.has(topic.id) && nodes.value.some(node => node.id === edge.target)
+          && !edges.value.some(existingEdge => existingEdge.id === edge.id)
+      })
+      if (additions.length) edges.value = [...edges.value, ...additions]
+    })
     if (relaidOut) savePositions()
     if (loaded.value) {
       const kept = new Set([...topics.flatMap(topic => [topic.id, ...topic.notes.map(note => note.id)]), ...standaloneNotes.map(note => note.id)])
@@ -242,6 +290,18 @@ export function useWorkspaceGraph(
   function stopPhysics() {
     physics?.stop()
     physics = undefined
+  }
+
+  function setGraphDraggable(enabled: boolean) {
+    nodes.value = nodes.value.map(node => {
+      const owner = topics.find(topic => topic.id === node.id || topic.notes.some(note => note.id === node.id))
+      const isChildOfCollapsedTopic = owner && owner.id !== node.id && !expanded.has(owner.id)
+      return { ...node, draggable: enabled && !isChildOfCollapsedTopic }
+    })
+  }
+
+  function restoreGraphDraggingWhenIdle() {
+    if (!branchAnimating.value) setGraphDraggable(true)
   }
 
   function physicsBoxes(draggedId?: string) {
@@ -281,6 +341,7 @@ export function useWorkspaceGraph(
     tweens.delete(topic.id)
     transitioningTopics.delete(topic.id)
     clearExpansionReservation(topic.id)
+    restoreGraphDraggingWhenIdle()
     return generation
   }
 
@@ -295,7 +356,7 @@ export function useWorkspaceGraph(
     expansionReservations.value = next
   }
 
-  function planExpansionSpace(topic: Topic, noteTargets: XYPosition[]) {
+  function planExpansionSpace(topic: Topic, noteTargets: XYPosition[], currentNodes: Node[] = nodes.value) {
     const clearance = 42
     const openingBoxes = [
       flow.findNode(topic.id),
@@ -309,7 +370,7 @@ export function useWorkspaceGraph(
     if (!openingBoxes.length) return [] as { id: string; start: XYPosition; delta: XYPosition }[]
 
     const bundleBoxes = (ids: string[]) => [...new Set(ids)].flatMap(id => {
-      const node = flow.findNode(id) ?? nodes.value.find(item => item.id === id)
+      const node = currentNodes.find(item => item.id === id) ?? flow.findNode(id)
       return node ? [nodeBox(node)] : []
     })
     const bundles = visibleTopics.value
@@ -430,12 +491,13 @@ export function useWorkspaceGraph(
     return { cameraStart, cameraEnd, width, height }
   }
 
-  async function animateBranch(topic: Topic, open: boolean) {
+  async function animateBranch(topic: Topic, open: boolean, deferOpeningEdges = false) {
     if (!visibleTopics.value.includes(topic)) return
     cancelGather()
     stopPhysics()
     const generation = cancelBranch(topic)
     transitioningTopics.add(topic.id)
+    setGraphDraggable(false)
     if (open) topic.notes.forEach(note => positions.delete(note.id))
     const ids = new Set(topic.notes.map(note => note.id))
     const home = rootCenterForNote(topic)
@@ -462,7 +524,7 @@ export function useWorkspaceGraph(
       const appearing = topic.notes.filter(note => !shown.has(note.id))
         .map(note => ({ ...noteNode(note, home, 0), style: { opacity: 0, pointerEvents: 'none' as const }, draggable: false }))
       nodes.value = [...nodes.value, ...appearing]
-      edges.value = [...edges.value.filter(edge => edge.source !== topic.id), ...branchEdges(topic)]
+      if (!deferOpeningEdges) appendBranchEdges(topic)
     }
     await nextTick()
     if (generations.get(topic.id) !== generation) return
@@ -507,12 +569,14 @@ export function useWorkspaceGraph(
         tweens.delete(topic.id)
         if (open) {
           remember(topic)
+          appendBranchEdges(topic)
         }
         else {
           edges.value = edges.value.filter(edge => edge.source !== topic.id)
           nodes.value = nodes.value.filter(node => !ids.has(node.id))
         }
         transitioningTopics.delete(topic.id)
+        restoreGraphDraggingWhenIdle()
         savePositions()
         if (reservation) void nextTick(() => clearExpansionReservation(topic.id, reservation))
         resolve()
@@ -520,6 +584,20 @@ export function useWorkspaceGraph(
       const interrupted = () => {
         if (settled) return
         settled = true
+        progress.value = 1
+        move(true)
+        if (open) {
+          remember(topic)
+          appendBranchEdges(topic)
+        } else {
+          edges.value = edges.value.filter(edge => edge.source !== topic.id)
+          nodes.value = nodes.value.filter(node => !ids.has(node.id))
+        }
+        tweens.delete(topic.id)
+        transitioningTopics.delete(topic.id)
+        restoreGraphDraggingWhenIdle()
+        savePositions()
+        if (reservation) clearExpansionReservation(topic.id, reservation)
         resolve()
       }
 
@@ -535,10 +613,14 @@ export function useWorkspaceGraph(
   }
 
   function startDrag({ node }: { node: Node }) {
+    if (branchAnimating.value) {
+      const saved = positions.get(node.id)
+      if (saved) flow.updateNode(node.id, { position: { ...saved }, draggable: false })
+      return
+    }
     cancelGather()
     stopPhysics()
     draggingId.value = node.id
-    if (branchAnimating.value) return
     const topic = topics.find(item => item.id === node.id || item.notes.some(note => note.id === node.id))
     if (!topic) return
     if (expanded.has(topic.id)) {
@@ -552,25 +634,34 @@ export function useWorkspaceGraph(
   }
 
   function dragNode({ node }: { node: Node }) {
+    if (draggingId.value !== node.id) return
     positions.set(node.id, { ...node.position })
     physics?.drag(node.position)
   }
 
   function endDrag({ node }: { node: Node }) {
+    if (draggingId.value !== node.id) return
     draggingId.value = ''
     positions.set(node.id, { ...node.position })
     physics?.release(node.position)
     savePositions()
   }
 
-  function toggleTopic(id: string) {
+  function toggleTopic(id: string, deferOpeningEdges = false) {
     const topic = topics.find(item => item.id === id)
-    if (!topic) return
+    if (!topic || pendingBranchTopics.has(id)) return
     const open = !expanded.has(id)
     if (open) expanded.add(id)
     else expanded.delete(id)
-    branchQueue = branchQueue.then(() => animateBranch(topic, open)).catch(error => {
+    pendingBranchTopics.add(id)
+    pendingBranchTransitions.value++
+    setGraphDraggable(false)
+    branchQueue = branchQueue.then(() => animateBranch(topic, open, deferOpeningEdges)).catch(error => {
       console.error('Не удалось анимировать раскрытие группы', error)
+    }).finally(() => {
+      pendingBranchTopics.delete(id)
+      pendingBranchTransitions.value = Math.max(0, pendingBranchTransitions.value - 1)
+      restoreGraphDraggingWhenIdle()
     })
   }
 

@@ -10,21 +10,26 @@ interface Spring extends SimulationLinkDatum<Orb> {
 
 export function createDragPhysics(
   boxes: FieldBox[],
-  links: ReadonlyArray<{ source: string; target: string }>,
+  links: ReadonlyArray<{ source: string; target: string; data?: Record<string, unknown> }>,
   draggedId: string | undefined,
   magneticField: () => boolean,
   move: (id: string, position: XYPosition) => void,
   settle: () => void,
 ) {
   const orbs: Orb[] = boxes.map(box => ({ ...box }))
-  const positions = new Map(boxes.map(box => [box.id, box]))
+  const positions = new Map(orbs.map(orb => [orb.id, orb]))
   const grabbed = orbs.find(orb => orb.id === draggedId)
 
   const springs: Spring[] = []
-  for (const { source, target } of links) {
+  for (const link of links) {
+    const { source, target } = link
     const a = positions.get(source)
     const b = positions.get(target)
-    if (a && b) springs.push({ source, target, length: Math.max(68, Math.hypot(a.x - b.x, a.y - b.y)) })
+    if (a && b) {
+      const distance = Math.hypot(a.x - b.x, a.y - b.y)
+      const length = typeof link.data?.restLength === 'number' ? link.data.restLength : Math.max(68, distance)
+      springs.push({ source, target, length })
+    }
   }
   if (grabbed) {
     grabbed.fx = grabbed.x
@@ -115,7 +120,10 @@ export function createDragPhysics(
       if (!held || orb !== grabbed) move(orb.id, { x: orb.x, y: orb.y })
     }
   }
-  const springForce = forceLink<Orb, Spring>(springs).id(orb => orb.id).distance(link => link.length).strength(0.22)
+  const springForce = forceLink<Orb, Spring>(springs)
+    .id(orb => orb.id)
+    .distance(link => link.length)
+    .strength(0.22)
   function applyMotion(alpha: number) {
     const now = performance.now()
     const drift = orbs.map(orb => ({

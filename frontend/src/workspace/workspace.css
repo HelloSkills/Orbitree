@@ -47,7 +47,7 @@
 .workspace-graph { position: relative; flex: 1; min-width: 0; background: var(--canvas); }
 .panel-title { margin-bottom: 14px; line-height: 18px; text-align: center; }
 .tree-group { margin-bottom: 8px; }
-.tree-topic-row { display: flex; align-items: center; gap: 3px; width: 100%; border-radius: 8px; transition: background-color 180ms ease; }
+.tree-topic-row { display: flex; align-items: center; gap: 6px; width: 100%; border-radius: 8px; transition: background-color 180ms ease; }
 .tree-topic-row:hover, .tree-topic-row:focus-within { background: var(--hover, color-mix(in srgb, var(--accent) 9%, var(--surface))); }
 .tree-topic-row .tree-topic { flex: 1; width: auto; min-width: 0; }
 .workspace button.tree-rename-topic {
@@ -221,7 +221,7 @@
 .note-node { position: relative; width: 166px; min-height: 60px; padding: 10px 12px; background: var(--note-fill, color-mix(in srgb, var(--accent) 9%, var(--surface))); border-radius: 30px; text-align: center; }
 .workspace button.note-link-action {
   position: absolute; z-index: 5; top: auto; bottom: -14px; left: 50%; display: grid; place-items: center;
-  width: 32px; height: 32px; padding: 0; border: 1px solid var(--accent); border-radius: 50%;
+  width: 26px; height: 26px; padding: 0; border: 1px solid var(--accent); border-radius: 50%;
   background: var(--surface); color: var(--accent); opacity: 0; pointer-events: none;
   transform: translateX(-50%) scale(.78);
   transition: opacity 180ms ease, transform 220ms cubic-bezier(.16,1,.3,1), background-color 180ms ease, color 180ms ease;
@@ -229,7 +229,7 @@
 .workspace .note-node-shell:hover .note-link-action,
 .workspace .note-node-shell:focus-within .note-link-action { opacity: 1; pointer-events: auto; transform: translateX(-50%) scale(1); }
 .workspace button.note-link-action:hover, .workspace button.note-link-action:focus-visible { background: var(--active); color: var(--success); }
-.workspace button.note-link-action svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.workspace button.note-link-action svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .note-node-shell.link-source-active .note-node .note-text { opacity: .16; }
 .note-link-preview-layer { position: absolute; z-index: 12; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .note-link-preview-layer path {
@@ -240,7 +240,27 @@
 .note-link-preview-layer circle { fill: var(--surface); stroke: var(--accent); stroke-width: 2; }
 .note-link-preview-layer circle.is-targeted { stroke: var(--success); fill: color-mix(in srgb, var(--success) 22%, var(--surface)); }
 @keyframes note-link-dash { to { stroke-dashoffset: -11; } }
-.topic-node.link-drop-target { border-color: var(--success); box-shadow: 0 0 0 4px color-mix(in srgb, var(--success) 35%, transparent); }
+.topic-node.link-drop-target {
+  border-color: var(--success);
+  animation: topic-link-near 1.25s ease-in-out infinite alternate;
+}
+.topic-node.linked-flash { border-color: var(--success); animation: topic-link-land 620ms ease-out both; }
+.topic-link-success-ring {
+  position: absolute; z-index: 2; inset: -7px; border: 2px solid var(--success); border-radius: 50%;
+  opacity: 0; pointer-events: none; animation: topic-link-success-ring 620ms cubic-bezier(.16,1,.3,1) both;
+}
+@keyframes topic-link-near {
+  from { box-shadow: 0 0 0 2px color-mix(in srgb, var(--success) 18%, transparent), 0 0 12px color-mix(in srgb, var(--success) 12%, transparent); }
+  to { box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 26%, transparent), 0 0 19px color-mix(in srgb, var(--success) 22%, transparent); }
+}
+@keyframes topic-link-land {
+  0% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--success) 34%, transparent), 0 0 24px color-mix(in srgb, var(--success) 32%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent, 0 0 0 color-mix(in srgb, var(--success) 0%, transparent); }
+}
+@keyframes topic-link-success-ring {
+  0% { opacity: .8; transform: scale(.94); }
+  100% { opacity: 0; transform: scale(1.16); }
+}
 .workspace-graph .topic-node, .workspace-graph .note-node-shell {
   cursor: grab;
   transform: translate3d(0, 0, 0);
@@ -308,6 +328,7 @@
 .graph-black-hole .vue-flow__node { pointer-events: none !important; }
 .graph-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
 .wormhole-tab { white-space: nowrap; }
+.workspace .wormhole-tab:disabled { cursor: not-allowed; opacity: .45; }
 .wormhole-tab-count {
   display: grid; place-items: center; flex: none; min-width: 20px; height: 20px; padding-inline: 3px;
   box-sizing: border-box; border-radius: 10px; background: var(--active); color: var(--accent); font-size: 12px; line-height: 1;

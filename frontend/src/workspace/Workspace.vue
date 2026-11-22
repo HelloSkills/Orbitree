@@ -75,10 +75,12 @@ const noteLinkDrag = ref<{
   point: XYPosition
   targetId?: string
 }>()
+const recentlyLinkedTopicId = ref('')
+let linkFlashTimer: ReturnType<typeof setTimeout> | undefined
 const draftInput = ref<HTMLInputElement>()
 const graphElement = ref<HTMLElement>()
 const {
-  flow, nodes, edges, expanded, draggingId, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics,
+  flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics,
   toggleTopic, noteTarget, setNewNotePosition, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, moveGraphCenterTo,
 } = useWorkspaceGraph(magneticField, shownTopics, savedPositions, loaded)
 const { dimensions, findNode, fitView, setCenter, viewport } = flow
@@ -131,6 +133,13 @@ function graphPoint(clientX: number, clientY: number): XYPosition {
   return box ? { x: clientX - box.left, y: clientY - box.top } : { x: clientX, y: clientY }
 }
 
+function findLinkTarget(clientX: number, clientY: number): { id: string; point: XYPosition } | undefined {
+  const node = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('.topic-node')
+  const id = node?.dataset.topicId
+  if (!id || !visibleTopics.value.some(topic => topic.id === id)) return
+  return { id, point: graphPoint(clientX, clientY) }
+}
+
 const noteLinkPreviewPath = computed(() => {
   const drag = noteLinkDrag.value
   if (!drag) return ''
@@ -143,7 +152,7 @@ const noteLinkPreviewPath = computed(() => {
 })
 
 function startNoteLink(event: PointerEvent, note: DemoNote) {
-  if (wormholeOpen.value || blackHoleActive.value || gathering.value || transitioningTopics.size) return
+  if (wormholeOpen.value || blackHoleActive.value || gathering.value || branchAnimating.value) return
   const button = event.currentTarget
   if (!(button instanceof HTMLButtonElement)) return
   event.preventDefault()
@@ -157,10 +166,12 @@ function startNoteLink(event: PointerEvent, note: DemoNote) {
 function updateNoteLinkDrag(event: PointerEvent) {
   const drag = noteLinkDrag.value
   if (!drag || event.pointerId !== drag.pointerId) return
-  const hit = document.elementFromPoint(event.clientX, event.clientY)
-  const targetId = hit?.closest<HTMLElement>('.topic-node')?.dataset.topicId
-  const validTarget = targetId && visibleTopics.value.some(topic => topic.id === targetId) ? targetId : undefined
-  noteLinkDrag.value = { ...drag, point: graphPoint(event.clientX, event.clientY), targetId: validTarget }
+  const target = findLinkTarget(event.clientX, event.clientY)
+  noteLinkDrag.value = {
+    ...drag,
+    point: target?.point ?? graphPoint(event.clientX, event.clientY),
+    targetId: target?.id,
+  }
 }
 
 function cancelNoteLinkDrag(event: PointerEvent) {
@@ -170,18 +181,22 @@ function cancelNoteLinkDrag(event: PointerEvent) {
 function handleGraphPointerUp(event: PointerEvent) {
   const linkDrag = noteLinkDrag.value
   if (linkDrag && event.pointerId === linkDrag.pointerId) {
-    const targetId = document.elementFromPoint(event.clientX, event.clientY)
-      ?.closest<HTMLElement>('.topic-node')?.dataset.topicId
-    const topic = visibleTopics.value.find(item => item.id === targetId)
+    const target = findLinkTarget(event.clientX, event.clientY)
+    const topic = visibleTopics.value.find(item => item.id === target?.id)
     const noteIndex = standaloneNotes.findIndex(item => item.id === linkDrag.noteId)
     noteLinkDrag.value = undefined
     if (topic && noteIndex >= 0 && !wormholeOpen.value) {
       const [note] = standaloneNotes.splice(noteIndex, 1)
       topic.notes.push(note)
       selectedTopicId.value = topic.id
-      if (!expanded.has(topic.id)) toggleTopic(topic.id)
+      if (!expanded.has(topic.id)) toggleTopic(topic.id, true)
       selectNote(note)
       savePositions()
+      recentlyLinkedTopicId.value = topic.id
+      if (linkFlashTimer) clearTimeout(linkFlashTimer)
+      linkFlashTimer = setTimeout(() => {
+        if (recentlyLinkedTopicId.value === topic.id) recentlyLinkedTopicId.value = ''
+      }, 620)
     }
     return
   }
@@ -352,7 +367,7 @@ function commitDraft() {
     }
     if (topic) {
       topic.notes.push(note)
-      if (!expanded.has(topic.id)) toggleTopic(topic.id)
+      if (!expanded.has(topic.id)) toggleTopic(topic.id, true)
     } else {
       standaloneNotes.push(note)
       setNewNotePosition(note.id, item.position)
@@ -527,7 +542,7 @@ async function handlePaste(event: ClipboardEvent) {
     }
     draft.value = undefined
     topic.notes.push(note)
-    if (!expanded.has(topic.id)) toggleTopic(topic.id)
+    if (!expanded.has(topic.id)) toggleTopic(topic.id, true)
     selectNote(note)
   } catch { /* The clipboard remains untouched if the image cannot be read. */ }
 }
@@ -546,6 +561,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('pointerup', handleGraphPointerUp, true)
   window.removeEventListener('pointercancel', cancelNoteLinkDrag, true)
   noteLinkDrag.value = undefined
+  if (linkFlashTimer) clearTimeout(linkFlashTimer)
 })
 
 async function toggleWormhole() {
@@ -635,11 +651,12 @@ function toggleDesktop(panel: 'tree' | 'detail') {
 <template>
   <div class="workspace" :data-mobile-panel="mobilePanel" :data-theme="theme" :data-palette="palette" :data-wormhole="wormholeOpen">
     <div class="workspace-bar">
-      <div class="workspace-brand"><span class="brand-mark">◉</span> Orbitree <span v-if="wormholeOpen || userName" class="workspace-demo">{{ wormholeOpen ? 'Червоточина' : userName }}</span></div>
+      <div class="workspace-brand"><span class="brand-mark">◉</span> Orbitree <span v-if="wormholeOpen || userName" class="workspace-demo">{{ wormholeOpen ? 'Архив' : userName }}</span></div>
       <div class="workspace-tools">
       <div class="workspace-actions">
-        <button type="button" class="wormhole-tab" :aria-pressed="wormholeOpen" :disabled="blackHoleActive" @click="toggleWormhole">
-          <span>{{ wormholeOpen ? 'К графу' : 'Червоточина' }}</span>
+        <button type="button" class="wormhole-tab" :aria-pressed="wormholeOpen"
+          :disabled="blackHoleActive || (!wormholeOpen && archivedTopics.length === 0)" @click="toggleWormhole">
+          <span>{{ wormholeOpen ? 'К графу' : 'Архив' }}</span>
           <span v-if="!wormholeOpen && archivedTopics.length" class="wormhole-tab-count">{{ archivedTopics.length }}</span>
         </button>
       </div>
@@ -721,7 +738,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />
             <div class="topic-node-shell" :style="nodeMotionStyle(data.id)">
-              <button class="topic-node" :class="{ 'topic-completed': completedTopics.has(data.id), 'topic-selected': selectedTopicId === data.id, 'link-drop-target': noteLinkDrag?.targetId === data.id }"
+              <button class="topic-node" :class="{ 'topic-completed': completedTopics.has(data.id), 'topic-selected': selectedTopicId === data.id, 'link-drop-target': noteLinkDrag?.targetId === data.id, 'linked-flash': recentlyLinkedTopicId === data.id }"
                 :data-topic-id="data.id" :aria-expanded="expanded.has(data.id)" @click.stop.prevent
                 @keydown.enter.prevent.stop="toggleTopicFromKeyboard(data.id)" @keydown.space.prevent.stop="toggleTopicFromKeyboard(data.id)">
                 <span class="topic-text">
@@ -736,6 +753,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
                 <Transition name="topic-check">
                   <span v-if="completedTopics.has(data.id)" class="topic-completion-badge" aria-label="Тема завершена">✓</span>
                 </Transition>
+                <span v-if="recentlyLinkedTopicId === data.id" class="topic-link-success-ring" aria-hidden="true"></span>
               </button>
               <div class="topic-node-actions">
                 <button v-if="!wormholeOpen" type="button" class="node-delete-action topic-delete-action nodrag nopan"
