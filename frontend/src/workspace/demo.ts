@@ -1,3 +1,5 @@
+import { reactive } from 'vue'
+
 export interface DemoNote {
   id: string
   title: string
@@ -5,13 +7,13 @@ export interface DemoNote {
   image?: string
 }
 
-interface DemoTopic {
+export interface DemoTopic {
   id: string
   title: string
   notes: DemoNote[]
 }
 
-export const topics: DemoTopic[] = [
+export const topics = reactive<DemoTopic[]>([
   {
     id: 'cards',
     title: 'Редизайн карт',
@@ -39,4 +41,4 @@ export const topics: DemoTopic[] = [
       { id: 'onboarding-review', title: 'Проверить сценарий', text: 'Пройти весь путь нового пользователя на компьютере и телефоне.' },
     ],
   },
-]
+])

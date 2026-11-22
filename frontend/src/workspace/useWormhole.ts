@@ -3,20 +3,19 @@ import { topics } from './demo'
 
 export function useWormhole(userId?: number) {
   const key = `orbitree:wormhole:${userId ?? 'browser'}`
-  const knownTopics = new Map(topics.map(topic => [topic.id, topic]))
   const archived = shallowRef(new Set<string>())
   const storedLocally = shallowRef(true)
 
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
-    if (Array.isArray(saved)) archived.value = new Set(saved.filter((id): id is string => typeof id === 'string' && knownTopics.has(id)))
+    if (Array.isArray(saved)) archived.value = new Set(saved.filter((id): id is string => typeof id === 'string'))
   } catch {
     storedLocally.value = false
   }
 
   const visibleTopics = computed(() => topics.filter(topic => !archived.value.has(topic.id)))
   const archivedTopics = computed(() => [...archived.value].reverse().flatMap(id => {
-    const topic = knownTopics.get(id)
+    const topic = topics.find(item => item.id === id)
     return topic ? [topic] : []
   }))
 

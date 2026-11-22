@@ -46,6 +46,15 @@
 .workspace-graph { position: relative; flex: 1; min-width: 0; background: var(--canvas); }
 .panel-title { margin-bottom: 14px; line-height: 18px; text-align: center; }
 .tree-group { margin-bottom: 7px; }
+.tree-create, .tree-add-note { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); text-align: center; }
+.tree-create { margin-bottom: 12px; }
+.tree-add-note { margin: 0 0 5px; color: var(--muted) !important; font-size: 12px !important; }
+.tree-create:hover, .tree-add-note:hover { border-color: var(--accent); background: var(--active); }
+.tree-remove, .detail-remove { border: 0; background: transparent; color: var(--muted) !important; font-size: 11px !important; }
+.tree-remove { display: block; margin: 0 auto 10px; }
+.detail-remove { display: block; margin: 12px auto; }
+.tree-remove:hover, .detail-remove:hover { color: var(--text) !important; text-decoration: underline; }
+.workspace-save-error { margin: 0 0 10px; color: #e9a29c; font-size: 12px; text-align: center; }
 .tree-topic, .tree-note {
   display: grid; align-items: center; gap: 6px; width: 100%; border: 0;
   padding: 10px; border-radius: 8px; background: transparent; text-align: center;
@@ -92,6 +101,16 @@
   border-color: var(--success);
 }
 .topic-node.topic-completed::before { opacity: 1; }
+.workspace button.topic-add-note {
+  position: absolute; z-index: 3; top: -7px; right: -14px; width: 28px; height: 28px;
+  display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 0;
+  border: 1px solid var(--accent); border-radius: 50%;
+  background: var(--surface); color: var(--accent); line-height: 1; font-size: 19px;
+  opacity: 0; transform: scale(.78); pointer-events: none;
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+.topic-add-note span { display: block; width: 1em; height: 1em; text-align: center; line-height: 1; transform: translateY(-1px); }
+.vue-flow__node:hover .topic-add-note, .vue-flow__node:focus-within .topic-add-note { opacity: 1; transform: scale(1); pointer-events: auto; }
 .topic-completion-ring {
   position: absolute; inset: -9px; width: calc(100% + 18px); height: calc(100% + 18px);
   overflow: visible; pointer-events: none; color: var(--success);
@@ -185,6 +204,30 @@
   display: flex; align-items: center; justify-content: center; gap: 8px;
 }
 .graph-actions .fit-button { height: 42px; min-width: 108px; white-space: nowrap; }
+.create-menu-wrap { position: relative; }
+.create-menu {
+  position: absolute; bottom: calc(100% + 8px); left: 0; width: 245px;
+  display: grid; gap: 6px; padding: 10px; border: 1px solid var(--border);
+  border-radius: 11px; background: var(--surface); box-shadow: 0 12px 32px #0006;
+}
+.create-menu button { display: flex; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); }
+.create-menu button:hover { background: var(--active); }
+.create-menu kbd { color: var(--muted); }
+.create-menu span { color: var(--muted); font-size: 11px; line-height: 1.4; }
+.graph-create-draft {
+  position: absolute; z-index: 20; display: grid; gap: 7px; width: 245px;
+  padding: 12px; border: 1px solid var(--accent); border-radius: 11px;
+  background: var(--surface); box-shadow: 0 12px 32px #0008;
+}
+.graph-create-draft label { font-size: 12px; color: var(--muted); }
+.graph-create-draft input, .detail-input, .detail-editor {
+  box-sizing: border-box; width: 100%; padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: 7px; background: var(--surface); color: var(--text); font: inherit;
+}
+.graph-create-draft span { color: var(--muted); font-size: 11px; }
+.graph-create-draft input:focus, .detail-input:focus, .detail-editor:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.detail-editor { resize: vertical; min-height: 125px; text-align: start; }
+.detail-input { text-align: center; }
 .black-hole-layer { position: absolute; z-index: 6; inset: 0; overflow: hidden; pointer-events: none; }
 .graph-black-hole .vue-flow__node { pointer-events: none !important; }
 .graph-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
@@ -214,6 +257,7 @@
   .workspace:not([data-mobile-panel="detail"]) .workspace-detail { display: none; }
   .workspace-actions button, .fit-button, .complete-button { min-height: 40px; }
 }
+@media (hover: none) { .workspace button.topic-add-note { opacity: 1; transform: scale(1); pointer-events: auto; } }
 @media (prefers-reduced-motion: reduce) {
   .workspace *, .workspace *::before, .workspace *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
   .graph-animated-edges .vue-flow__edge-path { animation: none !important; }

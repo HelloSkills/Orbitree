@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref } from 'vue'
-import { Handle, Position, VueFlow, type TransitionOptions, type ViewportTransform } from '@vue-flow/core'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { Handle, Position, VueFlow, type TransitionOptions, type ViewportTransform, type XYPosition } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
-import { topics, type DemoNote } from './demo'
+import { topics, type DemoNote, type DemoTopic } from './demo'
+import { useWorkspaceData } from './useWorkspaceData'
 import AppearanceSettings from './AppearanceSettings.vue'
 import ArcEdge from './ArcEdge.vue'
 import BlackHole from './BlackHole.vue'
@@ -16,7 +17,7 @@ import { useWorkspaceGraph } from './useWorkspaceGraph'
 import '@vue-flow/core/dist/style.css'
 import './workspace.css'
 
-const props = defineProps<{ userId?: number; userName?: string }>()
+const props = defineProps<{ userId?: number; userName?: string; initData?: string }>()
 const { visibleTopics, archivedTopics, archiveCompleted, storedLocally } = useWormhole(props.userId)
 const {
   theme, palette, background, imageUrl, error, busy, animatedEdges, edgeSpeed, breathing, breathingStrength,
@@ -34,11 +35,16 @@ const gridColor = computed(() => {
   return '#e7e1ff45'
 })
 
-const completed = reactive(new Set<string>())
+const { completed, savedPositions, saveError, loaded } = useWorkspaceData(props.userId, props.initData)
 const completedTopics = computed(() => new Set(
   [...archivedTopics.value, ...topics.filter(topic => topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id)))].map(topic => topic.id),
 ))
 const activeNote = ref<DemoNote | undefined>(visibleTopics.value[0]?.notes[0])
+watch(loaded, ready => {
+  if (!ready) return
+  const id = activeNote.value?.id
+  activeNote.value = topics.flatMap(topic => topic.notes).find(note => note.id === id) ?? visibleTopics.value[0]?.notes[0]
+})
 const wormholeOpen = ref(false)
 const shownTopics = computed(() => wormholeOpen.value ? archivedTopics.value : visibleTopics.value)
 const shownBackground = computed(() => wormholeOpen.value ? 'space' : background.value)
@@ -47,10 +53,15 @@ const treeVisible = ref(true)
 const detailVisible = ref(true)
 const mobilePanel = ref<'graph' | 'tree' | 'detail'>('graph')
 const imageOpen = ref(false)
+const selectedTopicId = ref('cards')
+const createMenuOpen = ref(false)
+const draft = ref<{ kind: 'topic' | 'note'; topicId?: string; title: string; screen: XYPosition; position: XYPosition }>()
+const draftInput = ref<HTMLInputElement>()
+const graphElement = ref<HTMLElement>()
 const {
   flow, nodes, edges, expanded, draggingId, transitioningTopics, gathering, branchAnimating, gatherTopics, cancelGather, stopPhysics,
-  toggleTopic, noteTarget, startDrag, dragNode, endDrag, canClickNode,
-} = useWorkspaceGraph(magneticField, shownTopics)
+  toggleTopic, noteTarget, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions,
+} = useWorkspaceGraph(magneticField, shownTopics, savedPositions, loaded)
 const { dimensions, findNode, fitView, setCenter, viewport } = flow
 const {
   center: blackHoleCenter, pull: blackHolePull, absorption: blackHoleAbsorption, active: blackHoleActive,
@@ -132,7 +143,134 @@ const graphBackgroundStyle = computed(() => {
 })
 
 const activeTopic = computed(() => shownTopics.value.find(topic => topic.notes.some(note => note.id === activeNote.value?.id)))
+const selectedTopic = computed(() => shownTopics.value.find(topic => topic.id === selectedTopicId.value) ?? activeTopic.value)
 const noteIsComplete = (id: string) => wormholeOpen.value || completed.has(id)
+const noteCount = (count: number) => `${count} ${count % 10 === 1 && count % 100 !== 11 ? 'заметка' : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14) ? 'заметки' : 'заметок'}`
+
+function screenPoint(event?: MouseEvent): XYPosition {
+  const box = graphElement.value?.getBoundingClientRect()
+  if (!box) return { x: 200, y: 180 }
+  return event ? { x: event.clientX - box.left, y: event.clientY - box.top }
+    : { x: box.width / 2, y: box.height / 2 }
+}
+
+async function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: MouseEvent) {
+  if (wormholeOpen.value) return
+  mobilePanel.value = 'graph'
+  const point = screenPoint(event)
+  const graphBox = graphElement.value?.getBoundingClientRect()
+  const screen = {
+    x: Math.max(12, Math.min(point.x, (graphBox?.width ?? 440) - 270)),
+    y: Math.max(12, Math.min(point.y, (graphBox?.height ?? 360) - 100)),
+  }
+  draft.value = { kind, topicId, title: '', screen, position: flow.screenToFlowCoordinate({ x: point.x + (graphBox?.left ?? 0), y: point.y + (graphBox?.top ?? 0) }) }
+  createMenuOpen.value = false
+  await nextTick()
+  draftInput.value?.focus()
+}
+
+function beginCreateNote(topicId?: string, event?: MouseEvent) {
+  const parent = topicId ?? selectedTopic.value?.id
+  if (!parent) { void beginCreate('topic', undefined, event); return }
+  selectedTopicId.value = parent
+  void beginCreate('note', parent, event)
+}
+
+function commitDraft() {
+  const item = draft.value
+  if (!item) return
+  const title = item.title.trim()
+  if (!title) { draft.value = undefined; return }
+  if (item.kind === 'topic') {
+    const topic: DemoTopic = { id: crypto.randomUUID(), title, notes: [] }
+    setNewTopicPosition(topic.id, { x: item.position.x - 58, y: item.position.y - 58 })
+    topics.push(topic)
+    savePositions()
+    selectedTopicId.value = topic.id
+    activeNote.value = undefined
+  } else {
+    const topic = topics.find(candidate => candidate.id === item.topicId)
+    if (!topic) { draft.value = undefined; return }
+    const note: DemoNote = { id: crypto.randomUUID(), title, text: '' }
+    topic.notes.push(note)
+    if (!expanded.has(topic.id)) toggleTopic(topic.id)
+    selectNote(note)
+  }
+  draft.value = undefined
+}
+
+function removeTopic(topic: DemoTopic) {
+  if (!window.confirm(`Удалить группу «${topic.title}» вместе со всеми заметками?`)) return
+  const index = topics.findIndex(item => item.id === topic.id)
+  if (index < 0) return
+  if (topic.notes.some(note => note.id === activeNote.value?.id)) activeNote.value = undefined
+  topic.notes.forEach(note => completed.delete(note.id))
+  topics.splice(index, 1)
+  if (selectedTopicId.value === topic.id) selectedTopicId.value = visibleTopics.value[0]?.id ?? ''
+}
+
+function removeActiveNote() {
+  const note = activeNote.value
+  const topic = activeTopic.value
+  if (!note || !topic || !window.confirm(`Удалить заметку «${note.title}»?`)) return
+  const index = topic.notes.findIndex(item => item.id === note.id)
+  if (index < 0) return
+  topic.notes.splice(index, 1)
+  completed.delete(note.id)
+  activeNote.value = topic.notes[index] ?? topic.notes[index - 1]
+}
+
+function handleGraphDoubleClick(event: MouseEvent) {
+  if (!(event.target instanceof Element) || !event.target.closest('.vue-flow__pane')) return
+  void beginCreate('topic', undefined, event)
+}
+
+function handleKeyboard(event: KeyboardEvent) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || wormholeOpen.value) return
+  const target = event.target
+  if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, [role="dialog"]'))) return
+  if (event.key.toLowerCase() === 'g') { event.preventDefault(); void beginCreate('topic') }
+  if (event.key.toLowerCase() === 'n') { event.preventDefault(); beginCreateNote() }
+}
+
+function readImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('image'))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(file)
+  })
+}
+
+async function handlePaste(event: ClipboardEvent) {
+  if (wormholeOpen.value) return
+  const creatingNote = draft.value?.kind === 'note' ? draft.value : undefined
+  const file = Array.from(event.clipboardData?.items ?? []).find(item => item.type.startsWith('image/'))?.getAsFile()
+  if (!file) return
+  if (draft.value?.kind === 'topic') return
+  const topic = creatingNote ? topics.find(item => item.id === creatingNote.topicId) : selectedTopic.value
+  if (!topic) return
+  event.preventDefault()
+  try {
+    const image = await readImage(file)
+    const note: DemoNote = {
+      id: crypto.randomUUID(),
+      title: creatingNote?.title.trim() || `Скриншот ${new Date().toLocaleString('ru-RU')}`,
+      text: '', image,
+    }
+    draft.value = undefined
+    topic.notes.push(note)
+    if (!expanded.has(topic.id)) toggleTopic(topic.id)
+    selectNote(note)
+  } catch { /* The clipboard remains untouched if the image cannot be read. */ }
+}
+
+window.addEventListener('keydown', handleKeyboard)
+window.addEventListener('paste', handlePaste)
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleKeyboard)
+  window.removeEventListener('paste', handlePaste)
+})
 
 async function toggleWormhole() {
   if (blackHoleActive.value) return
@@ -159,6 +297,7 @@ async function toggleWormhole() {
 
 function selectNote(note: DemoNote) {
   activeNote.value = note
+  selectedTopicId.value = topics.find(topic => topic.notes.some(item => item.id === note.id))?.id ?? selectedTopicId.value
   if (activeTopic.value) expanded.add(activeTopic.value.id)
   detailVisible.value = true
   mobilePanel.value = 'detail'
@@ -248,9 +387,11 @@ function toggleDesktop(panel: 'tree' | 'detail') {
     <div class="workspace-grid">
       <div v-show="treeVisible" class="workspace-tree">
         <div class="panel-title">{{ wormholeOpen ? 'Завершённые группы' : 'Мои заметки' }}</div>
+        <button v-if="!wormholeOpen" class="tree-create" type="button" @click="beginCreate('topic')">+ Новая группа</button>
+        <div v-if="saveError" class="workspace-save-error" role="status">{{ saveError }}</div>
         <div v-if="wormholeOpen && !storedLocally" class="panel-title" role="status">Архив доступен только в текущем сеансе.</div>
         <div v-for="topic in shownTopics" :key="topic.id" class="tree-group">
-          <button class="tree-topic" :aria-expanded="expanded.has(topic.id)" @click="toggleTopic(topic.id)">
+          <button class="tree-topic" :aria-expanded="expanded.has(topic.id)" @click="selectedTopicId = topic.id; toggleTopic(topic.id)">
             <span class="tree-chevron" :class="{ open: expanded.has(topic.id) }">›</span>
             <span class="tree-topic-label">{{ topic.title }}</span>
             <span class="tree-topic-meta">
@@ -258,6 +399,8 @@ function toggleDesktop(panel: 'tree' | 'detail') {
               <span v-if="completedTopics.has(topic.id)" class="tree-completion" aria-label="Тема завершена">✓</span>
             </span>
           </button>
+          <button v-if="!wormholeOpen" class="tree-add-note" type="button" :aria-label="`Добавить заметку в ${topic.title}`" @click="beginCreateNote(topic.id)">+ Заметка</button>
+          <button v-if="!wormholeOpen" class="tree-remove" type="button" :aria-label="`Удалить группу ${topic.title}`" @click="removeTopic(topic)">Удалить группу</button>
           <div class="tree-branch" :class="{ open: expanded.has(topic.id) }" :inert="!expanded.has(topic.id)">
             <div class="tree-branch-inner">
               <button v-for="note in topic.notes" :key="note.id" class="tree-note" :aria-pressed="activeNote?.id === note.id" @click="selectNoteFromTree(note)">
@@ -269,9 +412,9 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         </div>
       </div>
 
-      <div class="workspace-graph" :data-background="shownBackground" :style="[graphBackgroundStyle, edgeDashStyle]"
+      <div ref="graphElement" class="workspace-graph" :data-background="shownBackground" :style="[graphBackgroundStyle, edgeDashStyle]"
         :class="{ 'graph-is-dragging': draggingId || gathering || blackHoleActive, 'graph-animated-edges': animatedEdges, 'graph-black-hole': blackHoleActive }"
-        @pointerdown.capture="handleGraphPointer" @wheel.capture="handleGraphWheel" @auxclick.capture="blockAuxClick">
+        @pointerdown.capture="handleGraphPointer" @wheel.capture="handleGraphWheel" @auxclick.capture="blockAuxClick" @dblclick="handleGraphDoubleClick">
         <VueFlow id="orbitree-workspace" v-model:nodes="nodes" v-model:edges="edges"
           :min-zoom="0.2" :max-zoom="2.5" :nodes-connectable="false" :elements-selectable="false"
           :delete-key-code="null" :node-drag-threshold="4" :nodes-draggable="!branchAnimating" fit-view-on-init
@@ -283,10 +426,10 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />
             <button class="topic-node" :class="{ 'topic-completed': completedTopics.has(data.id) }" :style="nodeMotionStyle(data.id)"
-              :aria-expanded="expanded.has(data.id)" @click="canClickNode() && toggleTopic(data.id)">
+              :aria-expanded="expanded.has(data.id)" @click="if (canClickNode()) { selectedTopicId = data.id; toggleTopic(data.id) }">
               <span class="topic-text">
                 <span class="topic-label">{{ data.title }}</span>
-                <small>{{ data.notes.length }} заметки</small>
+                <small>{{ noteCount(data.notes.length) }}</small>
               </span>
               <template v-if="completedTopics.has(data.id)">
                 <svg class="topic-completion-ring" viewBox="0 0 132 132" aria-hidden="true">
@@ -297,6 +440,8 @@ function toggleDesktop(panel: 'tree' | 'detail') {
                 <span v-if="completedTopics.has(data.id)" class="topic-completion-badge" aria-label="Тема завершена">✓</span>
               </Transition>
             </button>
+            <button v-if="!wormholeOpen" class="topic-add-note nodrag nopan" type="button" :aria-label="`Добавить заметку в ${data.title}`"
+              @pointerdown.stop @mousedown.stop @click.stop="beginCreateNote(data.id, $event)"><span aria-hidden="true">+</span></button>
           </template>
           <template #node-note="{ data }">
             <Handle type="target" :position="Position.Left" class="graph-handle" />
@@ -320,11 +465,25 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           <BlackHole :center="blackHoleCenter.screen" :strength="blackHolePull" />
         </div>
         <div v-if="!shownTopics.length && !blackHoleActive" class="graph-empty">
-          {{ wormholeOpen ? 'Здесь появятся завершённые группы' : 'Все группы в «Червоточине»' }}
+          {{ wormholeOpen ? 'Здесь появятся завершённые группы' : 'Дважды нажмите на поле, чтобы создать группу' }}
         </div>
-        <div v-if="shownTopics.length" class="graph-actions">
-          <button class="fit-button" @click="showWholeGraph">Весь граф</button>
-          <button class="fit-button gather-button" :disabled="gathering" @click="gatherTopics" aria-label="Собрать темы">
+        <form v-if="draft" class="graph-create-draft" :style="{ left: `${draft.screen.x}px`, top: `${draft.screen.y}px` }"
+          @submit.prevent="commitDraft" @keydown.esc.stop.prevent="draft = undefined">
+          <label>{{ draft.kind === 'topic' ? 'Новая группа' : 'Новая заметка' }}</label>
+          <input ref="draftInput" v-model="draft.title" maxlength="180" placeholder="Название" aria-label="Название" @blur="commitDraft">
+          <span>{{ draft.kind === 'note' ? 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить' : 'Enter — создать · Esc — отменить' }}</span>
+        </form>
+        <div class="graph-actions">
+          <div v-if="!wormholeOpen" class="create-menu-wrap">
+            <button class="fit-button create-trigger" type="button" :aria-expanded="createMenuOpen" @click="createMenuOpen = !createMenuOpen">+ Создать</button>
+            <div v-if="createMenuOpen" class="create-menu">
+              <button type="button" @click="beginCreate('topic')">Группа <kbd>G</kbd></button>
+              <button type="button" @click="beginCreateNote()">Заметка <kbd>N</kbd></button>
+              <span>Двойной клик по полю — группа. Ctrl+V — скриншот в выбранную группу.</span>
+            </div>
+          </div>
+          <button v-if="shownTopics.length" class="fit-button" @click="showWholeGraph">Весь граф</button>
+          <button v-if="shownTopics.length" class="fit-button gather-button" :disabled="gathering" @click="gatherTopics" aria-label="Собрать темы">
             {{ gathering ? 'Собираем…' : 'Собрать' }}
           </button>
         </div>
@@ -332,12 +491,15 @@ function toggleDesktop(panel: 'tree' | 'detail') {
 
       <div v-if="activeNote" v-show="detailVisible" class="workspace-detail">
         <div class="panel-title">{{ activeTopic?.title }}</div>
-        <div class="detail-title">{{ activeNote.title }}</div>
-        <div class="detail-text">{{ activeNote.text }}</div>
+        <input v-if="!wormholeOpen" v-model="activeNote.title" class="detail-title detail-input" maxlength="180" aria-label="Название заметки">
+        <div v-else class="detail-title">{{ activeNote.title }}</div>
+        <textarea v-if="!wormholeOpen" v-model="activeNote.text" class="detail-text detail-editor" placeholder="Текст заметки" aria-label="Текст заметки" rows="6"></textarea>
+        <div v-else class="detail-text">{{ activeNote.text }}</div>
         <button v-if="activeNote.image" class="image-preview" aria-label="Увеличить скриншот" @click="imageOpen = true">
           <img :src="activeNote.image" alt="Демонстрационный скриншот заметки">
         </button>
         <button v-if="!wormholeOpen" class="complete-button" @click="toggleComplete">{{ completed.has(activeNote.id) ? 'Вернуть в работу' : 'Завершить' }}</button>
+        <button v-if="!wormholeOpen" class="detail-remove" type="button" @click="removeActiveNote">Удалить заметку</button>
       </div>
     </div>
 
