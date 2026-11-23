@@ -4,12 +4,13 @@ import { separateGraphBoxes, type GraphBox } from './graphCollision'
 
 const baseAmplitude = 1.7
 const breathingClearance = 18
+type BreathingBox = GraphBox & { breathing?: boolean }
 
 export function useGraphBreathing(
   enabled: Readonly<Ref<boolean>>,
   strength: Readonly<Ref<number>>,
   paused: Readonly<Ref<boolean>>,
-  getBoxes: () => GraphBox[],
+  getBoxes: () => BreathingBox[],
 ) {
   const motion = shallowRef({ time: 0, amplitude: 0, variation: 0 })
   const offsets = shallowRef(new Map<string, XYPosition>())
@@ -75,7 +76,8 @@ export function useGraphBreathing(
       offsets.value = result
       return
     }
-    const rest = getBoxes()
+    const allBoxes = getBoxes()
+    const rest = allBoxes.filter(box => box.breathing !== false)
     const animated = rest.map(box => {
       const delta = driftOffset(box.id, current)
       return { ...box, x: box.x + delta.x, y: box.y + delta.y }
@@ -90,6 +92,10 @@ export function useGraphBreathing(
         x: prior.x + (target.x - prior.x) * follow,
         y: prior.y + (target.y - prior.y) * follow,
       })
+    })
+    allBoxes.filter(box => box.breathing === false).forEach(box => {
+      const frozen = offsets.value.get(box.id)
+      if (frozen) result.set(box.id, frozen)
     })
     offsets.value = result
   }

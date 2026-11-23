@@ -113,12 +113,12 @@ const { offset: breathingOffset } = useGraphBreathing(
     const closingNotes = new Set(topics
       .filter(topic => transitioningTopics.has(topic.id) && !expanded.has(topic.id))
       .flatMap(topic => topic.notes.map(note => note.id)))
-    return nodes.value.filter(node => !closingNotes.has(node.id)).map(node => {
+    return nodes.value.map(node => {
       const current = findNode(node.id) ?? node
       const reservedPosition = expansionReservations.value.get(node.id)
       const box = nodeBox(reservedPosition ? { ...current, position: reservedPosition } : current)
       const group = topics.find(topic => topic.id === node.id || topic.notes.some(note => note.id === node.id))?.id ?? node.id
-      return { ...box, group }
+      return { ...box, group, breathing: !closingNotes.has(node.id) }
     })
   },
 )
