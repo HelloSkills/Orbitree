@@ -17,6 +17,6 @@ export async function registerTelegramRoutes(app, { botToken, users }) {
     if (!profile) return reply.code(401).send({ error: 'invalid_telegram_init_data' })
 
     const isNew = await users.registerIfNew(profile)
-    return { user: { id: profile.id, firstName: profile.first_name }, isNew }
+    return { user: { id: profile.id, firstName: profile.first_name, username: profile.username }, isNew }
   })
 }
