@@ -48,6 +48,7 @@ const completedTopics = computed(() => new Set(
   [...archivedTopics.value, ...topics.filter(topic => topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id)))].map(topic => topic.id),
 ))
 const clearableTopics = computed(() => visibleTopics.value.filter(topic => topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id))))
+const clearableStandaloneNotes = computed(() => standaloneNotes.filter(note => completed.has(note.id)))
 const activeNote = ref<DemoNote | undefined>(visibleTopics.value[0]?.notes[0])
 watch(loaded, ready => {
   if (!ready) return
@@ -233,6 +234,12 @@ function toggleTopicFromKeyboard(id: string) {
   toggleTopic(id)
 }
 
+function topicTitleStyle(title: string) {
+  const longestWordLength = Math.max(1, ...title.trim().split(/\s+/).map(word => [...word].length))
+  const fontSize = Math.max(8, Math.min(14, 146 / longestWordLength))
+  return { fontSize: `${fontSize}px` }
+}
+
 function setAllTopicsExpanded(open: boolean) {
   for (const topic of shownTopics.value) {
     if (expanded.has(topic.id) !== open) toggleTopic(topic.id)
@@ -242,7 +249,8 @@ function setAllTopicsExpanded(open: boolean) {
 async function cleanCompletedGroups() {
   if (cleanupRunning.value || wormholeOpen.value || blackHoleActive.value || gathering.value || branchAnimating.value) return
   const targets = [...clearableTopics.value]
-  if (!targets.length) return
+  const standaloneTargets = [...clearableStandaloneNotes.value]
+  if (!targets.length && !standaloneTargets.length) return
 
   cleanupRunning.value = true
   cancelGather()
@@ -264,7 +272,7 @@ async function cleanCompletedGroups() {
       if (graph && graphRect) {
         const elements = new Map(Array.from(graph.querySelectorAll<HTMLElement>('[data-cleanup-node-id]'))
           .map(element => [element.dataset.cleanupNodeId ?? '', element]))
-        const members = targets.flatMap(topic => [topic.id, ...topic.notes.map(note => note.id)])
+        const members = [...targets.flatMap(topic => [topic.id, ...topic.notes.map(note => note.id)]), ...standaloneTargets.map(note => note.id)]
         const sweep = members.flatMap(id => {
           const element = elements.get(id)
           if (!element) return []
@@ -284,9 +292,8 @@ async function cleanCompletedGroups() {
 
           const dissolve = (member: typeof sweep[number]) => {
             cleanupDissolvingIds.value = new Set([...cleanupDissolvingIds.value, member.id])
-            edges.value = edges.value.map(edge => edge.source === member.id || edge.target === member.id
-              ? { ...edge, style: { ...edge.style, opacity: 0 } }
-              : edge)
+            // Удаляем связь в тот же кадр, когда волна касается первого её узла.
+            edges.value = edges.value.filter(edge => edge.source !== member.id && edge.target !== member.id)
             const nodeStyle = window.getComputedStyle(member.element.querySelector<HTMLElement>('.topic-node, .note-node') ?? member.element)
             const colors = [nodeStyle.borderTopColor, nodeStyle.color, '#f2eaff']
             let seed = Array.from(member.id).reduce((value, letter) => (value * 31 + letter.charCodeAt(0)) >>> 0, 7)
@@ -329,7 +336,13 @@ async function cleanCompletedGroups() {
     }
 
     archiveCompleted(completed)
-    if (activeNote.value && !visibleTopics.value.some(topic => topic.notes.includes(activeNote.value!))) {
+    if (standaloneTargets.length) {
+      const removedIds = new Set(standaloneTargets.map(note => note.id))
+      standaloneTargets.forEach(note => completed.delete(note.id))
+      standaloneNotes.splice(0, standaloneNotes.length, ...standaloneNotes.filter(note => !removedIds.has(note.id)))
+    }
+    const remainingNotes = [...visibleTopics.value.flatMap(topic => topic.notes), ...standaloneNotes]
+    if (activeNote.value && !remainingNotes.includes(activeNote.value)) {
       activeNote.value = visibleTopics.value[0]?.notes[0]
     }
     if (!visibleTopics.value.some(topic => topic.id === selectedTopicId.value)) selectedTopicId.value = ''
@@ -888,7 +901,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
                 :data-topic-id="data.id" :aria-expanded="expanded.has(data.id)" @click.stop.prevent
                 @keydown.enter.prevent.stop="toggleTopicFromKeyboard(data.id)" @keydown.space.prevent.stop="toggleTopicFromKeyboard(data.id)">
                 <span class="topic-text">
-                  <span class="topic-label">{{ data.title }}</span>
+                  <span class="topic-label" :style="topicTitleStyle(data.title)">{{ data.title }}</span>
                   <small>{{ noteCount(data.notes.length) }}</small>
                 </span>
                 <template v-if="completedTopics.has(data.id)">
@@ -989,7 +1002,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           <button v-if="shownTopics.length" class="fit-button gather-button" :disabled="gathering" @click="gatherTopics" aria-label="Собрать темы">
             {{ gathering ? 'Собираем…' : 'Собрать' }}
           </button>
-          <button v-if="!wormholeOpen" class="fit-button cleanup-button" :disabled="cleanupRunning || branchAnimating || blackHoleActive || gathering || !clearableTopics.length"
+          <button v-if="!wormholeOpen && (shownTopics.length || clearableStandaloneNotes.length)" class="fit-button cleanup-button" :disabled="cleanupRunning || branchAnimating || blackHoleActive || gathering || (!clearableTopics.length && !clearableStandaloneNotes.length)"
             @click="cleanCompletedGroups" aria-label="Очистка: отправить завершённые группы в архив">
             {{ cleanupRunning ? 'Волна…' : 'Очистка' }}
           </button>

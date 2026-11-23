@@ -1,10 +1,55 @@
 import { onMounted, onUnmounted, shallowRef, watch, type Ref } from 'vue'
 import type { XYPosition } from '@vue-flow/core'
-import { separateGraphBoxes, type GraphBox } from './graphCollision'
+import type { GraphBox } from './graphCollision'
 
 const baseAmplitude = 1.7
-const breathingClearance = 18
+const breathingClearance = 1
 type BreathingBox = GraphBox & { breathing?: boolean }
+
+function overlaps(a: GraphBox, b: GraphBox, gap: number) {
+  return a.x < b.x + b.width + gap && a.x + a.width + gap > b.x
+    && a.y < b.y + b.height + gap && a.y + a.height + gap > b.y
+}
+
+function isParentChild(a: GraphBox, b: GraphBox) {
+  return a.group && a.group === b.group && (a.id === a.group || b.id === b.group)
+}
+
+function breathingScale(moving: BreathingBox[], fixed: BreathingBox[], deltas: XYPosition[]) {
+  const gap = breathingClearance
+  const collidesAt = (scale: number) => {
+    for (let i = 0; i < moving.length; i++) {
+      const a = moving[i]
+      const movedA = { ...a, x: a.x + deltas[i].x * scale, y: a.y + deltas[i].y * scale }
+      for (let j = i + 1; j < moving.length; j++) {
+        const b = moving[j]
+        if (isParentChild(a, b) || overlaps(a, b, gap)) continue
+        if (overlaps(movedA, { ...b, x: b.x + deltas[j].x * scale, y: b.y + deltas[j].y * scale }, gap)) return true
+      }
+      for (const obstacle of fixed) {
+        if (isParentChild(a, obstacle) || overlaps(a, obstacle, gap)) continue
+        if (overlaps(movedA, obstacle, gap)) return true
+      }
+    }
+    return false
+  }
+
+  let safe = 0
+  for (let step = 1; step <= 12; step++) {
+    const candidate = step / 12
+    if (collidesAt(candidate)) break
+    safe = candidate
+  }
+  if (safe === 1) return 1
+  let low = safe
+  let high = Math.min(1, safe + 1 / 12)
+  for (let pass = 0; pass < 10; pass++) {
+    const middle = (low + high) / 2
+    if (collidesAt(middle)) high = middle
+    else low = middle
+  }
+  return low
+}
 
 export function useGraphBreathing(
   enabled: Readonly<Ref<boolean>>,
@@ -78,16 +123,16 @@ export function useGraphBreathing(
     }
     const allBoxes = getBoxes()
     const rest = allBoxes.filter(box => box.breathing !== false)
-    const animated = rest.map(box => {
-      const delta = driftOffset(box.id, current)
-      return { ...box, x: box.x + delta.x, y: box.y + delta.y }
+    const deltas = rest.map(box => driftOffset(box.id, current))
+    const fixed = allBoxes.filter(box => box.breathing === false).map(box => {
+      const offset = offsets.value.get(box.id)
+      return offset ? { ...box, x: box.x + offset.x, y: box.y + offset.y } : box
     })
-    const gap = breathingClearance * Math.min(1, current.amplitude / baseAmplitude)
-    separateGraphBoxes(animated, { rest, gap })
-    const follow = 1 - Math.exp(-elapsed / 75)
-    animated.forEach((box, index) => {
+    const scale = breathingScale(rest, fixed, deltas)
+    const follow = 1 - Math.exp(-elapsed / 220)
+    rest.forEach((box, index) => {
       const prior = offsets.value.get(box.id) ?? { x: 0, y: 0 }
-      const target = { x: box.x - rest[index].x, y: box.y - rest[index].y }
+      const target = { x: deltas[index].x * scale, y: deltas[index].y * scale }
       result.set(box.id, {
         x: prior.x + (target.x - prior.x) * follow,
         y: prior.y + (target.y - prior.y) * follow,
