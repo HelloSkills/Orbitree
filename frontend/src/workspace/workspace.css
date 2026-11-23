@@ -393,7 +393,15 @@
   padding: 12px; border: 1px solid var(--accent); border-radius: 11px;
   background: var(--surface); box-shadow: 0 12px 32px #0008;
 }
-.graph-create-draft label { font-size: 12px; color: var(--muted); }
+.draft-kind-switch { display: flex; gap: 6px; }
+.draft-kind-option {
+  flex: 1; padding: 5px 9px; border: 1px solid var(--border); border-radius: 7px;
+  background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer;
+}
+.draft-kind-option.active {
+  border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+}
 .draft-image-preview {
   display: flex; align-items: center; gap: 9px; min-width: 0; padding: 7px;
   border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
@@ -607,7 +615,8 @@
 }
 @media (max-width: 540px) {
   .workspace-bar {
-    padding-inline: 9px; padding-top: max(30px, calc(12px + var(--tg-content-safe-area-inset-top, env(safe-area-inset-top, 0px))));
+    padding-inline: 9px;
+    padding-top: clamp(48px, calc(16px + max(var(--tg-viewport-safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, env(safe-area-inset-top, 0px)))), 72px);
     gap: 6px; flex-wrap: wrap;
   }
   .workspace-tools { gap: 5px; flex-wrap: wrap; margin-inline-start: auto; }

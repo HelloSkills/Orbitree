@@ -76,7 +76,7 @@ const createMenuOpen = ref(false)
 const renamingTopicId = ref('')
 const topicRenameSurface = ref<'tree' | 'detail'>('tree')
 const topicTitleDraft = ref('')
-const draft = ref<{ kind: 'topic' | 'note'; topicId?: string; title: string; screen: XYPosition; position: XYPosition }>()
+const draft = ref<{ kind: 'topic' | 'note'; topicId?: string; title: string; screen: XYPosition; position: XYPosition; openAfterCreate: boolean }>()
 const draftImage = ref<string>()
 let pendingTopicPointer: { id: string; pointerId: number; x: number; y: number } | undefined
 const noteLinkDrag = ref<{
@@ -452,7 +452,7 @@ function isMobileWorkspace() {
   return window.matchMedia('(max-width: 1020px)').matches
 }
 
-async function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: MouseEvent) {
+async function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: MouseEvent, openAfterCreate = !isMobileWorkspace()) {
   if (wormholeOpen.value || cleanupRunning.value) return
   mobilePanel.value = 'graph'
   const point = screenPoint(event)
@@ -461,8 +461,16 @@ async function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: Mou
     x: Math.max(12, Math.min(point.x, (graphBox?.width ?? 440) - 270)),
     y: Math.max(12, Math.min(point.y, (graphBox?.height ?? 360) - 100)),
   }
-  draft.value = { kind, topicId, title: '', screen, position: flow.screenToFlowCoordinate({ x: point.x + (graphBox?.left ?? 0), y: point.y + (graphBox?.top ?? 0) }) }
+  draft.value = { kind, topicId, title: '', screen, position: flow.screenToFlowCoordinate({ x: point.x + (graphBox?.left ?? 0), y: point.y + (graphBox?.top ?? 0) }), openAfterCreate }
   createMenuOpen.value = false
+  await nextTick()
+  draftInput.value?.focus()
+}
+
+async function setDraftKind(kind: 'topic' | 'note') {
+  if (!draft.value) return
+  draft.value.kind = kind
+  if (kind === 'topic') draftImage.value = undefined
   await nextTick()
   draftInput.value?.focus()
 }
@@ -513,13 +521,20 @@ function commitDraft() {
       setNewNotePosition(note.id, item.position)
     }
     draftImage.value = undefined
-    if (!isMobileWorkspace()) selectNote(note)
+    if (item.openAfterCreate) selectNote(note)
+    else {
+      activeNote.value = note
+      selectedTopicId.value = ''
+      detailVisible.value = false
+      mobilePanel.value = 'graph'
+    }
   }
   draft.value = undefined
 }
 
-function handleDraftBlur() {
+function handleDraftBlur(event: FocusEvent) {
   if (!draft.value) return
+  if (event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest('.graph-create-draft')) return
   if (draftImage.value) commitDraft()
   else { draft.value = undefined; draftImage.value = undefined }
 }
@@ -627,7 +642,7 @@ function redoDelete() {
 function handleGraphDoubleClick(event: MouseEvent) {
   if (cleanupRunning.value || !(event.target instanceof Element) || !event.target.closest('.vue-flow__pane')) return
   event.preventDefault()
-  void beginCreate('note', undefined, event)
+  void beginCreate('note', undefined, event, false)
 }
 
 function handleKeyboard(event: KeyboardEvent) {
@@ -666,7 +681,7 @@ async function handlePaste(event: ClipboardEvent) {
   const creatingNote = draft.value?.kind === 'note' ? draft.value : undefined
   const file = Array.from(event.clipboardData?.items ?? []).find(item => item.type.startsWith('image/'))?.getAsFile()
   if (!file) return
-  if (draft.value?.kind === 'topic') return
+  if (draft.value?.kind === 'topic') { event.preventDefault(); return }
   const topic = creatingNote?.topicId ? topics.find(item => item.id === creatingNote.topicId) : selectedTopic.value
   event.preventDefault()
   try {
@@ -981,13 +996,18 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         </div>
         <form v-if="draft" class="graph-create-draft" :style="{ left: `${draft.screen.x}px`, top: `${draft.screen.y}px` }"
           @submit.prevent="commitDraft" @keydown.esc.stop.prevent="draft = undefined; draftImage = undefined">
-          <label>{{ draft.kind === 'topic' ? 'Новая группа' : 'Новая заметка' }}</label>
+          <div class="draft-kind-switch" role="group" aria-label="Что создать">
+            <button type="button" class="draft-kind-option" :class="{ active: draft.kind === 'note' }"
+              :aria-pressed="draft.kind === 'note'" @click="setDraftKind('note')">Заметка</button>
+            <button type="button" class="draft-kind-option" :class="{ active: draft.kind === 'topic' }"
+              :aria-pressed="draft.kind === 'topic'" @click="setDraftKind('topic')">Группа</button>
+          </div>
           <div v-if="draft.kind === 'note' && draftImage" class="draft-image-preview">
             <img :src="draftImage" alt="Предпросмотр добавленного скриншота">
             <span>Скриншот добавлен. Введите название</span>
           </div>
           <input ref="draftInput" v-model="draft.title" maxlength="180" placeholder="Название" aria-label="Название" @blur="handleDraftBlur">
-          <span>{{ draft.kind === 'note' ? (draftImage ? 'Enter — создать заметку · Esc — отменить' : 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить') : 'Enter — создать · Esc — отменить' }}</span>
+          <span>{{ draft.kind === 'note' ? (draftImage ? 'Enter — создать заметку · Esc — отменить' : 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить') : 'Enter — создать группу · Esc — отменить' }}</span>
         </form>
         <div class="graph-actions">
           <div v-if="!wormholeOpen" class="create-menu-wrap">
