@@ -1,41 +1,26 @@
-[data-palette="standard"] {
-  --primary: #b8a5fc; --ink: #6945ba; --secondary: #8266bd; --tertiary: #eaeaf4;
-  --swatch-one: #b8a5fc; --swatch-two: #8266bd; --swatch-three: #eaeaf4;
-  --dark-tint: #23203b; --light-tint: #eaeaf4;
-}
-[data-palette="pink-orange"] {
-  --primary: #db3996; --ink: #9c2468; --secondary: #fc734d; --tertiary: #f59acc;
-  --swatch-one: #db3996; --swatch-two: #fc734d; --swatch-three: #f59acc;
-  --dark-tint: #291221; --light-tint: #fce8f2;
-}
-[data-palette="midnight-blue"] {
-  --primary: #0297de; --ink: #0a4266; --secondary: #fc734d; --tertiary: #0a1430;
-  --swatch-one: #0a1430; --swatch-two: #0297de; --swatch-three: #fc734d;
-  --dark-tint: #091428; --light-tint: #e7f1f8;
-}
-[data-palette="deep-blue"] {
-  --primary: #f59acc; --ink: #09318d; --secondary: #ffffff; --tertiary: #09318d;
-  --swatch-one: #09318d; --swatch-two: #ffffff; --swatch-three: #f59acc;
-  --dark-tint: #0b1734; --light-tint: #e9effa;
-}
-[data-palette="sky-pink"] {
-  --primary: #0593c6; --ink: #075d7d; --secondary: #db3996; --tertiary: #ffffff;
-  --swatch-one: #0593c6; --swatch-two: #ffffff; --swatch-three: #db3996;
-  --dark-tint: #0a202c; --light-tint: #e5f6fa;
-}
-
 .workspace {
-  --accent: light-dark(var(--ink), var(--primary));
-  --surface: light-dark(color-mix(in srgb, white 70%, var(--light-tint)), color-mix(in srgb, #111 62%, var(--dark-tint)));
-  --canvas: light-dark(var(--light-tint), color-mix(in srgb, #080808 65%, var(--dark-tint)));
-  --border: color-mix(in srgb, var(--accent) 23%, var(--surface));
-  --text: light-dark(#25252b, #f4f4f7);
-  --muted: light-dark(#555561, #b8b8c5);
-  --active: color-mix(in srgb, var(--accent) 19%, var(--surface));
-  --topic: color-mix(in srgb, var(--accent) 23%, var(--surface));
-  --attachment: color-mix(in srgb, var(--secondary) 25%, var(--surface));
-  --edge: light-dark(color-mix(in srgb, var(--ink) 72%, var(--secondary)), var(--secondary));
-  --success: light-dark(#3c7765, #83bea9);
+  --accent: light-dark(#6945ba, #b8a5fc);
+  --secondary: #8266bd; --ink: #6945ba; --primary: #b8a5fc;
+  --dark-tint: #23203b; --light-tint: #eaeaf4;
+  --surface: light-dark(#faf9ff, #191925);
+  --canvas: light-dark(#eaeaf4, #12121e);
+  --border: light-dark(#d8d5e8, #323247);
+  --text: light-dark(#25243a, #f0eef9);
+  --muted: light-dark(#615c77, #aaa7be);
+  --active: light-dark(#ece4fc, #33294d);
+  --hover: light-dark(#eeedf8, #232338);
+  --node-border: light-dark(#aaa6ba, #53536a);
+  --topic: light-dark(#ede4ff, #2b2347);
+  --topic-open: light-dark(#ded0f8, #392b59);
+  --topic-open-border: light-dark(#7756bd, #a18cea);
+  --topic-meta: light-dark(#5b487f, #c5b6e4);
+  --note-fill: light-dark(#f4f2f8, #272833);
+  --attachment: light-dark(#e9dcfa, #362952);
+  --attachment-border: light-dark(#987cc4, #8266bd);
+  --selection-border: light-dark(#6945ba, #c4afff);
+  --selection-glow: #aa8dff26; --edge: #686384;
+  --success: light-dark(#45806d, #72aa96);
+  --nebula-core: #23203b; --nebula-mid: #15182b;
   display: flex;
   flex-direction: column;
   height: var(--tg-viewport-stable-height, 100dvh);
@@ -64,7 +49,7 @@
 .workspace-tree { flex: 0 0 clamp(276px, 25vw, 344px); min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; border-right: 1px solid var(--border); }
 .workspace-detail { flex: 0 0 420px; }
 .workspace-detail { border-left: 1px solid var(--border); }
-.workspace-graph { position: relative; flex: 1; min-width: 0; background: var(--canvas); }
+.workspace-graph { position: relative; flex: 1; min-width: 0; background-color: var(--graph-canvas, var(--canvas)); }
 .panel-title { margin-bottom: 14px; line-height: 18px; text-align: center; }
 .tree-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
 .tree-panel-heading .panel-title { margin: 0; text-align: start; }
@@ -130,7 +115,7 @@
 .tree-branch.open { grid-template-rows: 1fr; opacity: 1; }
 .tree-branch-inner { overflow: hidden; margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--border); }
 .note-symbol { flex: none; color: var(--accent); }
-.workspace { --orbit-edge-glow: color-mix(in srgb, var(--edge) 48%, transparent); }
+.workspace-graph .vue-flow { --orbit-edge-glow: color-mix(in srgb, var(--edge) 48%, transparent); }
 .graph-handle.vue-flow__handle {
   opacity: 0; pointer-events: none;
   top: 50%; left: 50%; right: auto; transform: translate(-50%, -50%);
@@ -311,12 +296,12 @@
 .note-node-shell.link-source-active .note-node .note-text { opacity: .16; }
 .note-link-preview-layer { position: absolute; z-index: 12; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .note-link-preview-layer path {
-  fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 6; stroke-linecap: round;
+  fill: none; stroke: var(--graph-accent, var(--accent)); stroke-width: 2; stroke-dasharray: 5 6; stroke-linecap: round;
   animation: note-link-dash 700ms linear infinite;
 }
-.note-link-preview-layer path.is-targeted { stroke: var(--success); }
-.note-link-preview-layer circle { fill: var(--surface); stroke: var(--accent); stroke-width: 2; }
-.note-link-preview-layer circle.is-targeted { stroke: var(--success); fill: color-mix(in srgb, var(--success) 22%, var(--surface)); }
+.note-link-preview-layer path.is-targeted { stroke: var(--graph-success, var(--success)); }
+.note-link-preview-layer circle { fill: var(--graph-surface, var(--surface)); stroke: var(--graph-accent, var(--accent)); stroke-width: 2; }
+.note-link-preview-layer circle.is-targeted { stroke: var(--graph-success, var(--success)); fill: color-mix(in srgb, var(--graph-success, var(--success)) 22%, var(--graph-surface, var(--surface))); }
 @keyframes note-link-dash { to { stroke-dashoffset: -11; } }
 .topic-node.link-drop-target {
   border-color: var(--success);
@@ -438,16 +423,16 @@
 .cleanup-effects { position: absolute; z-index: 14; inset: 0; overflow: hidden; pointer-events: none; }
 .cleanup-wave {
   position: absolute; top: -12%; bottom: -12%; width: 170px; transform: translateX(-50%) skewX(-7deg);
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 5%, transparent) 27%,
-    color-mix(in srgb, var(--accent) 20%, transparent) 50%, color-mix(in srgb, var(--secondary) 10%, transparent) 74%, transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--graph-accent, var(--accent)) 5%, transparent) 27%,
+    color-mix(in srgb, var(--graph-accent, var(--accent)) 20%, transparent) 50%, color-mix(in srgb, var(--graph-secondary, var(--secondary)) 10%, transparent) 74%, transparent);
   filter: blur(5px); opacity: .95;
 }
 .cleanup-wave::after {
   content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; transform: translateX(-50%);
-  background: linear-gradient(transparent, color-mix(in srgb, white 55%, var(--accent)) 16%, white 50%,
-    color-mix(in srgb, var(--secondary) 65%, white) 84%, transparent);
-  box-shadow: 0 0 12px 3px color-mix(in srgb, var(--accent) 62%, transparent),
-    0 0 30px 9px color-mix(in srgb, var(--secondary) 28%, transparent);
+  background: linear-gradient(transparent, color-mix(in srgb, white 55%, var(--graph-accent, var(--accent))) 16%, white 50%,
+    color-mix(in srgb, var(--graph-secondary, var(--secondary)) 65%, white) 84%, transparent);
+  box-shadow: 0 0 12px 3px color-mix(in srgb, var(--graph-accent, var(--accent)) 62%, transparent),
+    0 0 30px 9px color-mix(in srgb, var(--graph-secondary, var(--secondary)) 28%, transparent);
 }
 .cleanup-particle {
   position: absolute; display: block; border-radius: 50%; opacity: 0; pointer-events: none;
@@ -557,7 +542,7 @@
 .background-swatch { display: block; height: 38px; border-radius: 5px; }
 .workspace-graph, .background-swatch { background-size: cover; background-position: center; }
 [data-background="space"] {
-  background-color: #060810;
+  background-color: var(--graph-canvas, #060810);
   background-image:
     url('/demo/starfield.png'),
     radial-gradient(ellipse 43% 40% at 53% 53%, var(--nebula-core, color-mix(in srgb, var(--dark-tint) 75%, black)) 0%, var(--nebula-mid, color-mix(in srgb, var(--dark-tint) 44%, black)) 39%, transparent 100%);

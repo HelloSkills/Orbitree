@@ -46,7 +46,7 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
         <button type="button" :aria-pressed="theme === 'light'" @click="emit('theme', 'light')">Светлая</button>
         <button type="button" :aria-pressed="theme === 'dark'" @click="emit('theme', 'dark')">Тёмная</button>
       </div>
-      <div class="appearance-title">Палитра</div>
+      <div class="appearance-title">Тема графа</div>
       <div class="appearance-palettes">
         <button v-for="item in palettes" :key="item.id" type="button" :aria-pressed="palette === item.id" @click="emit('palette', item.id)">
           <span class="palette-swatch" :data-palette="item.id" aria-hidden="true"></span>{{ item.label }}

@@ -8,10 +8,11 @@ export const backgrounds = [
 type Background = typeof backgrounds[number]['id']
 export const palettes = [
   { id: 'standard', label: 'Стандартная' },
-  { id: 'pink-orange', label: 'Ярко-розовая' },
-  { id: 'midnight-blue', label: 'Ночной синий' },
-  { id: 'deep-blue', label: 'Глубокий синий' },
-  { id: 'sky-pink', label: 'Небесно-голубая' },
+  { id: 'neon', label: 'Неон' },
+  { id: 'monochrome', label: 'Чёрно-белая' },
+  { id: 'ocean', label: 'Тёмный океан' },
+  { id: 'amethyst', label: 'Аметистовый закат' },
+  { id: 'jade', label: 'Нефрит и янтарь' },
 ] as const
 export type AppearancePalette = typeof palettes[number]['id']
 export type { Theme as AppearanceTheme, Background as AppearanceBackground }

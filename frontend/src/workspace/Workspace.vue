@@ -17,6 +17,7 @@ import { frameGather } from './graphGather'
 import { useWorkspaceGraph } from './useWorkspaceGraph'
 import '@vue-flow/core/dist/style.css'
 import './workspace.css'
+import './graph-palettes.css'
 
 const props = defineProps<{ userId?: number; userName?: string; initData?: string }>()
 const { visibleTopics, archivedTopics, archiveCompleted, storedLocally } = useWormhole(props.userId)
@@ -34,7 +35,10 @@ const edgeAnimationDuration = computed(() => {
 const edgeDashStyle = computed(() => ({ '--edge-dash-duration': `${edgeAnimationDuration.value}s` }))
 const gridColor = computed(() => {
   if (background.value === 'plain' && theme.value === 'light') return '#66718b65'
-  return '#e7e1ff45'
+  return ({
+    standard: '#e7e1ff45', neon: '#69edff43', monochrome: '#ffffff38',
+    ocean: '#69e2d543', amethyst: '#ffabd23f', jade: '#c2eabb40',
+  } as const)[palette.value]
 })
 
 const { completed, savedPositions, saveError, loaded } = useWorkspaceData(props.userId, props.initData)
@@ -896,7 +900,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         </section>
       </div>
 
-      <div ref="graphElement" class="workspace-graph" :data-background="shownBackground" :style="[graphBackgroundStyle, edgeDashStyle]"
+      <div ref="graphElement" class="workspace-graph" :data-background="shownBackground" :data-palette="palette" :style="[graphBackgroundStyle, edgeDashStyle]"
         :class="['graph-chain-' + chainAnimation, { 'graph-is-dragging': draggingId || gathering || blackHoleActive || cleanupRunning, 'graph-black-hole': blackHoleActive, 'cleanup-active': cleanupRunning }]"
         @pointerdown.capture="handleGraphPointer"
         @wheel.capture="handleGraphWheel" @auxclick.capture="blockAuxClick" @dblclick="handleGraphDoubleClick">
