@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
-import { backgrounds, palettes, type AppearanceBackground, type AppearancePalette, type AppearanceTheme } from './useAppearance'
+import { backgrounds, chainAnimations, palettes, type AppearanceBackground, type AppearancePalette, type AppearanceTheme, type ChainAnimation } from './useAppearance'
 
 defineProps<{
   theme: AppearanceTheme; palette: AppearancePalette; background: AppearanceBackground; error: string
-  animatedEdges: boolean; edgeSpeed: number
+  chainAnimation: ChainAnimation; edgeSpeed: number
   breathing: boolean; breathingStrength: number
   magneticField: boolean
   blackHoleEnabled: boolean
 }>()
 const emit = defineEmits<{
   theme: [AppearanceTheme]; palette: [AppearancePalette]; background: [AppearanceBackground]
-  animatedEdges: [boolean]; edgeSpeed: [number]
+  chainAnimation: [ChainAnimation]; edgeSpeed: [number]
   breathing: [boolean]; breathingStrength: [number]
   magneticField: [boolean]
   blackHoleEnabled: [boolean]
@@ -60,11 +60,13 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
         </button>
       </div>
       <div class="appearance-title">Связи графа</div>
-      <label class="appearance-toggle">
-        <input type="checkbox" :checked="animatedEdges" @change="emit('animatedEdges', ($event.currentTarget as HTMLInputElement).checked)">
-        <span>Анимированный пунктир</span>
-      </label>
-      <label v-if="animatedEdges" class="appearance-speed">
+      <div class="chain-animation-options" role="group" aria-label="Стиль чейнов">
+        <button v-for="item in chainAnimations" :key="item.id" type="button" :aria-pressed="chainAnimation === item.id"
+          @click="emit('chainAnimation', item.id)">
+          <span class="chain-animation-preview" :data-animation="item.id" aria-hidden="true"><i></i></span>{{ item.label }}
+        </button>
+      </div>
+      <label v-if="chainAnimation !== 'standard'" class="appearance-speed">
         <span>Скорость <span>{{ edgeSpeed }}%</span></span>
         <input type="range" min="1" max="100" step="1" :value="edgeSpeed" :aria-valuetext="`${edgeSpeed}%`"
           @input="emit('edgeSpeed', ($event.currentTarget as HTMLInputElement).valueAsNumber)">

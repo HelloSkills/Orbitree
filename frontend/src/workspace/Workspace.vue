@@ -21,16 +21,17 @@ import './workspace.css'
 const props = defineProps<{ userId?: number; userName?: string; initData?: string }>()
 const { visibleTopics, archivedTopics, archiveCompleted, storedLocally } = useWormhole(props.userId)
 const {
-  theme, palette, background, error, animatedEdges, edgeSpeed, breathing, breathingStrength,
-  magneticField, setTheme, setPalette, setBackground, setAnimatedEdges, setEdgeSpeed,
+  theme, palette, background, error, chainAnimation, edgeSpeed, breathing, breathingStrength,
+  magneticField, setTheme, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
   setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled, setBlackHoleEnabled,
 } = useAppearance()
-const edgeDashStyle = computed(() => {
+const edgeAnimationDuration = computed(() => {
   const slowDuration = 6
   const fastDuration = 0.82 / 1.18
   const progress = (edgeSpeed.value - 1) / 99
-  return { '--edge-dash-duration': `${slowDuration * (fastDuration / slowDuration) ** progress}s` }
+  return slowDuration * (fastDuration / slowDuration) ** progress
 })
+const edgeDashStyle = computed(() => ({ '--edge-dash-duration': `${edgeAnimationDuration.value}s` }))
 const gridColor = computed(() => {
   if (background.value === 'plain' && theme.value === 'light') return '#66718b65'
   return '#e7e1ff45'
@@ -796,11 +797,11 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <button :aria-pressed="mobilePanel === 'detail'" @click="togglePanel('detail')">Заметка</button>
       </div>
       <AppearanceSettings :theme="theme" :palette="palette" :background="background" :error="error"
-        :animated-edges="animatedEdges" :edge-speed="edgeSpeed" :breathing="breathing" :breathing-strength="breathingStrength"
+        :chain-animation="chainAnimation" :edge-speed="edgeSpeed" :breathing="breathing" :breathing-strength="breathingStrength"
         :magnetic-field="magneticField" @magnetic-field="setMagneticField"
         :black-hole-enabled="blackHoleEnabled" @black-hole-enabled="setBlackHoleEnabled"
         @theme="setTheme" @palette="setPalette" @background="setBackground"
-        @animated-edges="setAnimatedEdges" @edge-speed="setEdgeSpeed" @breathing="setBreathing" @breathing-strength="setBreathingStrength" />
+        @chain-animation="setChainAnimation" @edge-speed="setEdgeSpeed" @breathing="setBreathing" @breathing-strength="setBreathingStrength" />
       </div>
     </div>
 
@@ -868,7 +869,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
       </div>
 
       <div ref="graphElement" class="workspace-graph" :data-background="shownBackground" :style="[graphBackgroundStyle, edgeDashStyle]"
-        :class="{ 'graph-is-dragging': draggingId || gathering || blackHoleActive || cleanupRunning, 'graph-animated-edges': animatedEdges, 'graph-black-hole': blackHoleActive, 'cleanup-active': cleanupRunning }"
+        :class="['graph-chain-' + chainAnimation, { 'graph-is-dragging': draggingId || gathering || blackHoleActive || cleanupRunning, 'graph-black-hole': blackHoleActive, 'cleanup-active': cleanupRunning }]"
         @pointerdown.capture="handleGraphPointer"
         @wheel.capture="handleGraphWheel" @auxclick.capture="blockAuxClick" @dblclick="handleGraphDoubleClick">
         <VueFlow id="orbitree-workspace" v-model:nodes="nodes" v-model:edges="edges"
@@ -877,7 +878,8 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           @node-drag-start="startDrag" @node-drag="dragNode" @node-drag-stop="endDrag">
           <Background v-if="shownBackground !== 'space'" :gap="24" :pattern-color="gridColor" />
           <template #edge-arc="edge">
-            <ArcEdge v-bind="edge" :source-offset="nodeOffset(edge.source)" :target-offset="nodeOffset(edge.target)" />
+            <ArcEdge v-bind="edge" :source-offset="nodeOffset(edge.source)" :target-offset="nodeOffset(edge.target)"
+              :animation="chainAnimation" :duration="edgeAnimationDuration" />
           </template>
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />

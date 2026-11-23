@@ -136,14 +136,32 @@
   top: 50%; left: 50%; right: auto; transform: translate(-50%, -50%);
 }
 .workspace .vue-flow__edge-path { stroke: var(--edge); stroke-width: 1.5; stroke-linecap: round; filter: drop-shadow(0 0 2px var(--orbit-edge-glow)); transition: opacity 360ms ease; }
-.graph-animated-edges .vue-flow__edge-path {
+.graph-chain-standard .chain-edge-base { stroke-dasharray: none; animation: none; }
+.graph-chain-dashed .chain-edge-base {
   stroke-dasharray: 5 6;
-  animation: orbit-edge-dash var(--edge-dash-duration, 3s) linear infinite, orbit-edge-sheen 4.8s ease-in-out infinite;
+  animation: orbit-edge-dash var(--edge-dash-duration, 3s) linear infinite, orbit-edge-sheen calc(var(--edge-dash-duration, 3s) * 1.6) ease-in-out infinite;
 }
 @keyframes orbit-edge-dash { to { stroke-dashoffset: -11; } }
 @keyframes orbit-edge-sheen {
   0%, 100% { stroke: var(--edge); filter: drop-shadow(0 0 2px var(--orbit-edge-glow)); }
   50% { stroke: color-mix(in srgb, var(--edge) 48%, var(--secondary)); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--secondary) 64%, transparent)); }
+}
+.graph-chain-pulse .chain-edge-base {
+  stroke-opacity: .55;
+  animation: chain-ambient var(--edge-dash-duration, 3s) ease-in-out infinite;
+}
+.workspace .workspace-graph .chain-edge-energy {
+  stroke-width: 2.6; stroke-linecap: round; opacity: .76; pointer-events: none;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 65%, transparent));
+  animation: chain-energy-breathe var(--edge-dash-duration, 3s) ease-in-out infinite;
+}
+@keyframes chain-ambient {
+  0%, 100% { stroke-opacity: .48; filter: drop-shadow(0 0 2px var(--orbit-edge-glow)); }
+  50% { stroke-opacity: .72; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 45%, transparent)); }
+}
+@keyframes chain-energy-breathe {
+  0%, 100% { opacity: .56; }
+  50% { opacity: .88; }
 }
 .workspace .vue-flow__edge { animation: orbit-edge-in 340ms ease both; }
 .topic-node, .note-node {
@@ -464,7 +482,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .workspace *, .workspace *::before, .workspace *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
-  .graph-animated-edges .vue-flow__edge-path { animation: none !important; }
+  .graph-chain-dashed .chain-edge-base, .graph-chain-pulse .chain-edge-base, .chain-edge-energy { animation: none !important; }
   .topic-completion-ring { display: none; }
   .topic-completion-badge, .note-completion-badge, .tree-completion { animation: none !important; }
   .topic-node.topic-completed { transition: none !important; }
@@ -497,6 +515,20 @@
 .appearance-speed { display: grid; gap: 5px; color: var(--muted); font-size: 12px; }
 .appearance-speed > span { display: flex; justify-content: space-between; }
 .appearance-speed input { width: 100%; margin: 0; }
+.chain-animation-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.appearance-menu .chain-animation-options button {
+  display: grid; justify-items: start; gap: 5px; min-height: 48px; padding: 6px 8px;
+  font-size: 11px; line-height: 1.2; text-align: start;
+}
+.appearance-menu .chain-animation-options button[aria-pressed="true"] { border-color: var(--accent); background: var(--active); color: var(--text); }
+.chain-animation-preview { position: relative; display: block; width: 42px; height: 9px; overflow: hidden; }
+.chain-animation-preview::before { content: ''; position: absolute; inset: 4px 0 auto; height: 1px; background: var(--edge); opacity: .75; }
+.chain-animation-preview i { position: absolute; top: 2px; left: 0; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 5px var(--accent); }
+.chain-animation-preview[data-animation="standard"]::before { height: 2px; opacity: 1; }
+.chain-animation-preview[data-animation="standard"] i { display: none; }
+.chain-animation-preview[data-animation="dashed"]::before { height: 2px; background: repeating-linear-gradient(90deg, var(--accent) 0 3px, transparent 3px 6px); }
+.chain-animation-preview[data-animation="pulse"]::before { height: 2px; opacity: .8; background: linear-gradient(90deg, var(--edge), var(--accent) 34%, white 50%, var(--secondary) 66%, var(--edge)); filter: drop-shadow(0 0 3px var(--accent)); }
+.chain-animation-preview[data-animation="pulse"] i { left: 18px; width: 6px; opacity: .55; background: white; box-shadow: 0 0 7px var(--accent), 0 0 12px var(--secondary); }
 .appearance-modes { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
 .appearance-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .appearance-options button { display: grid; gap: 5px; padding: 6px; font-size: 12px; align-content: center; text-align: center; }

@@ -15,6 +15,12 @@ export const palettes = [
 ] as const
 export type AppearancePalette = typeof palettes[number]['id']
 export type { Theme as AppearanceTheme, Background as AppearanceBackground }
+export const chainAnimations = [
+  { id: 'standard', label: 'Стандарт' },
+  { id: 'dashed', label: 'Пунктир' },
+  { id: 'pulse', label: 'Импульс' },
+] as const
+export type ChainAnimation = typeof chainAnimations[number]['id']
 
 const settingsKey = 'orbitree:appearance'
 const defaultEdgeSpeed = 80
@@ -29,7 +35,7 @@ export function useAppearance() {
   const palette = ref<AppearancePalette>('standard')
   const background = ref<Background>('space')
   const error = ref('')
-  const animatedEdges = ref(true)
+  const chainAnimation = ref<ChainAnimation>('dashed')
   const edgeSpeed = ref(defaultEdgeSpeed)
   const breathing = ref(true)
   const breathingStrength = ref(defaultBreathingStrength)
@@ -42,7 +48,7 @@ export function useAppearance() {
     try {
       localStorage.setItem(settingsKey, JSON.stringify({
         theme: theme.value, palette: palette.value, background: background.value,
-        animatedEdges: animatedEdges.value, edgeSpeed: edgeSpeed.value,
+        chainAnimation: chainAnimation.value, edgeSpeed: edgeSpeed.value,
         breathing: breathing.value, breathingStrength: breathingStrength.value, magneticField: magneticField.value,
         blackHoleEnabled: savedBlackHole,
       }))
@@ -69,9 +75,9 @@ export function useAppearance() {
     save()
   }
 
-  function setAnimatedEdges(value: boolean) {
+  function setChainAnimation(value: ChainAnimation) {
     error.value = ''
-    animatedEdges.value = value
+    chainAnimation.value = value
     save()
   }
 
@@ -110,7 +116,8 @@ export function useAppearance() {
   onMounted(async () => {
     try {
       const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Partial<{
-        theme: Theme; palette: AppearancePalette; background: Background; animatedEdges: boolean; edgeSpeed: number
+        theme: Theme; palette: AppearancePalette; background: Background; chainAnimation: ChainAnimation
+        animatedEdges: boolean; edgeSpeed: number
         breathing: boolean; breathingStrength: number; magneticField: boolean; blackHoleEnabled: boolean
       }>
       if (saved.theme === 'light' || saved.theme === 'dark') theme.value = saved.theme
@@ -118,7 +125,9 @@ export function useAppearance() {
       if (savedPalette) palette.value = savedPalette.id
       const choice = saved.background
       if (choice && backgrounds.some(item => item.id === choice)) background.value = choice
-      if (typeof saved.animatedEdges === 'boolean') animatedEdges.value = saved.animatedEdges
+      const savedChainAnimation = chainAnimations.find(item => item.id === saved.chainAnimation)
+      if (savedChainAnimation) chainAnimation.value = savedChainAnimation.id
+      else if (typeof saved.animatedEdges === 'boolean') chainAnimation.value = saved.animatedEdges ? 'dashed' : 'standard'
       if (typeof saved.edgeSpeed === 'number') edgeSpeed.value = normalizeEdgeSpeed(saved.edgeSpeed)
       if (typeof saved.breathing === 'boolean') breathing.value = saved.breathing
       if (typeof saved.magneticField === 'boolean') magneticField.value = saved.magneticField
@@ -135,8 +144,8 @@ export function useAppearance() {
   })
 
   return {
-    theme, palette, background, error, animatedEdges, edgeSpeed, breathing, breathingStrength,
-    magneticField, setTheme, setPalette, setBackground, setAnimatedEdges, setEdgeSpeed,
+    theme, palette, background, error, chainAnimation, edgeSpeed, breathing, breathingStrength,
+    magneticField, setTheme, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
     setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled, setBlackHoleEnabled,
   }
 }
