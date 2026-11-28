@@ -40,7 +40,7 @@ for (;;) {
       try {
         const event = JSON.parse(line)
         const action = event.Action || event.status
-        if (action === 'start') {
+        if (action === 'start' || action === 'restart') {
           notificationQueue = notificationQueue
             .then(() => notifyAfterStart(event))
             .catch(() => console.error('Could not check the new Cloudflare URL after container start.'))
