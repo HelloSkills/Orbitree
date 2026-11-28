@@ -80,7 +80,7 @@ Run the first deployment and verify the runner is online in GitHub:
 cd /srv/projects/orbitree
 ./deploy/update.sh
 docker compose --profile tunnel ps
-docker compose --profile tunnel logs --no-color cloudflared | grep -Eo 'https://[-a-z]+\.trycloudflare\.com' | tail -1
+docker compose --profile tunnel logs --no-color cloudflared | grep -Eo 'https://[a-z0-9]+(-[a-z0-9]+)+\.trycloudflare\.com' | tail -1
 ```
 
 Install the boot-time URL change notifier once:

@@ -28,7 +28,7 @@ if (!token || !chatId) {
   process.exit(0)
 }
 
-const urlPattern = /https:\/\/[-a-z0-9]+\.trycloudflare\.com/g
+const urlPattern = /https:\/\/[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com/g
 const since = process.argv.find((arg) => arg.startsWith('--since='))?.slice('--since='.length)
 let tunnelUrl
 for (let attempt = 0; attempt < 30; attempt += 1) {
