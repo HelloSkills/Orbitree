@@ -1,0 +1,16 @@
+name: Deploy Orbitree
+
+on:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 30
+    steps:
+      - name: Deploy latest main on FIREBAT
+        run: /opt/orbitree/deploy/update.sh

@@ -1,6 +1,6 @@
 # Deploy Orbitree to the FIREBAT server
 
-The server checks `origin/main` once a minute, fast-forwards its checkout, then builds and starts the Docker Compose services. The private GitHub repository stays private; use a read-only deploy key on the server.
+GitHub Actions starts a deployment job on each push to `main`. A self-hosted GitHub Actions runner on the FIREBAT receives jobs over outbound HTTPS, so the server does not need a publicly reachable SSH port. The runner is for this private repository; do not add workflows that run untrusted pull request code on it.
 
 ## One-time server setup
 
@@ -12,16 +12,17 @@ sudo apt install -y git openssh-client
 sudo usermod -aG docker helloskills
 ```
 
-Log out and back in after adding the Docker group. Create a read-only key for this repository:
+Log out and back in after adding the Docker group. Create a read-only key for the private repository:
 
 ```bash
+mkdir -p ~/.ssh && chmod 700 ~/.ssh
 ssh-keygen -t ed25519 -C "firebat-orbitree-deploy" -f ~/.ssh/orbitree_deploy
 cat ~/.ssh/orbitree_deploy.pub
 ```
 
 Add the displayed public key in GitHub: **HelloSkills/Orbitree → Settings → Deploy keys**. Leave **Allow write access** unchecked. Keep `~/.ssh/orbitree_deploy` private on the server.
 
-Configure SSH to use that key and trust GitHub's host key:
+Configure SSH to use the key and trust GitHub's host key:
 
 ```bash
 cat >> ~/.ssh/config <<'EOF'
@@ -44,25 +45,25 @@ cp .env.example .env
 nano .env
 ```
 
-Paste the existing `TELEGRAM_BOT_TOKEN` value into `.env` if Telegram login is enabled. The quick Cloudflare tunnel needs no token or domain; it prints a new `trycloudflare.com` URL in its container logs after startup or reconnect.
+Paste the existing `TELEGRAM_BOT_TOKEN` value into `.env` if Telegram login is enabled. The Quick Tunnel needs no Cloudflare account or token; its current `trycloudflare.com` URL appears in the `cloudflared` container logs.
 
-Install the periodic updater:
+## Install the GitHub Actions runner
+
+In **HelloSkills/Orbitree → Settings → Actions → Runners**, choose **New self-hosted runner**, then **Linux** and **x64**. On the FIREBAT, follow GitHub's displayed download and configuration commands. The runner registration token is temporary; enter it only in the server terminal and do not share it.
+
+When `config.sh` asks for labels, keep the defaults, including `self-hosted`, `Linux`, and `X64`. Install and start the runner as a system service:
 
 ```bash
-sudo install -m 0644 deploy/orbitree-deploy.service /etc/systemd/system/
-sudo install -m 0644 deploy/orbitree-deploy.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now orbitree-deploy.timer
-sudo systemctl start orbitree-deploy.service
+sudo ./svc.sh install helloskills
+sudo ./svc.sh start
 ```
 
-## Check deployment and find the current URL
+Run the first deployment and verify the runner is online in GitHub:
 
 ```bash
-systemctl status orbitree-deploy.timer
-systemctl status orbitree-deploy.service
+/opt/orbitree/deploy/update.sh
 docker compose --profile tunnel ps
 docker compose --profile tunnel logs --no-color cloudflared | grep -Eo 'https://[-a-z]+\.trycloudflare\.com' | tail -1
 ```
 
-Push changes to `main`; the server should deploy them within about a minute. When the Quick Tunnel reconnects and Cloudflare assigns a different URL, get the current address from the `cloudflared` logs and update the Telegram Mini App URL in BotFather.
+After that, each push to `main` starts a deployment. The Cloudflare tunnel remains running with Docker's restart policy; after a server reboot, check its logs for the current URL and update the Telegram Mini App URL in BotFather if Cloudflare assigned a new one.
