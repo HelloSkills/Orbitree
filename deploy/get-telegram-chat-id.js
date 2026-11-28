@@ -39,4 +39,13 @@ for (let i = updates.length - 1; i >= 0; i -= 1) {
   }
 }
 
-throw new Error('No private chat found. Open the bot in Telegram, press Start, send /start, and run this again.')
+let botUsername = 'unknown'
+try {
+  const identityResponse = await fetch(`https://api.telegram.org/bot${token}/getMe`, {
+    signal: AbortSignal.timeout(10_000),
+  })
+  const identity = await identityResponse.json()
+  if (identity.ok && identity.result?.username) botUsername = `@${identity.result.username}`
+} catch {}
+
+throw new Error(`No private chat found for ${botUsername}. Open that exact bot in Telegram, press Start, send /start, and run this again.`)

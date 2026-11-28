@@ -87,8 +87,10 @@ Install the boot-time URL change notifier once:
 
 ```bash
 sudo install -m 0644 deploy/orbitree-notify-tunnel.service /etc/systemd/system/
+sudo install -m 0644 deploy/orbitree-watch-tunnel.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now orbitree-notify-tunnel.service
+sudo systemctl enable --now orbitree-watch-tunnel.service
 ```
 
-After that, each push to `main` starts a deployment. The workflow summary shows the current Mini App URL. The bot receives a message only when that URL changes, including after a server reboot. Update the Telegram Mini App URL in BotFather when Cloudflare assigns a new one.
+After that, each push to `main` starts a deployment. The workflow summary shows the current Mini App URL. The bot receives a message only when that URL changes, after a server reboot or when the `cloudflared` container starts again. Update the Telegram Mini App URL in BotFather when Cloudflare assigns a new one.

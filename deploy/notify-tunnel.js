@@ -29,9 +29,13 @@ if (!token || !chatId) {
 }
 
 const urlPattern = /https:\/\/[-a-z0-9]+\.trycloudflare\.com/g
+const since = process.argv.find((arg) => arg.startsWith('--since='))?.slice('--since='.length)
 let tunnelUrl
 for (let attempt = 0; attempt < 30; attempt += 1) {
-  const logs = spawnSync('docker', ['compose', '--profile', 'tunnel', 'logs', '--no-color', 'cloudflared'], {
+  const args = ['compose', '--profile', 'tunnel', 'logs', '--no-color']
+  if (since) args.push('--since', since)
+  args.push('cloudflared')
+  const logs = spawnSync('docker', args, {
     cwd: appDir,
     encoding: 'utf8',
     timeout: 10_000,

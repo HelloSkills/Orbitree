@@ -1,0 +1,16 @@
+[Unit]
+Description=Watch Orbitree cloudflared container restarts
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=simple
+User=helloskills
+Group=helloskills
+WorkingDirectory=/srv/projects/orbitree
+ExecStart=/usr/bin/node /srv/projects/orbitree/deploy/watch-cloudflared.js
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
