@@ -27,4 +27,4 @@ for attempt in {1..15}; do
   sleep 2
 done
 
-python3 "$APP_DIR/deploy/notify-tunnel.py"
+node "$APP_DIR/deploy/notify-tunnel.js"

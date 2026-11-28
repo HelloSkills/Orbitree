@@ -8,11 +8,22 @@ Run these commands on the FIREBAT as `helloskills`:
 
 ```bash
 sudo apt update
-sudo apt install -y git openssh-client
+sudo apt install -y git openssh-client ca-certificates curl gnupg
 sudo usermod -aG docker helloskills
 ```
 
 Log out and back in after adding the Docker group. Create a read-only key for the private repository:
+
+Install Node.js 24 for the small deployment helpers:
+
+```bash
+curl -fsSL https://deb.nodesource.com/setup_24.x -o /tmp/nodesource_setup.sh
+sudo -E bash /tmp/nodesource_setup.sh
+sudo apt install -y nodejs
+node -v
+```
+
+The deployment helpers use Node's built-in modules and do not need npm packages.
 
 ```bash
 mkdir -p ~/.ssh && chmod 700 ~/.ssh
@@ -47,7 +58,7 @@ nano .env
 Paste the existing `TELEGRAM_BOT_TOKEN` value into `.env` if Telegram login is enabled. To receive a message when the Quick Tunnel URL changes, open the Orbitree bot's private chat in Telegram, press **Start**, and send `/start`. Then run this on the FIREBAT:
 
 ```bash
-python3 /srv/projects/orbitree/deploy/get-telegram-chat-id.py
+node /srv/projects/orbitree/deploy/get-telegram-chat-id.js
 ```
 
 Put the numeric result into `.env` as `TELEGRAM_LINK_CHAT_ID=<id>`. Keep both values private. The Quick Tunnel needs no Cloudflare account or token; its current `trycloudflare.com` URL appears in the `cloudflared` container logs.
