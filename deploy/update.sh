@@ -26,3 +26,5 @@ for attempt in {1..15}; do
   fi
   sleep 2
 done
+
+python3 "$APP_DIR/deploy/notify-tunnel.py"

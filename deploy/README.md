@@ -44,7 +44,13 @@ cp .env.example .env
 nano .env
 ```
 
-Paste the existing `TELEGRAM_BOT_TOKEN` value into `.env` if Telegram login is enabled. The Quick Tunnel needs no Cloudflare account or token; its current `trycloudflare.com` URL appears in the `cloudflared` container logs.
+Paste the existing `TELEGRAM_BOT_TOKEN` value into `.env` if Telegram login is enabled. To receive a message when the Quick Tunnel URL changes, open the Orbitree bot's private chat in Telegram, press **Start**, and send `/start`. Then run this on the FIREBAT:
+
+```bash
+python3 /srv/projects/orbitree/deploy/get-telegram-chat-id.py
+```
+
+Put the numeric result into `.env` as `TELEGRAM_LINK_CHAT_ID=<id>`. Keep both values private. The Quick Tunnel needs no Cloudflare account or token; its current `trycloudflare.com` URL appears in the `cloudflared` container logs.
 
 ## Install the GitHub Actions runner
 
@@ -66,4 +72,12 @@ docker compose --profile tunnel ps
 docker compose --profile tunnel logs --no-color cloudflared | grep -Eo 'https://[-a-z]+\.trycloudflare\.com' | tail -1
 ```
 
-After that, each push to `main` starts a deployment. The workflow summary shows the current Mini App URL. The Cloudflare tunnel remains running with Docker's restart policy; after a server reboot, check the next deployment summary for the URL and update the Telegram Mini App URL in BotFather if Cloudflare assigned a new one.
+Install the boot-time URL change notifier once:
+
+```bash
+sudo install -m 0644 deploy/orbitree-notify-tunnel.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now orbitree-notify-tunnel.service
+```
+
+After that, each push to `main` starts a deployment. The workflow summary shows the current Mini App URL. The bot receives a message only when that URL changes, including after a server reboot. Update the Telegram Mini App URL in BotFather when Cloudflare assigns a new one.

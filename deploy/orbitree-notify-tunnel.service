@@ -1,0 +1,15 @@
+[Unit]
+Description=Notify the Orbitree Telegram chat when its Quick Tunnel URL changes
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=helloskills
+Group=helloskills
+WorkingDirectory=/srv/projects/orbitree
+ExecStart=/usr/bin/python3 /srv/projects/orbitree/deploy/notify-tunnel.py
+TimeoutStartSec=90
+
+[Install]
+WantedBy=multi-user.target
