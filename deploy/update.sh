@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-APP_DIR="${ORBITREE_DIR:-/opt/orbitree}"
+APP_DIR="${ORBITREE_DIR:-/srv/projects/orbitree}"
 BRANCH="${ORBITREE_BRANCH:-main}"
 
 cd "$APP_DIR"

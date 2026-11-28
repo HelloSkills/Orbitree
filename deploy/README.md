@@ -37,10 +37,9 @@ ssh-keyscan github.com >> ~/.ssh/known_hosts
 Clone the project and set the Telegram bot token locally on the server (never commit `.env`):
 
 ```bash
-sudo mkdir -p /opt/orbitree
-sudo chown helloskills:helloskills /opt/orbitree
-git clone git@github.com:HelloSkills/Orbitree.git /opt/orbitree
-cd /opt/orbitree
+sudo install -d -o helloskills -g helloskills /srv/projects
+git clone git@github.com:HelloSkills/Orbitree.git /srv/projects/orbitree
+cd /srv/projects/orbitree
 cp .env.example .env
 nano .env
 ```
@@ -61,7 +60,8 @@ sudo ./svc.sh start
 Run the first deployment and verify the runner is online in GitHub:
 
 ```bash
-/opt/orbitree/deploy/update.sh
+cd /srv/projects/orbitree
+./deploy/update.sh
 docker compose --profile tunnel ps
 docker compose --profile tunnel logs --no-color cloudflared | grep -Eo 'https://[-a-z]+\.trycloudflare\.com' | tail -1
 ```

@@ -13,4 +13,4 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Deploy latest main on FIREBAT
-        run: /opt/orbitree/deploy/update.sh
+        run: /srv/projects/orbitree/deploy/update.sh
