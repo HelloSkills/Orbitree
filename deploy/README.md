@@ -66,4 +66,4 @@ docker compose --profile tunnel ps
 docker compose --profile tunnel logs --no-color cloudflared | grep -Eo 'https://[-a-z]+\.trycloudflare\.com' | tail -1
 ```
 
-After that, each push to `main` starts a deployment. The Cloudflare tunnel remains running with Docker's restart policy; after a server reboot, check its logs for the current URL and update the Telegram Mini App URL in BotFather if Cloudflare assigned a new one.
+After that, each push to `main` starts a deployment. The workflow summary shows the current Mini App URL. The Cloudflare tunnel remains running with Docker's restart policy; after a server reboot, check the next deployment summary for the URL and update the Telegram Mini App URL in BotFather if Cloudflare assigned a new one.
