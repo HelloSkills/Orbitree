@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Orbitree Git branch for updates
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=1min
+AccuracySec=10s
+Unit=orbitree-deploy.service
+
+[Install]
+WantedBy=timers.target
