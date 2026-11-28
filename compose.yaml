@@ -27,6 +27,7 @@ services:
   cloudflared:
     image: cloudflare/cloudflared:latest
     profiles: ["tunnel"]
+    restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "--protocol", "http2", "--url", "http://frontend:80"]
     depends_on:
       frontend:
