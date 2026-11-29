@@ -1241,10 +1241,18 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           <button v-if="shownTopics.length" class="fit-button gather-button" :disabled="gathering" @click="gatherTopics" aria-label="Собрать темы">
             {{ gathering ? 'Собираем…' : 'Собрать' }}
           </button>
-          <button v-if="!wormholeOpen && (shownTopics.length || standaloneNotes.length)" class="fit-button cleanup-button" :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering || (!clearableTopics.length && !clearableStandaloneNotes.length)"
-            @click="sweepWorkspace('archive')" aria-label="Очистить: отправить завершённые группы в архив">
-            {{ cleanupRunning && cleanupMode === 'archive' ? 'Волна…' : 'Очистить' }}
-          </button>
+          <div v-if="!wormholeOpen && (shownTopics.length || standaloneNotes.length)" class="cleanup-action"
+            :tabindex="!clearableTopics.length && !clearableStandaloneNotes.length ? 0 : undefined"
+            :aria-describedby="!clearableTopics.length && !clearableStandaloneNotes.length ? 'cleanup-tooltip' : undefined">
+            <button class="fit-button cleanup-button" :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering || (!clearableTopics.length && !clearableStandaloneNotes.length)"
+              @click="sweepWorkspace('archive')" aria-label="Очистить: отправить завершённые группы в архив">
+              {{ cleanupRunning && cleanupMode === 'archive' ? 'Волна…' : 'Очистить' }}
+            </button>
+            <span v-if="!clearableTopics.length && !clearableStandaloneNotes.length" id="cleanup-tooltip" class="cleanup-tooltip" role="tooltip">
+              <span>Очищаются только завершённые заметки.</span>
+              <span>Необходимо завершить хотя бы одну.</span>
+            </span>
+          </div>
           <button v-if="!wormholeOpen && (shownTopics.length || standaloneNotes.length)" class="fit-button delete-all-button" type="button"
             :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering" @click="openDeleteAllConfirmation"
             aria-label="Удалить все заметки и группы с доски">

@@ -430,6 +430,20 @@
   display: flex; align-items: center; justify-content: center; gap: 8px;
 }
 .graph-actions .fit-button { height: 42px; min-width: 108px; white-space: nowrap; }
+.cleanup-action { position: relative; display: flex; width: 108px; flex-shrink: 0; }
+.cleanup-action .cleanup-button { width: 100%; min-width: 0; }
+.cleanup-action .cleanup-button:disabled { pointer-events: none; }
+.cleanup-tooltip {
+  position: absolute; z-index: 20; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  box-sizing: border-box; width: 340px; max-width: calc(100vw - 24px); padding: 10px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--muted);
+  box-shadow: 0 5px 20px #0007; font-size: 12px; line-height: 18px; text-align: center; white-space: normal;
+  pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 160ms ease, visibility 0s linear 160ms;
+}
+.cleanup-tooltip > span { display: block; }
+.cleanup-action:hover .cleanup-tooltip, .cleanup-action:focus-within .cleanup-tooltip {
+  opacity: 1; visibility: visible; transition-delay: 0s;
+}
 .create-menu-wrap { position: relative; }
 .create-menu {
   position: absolute; bottom: calc(100% + 8px); left: 0; width: 245px;
@@ -487,8 +501,8 @@
 .cleanup-button:not(:disabled):hover { box-shadow: 0 0 16px color-mix(in srgb, var(--success) 26%, transparent); }
 .cleanup-button:disabled { cursor: default; opacity: .42; }
 .graph-actions .cleanup-button, .graph-actions .delete-all-button { width: 108px; flex-shrink: 0; }
-.delete-all-button { border-color: color-mix(in srgb, #ef5868 65%, var(--border)); color: #ef7885 !important; }
-.delete-all-button:not(:disabled):hover { box-shadow: 0 0 16px #ef586842; }
+.delete-all-button { border-color: color-mix(in srgb, #ef5868 65%, var(--border)); color: #ef7885 !important; opacity: .42; transition: opacity 180ms ease, box-shadow 180ms ease; }
+.delete-all-button:not(:disabled):hover, .delete-all-button:not(:disabled):focus-visible { opacity: 1; box-shadow: 0 0 16px #ef586842; }
 .delete-all-button:disabled { cursor: default; opacity: .42; }
 .delete-all-dialog {
   box-sizing: border-box; width: min(420px, calc(100vw - 32px)); padding: 24px;
@@ -705,6 +719,6 @@
   .appearance-short { display: inline; }
   .appearance-trigger, .workspace-actions button { padding-inline: 7px; min-height: 40px; }
   .graph-actions { width: calc(100% - 14px); gap: 5px; }
-  .graph-actions .fit-button, .graph-actions .create-menu-wrap { flex: 1 1 0; min-width: 0; }
+  .graph-actions .fit-button, .graph-actions .create-menu-wrap, .graph-actions .cleanup-action { flex: 1 1 0; min-width: 0; }
   .graph-actions .fit-button { padding-inline: 5px; font-size: 12px; }
 }
