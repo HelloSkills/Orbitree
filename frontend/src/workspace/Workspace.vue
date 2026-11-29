@@ -92,11 +92,12 @@ const noteLinkDrag = ref<{
 }>()
 const recentlyLinkedTopicId = ref('')
 let linkFlashTimer: ReturnType<typeof setTimeout> | undefined
+const unlinkingNoteIds = ref(new Set<string>())
 const draftInput = ref<HTMLInputElement>()
 const graphElement = ref<HTMLElement>()
 const {
   flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics,
-  toggleTopic, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, moveGraphCenterTo,
+  toggleTopic, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, moveGraphCenterTo,
 } = useWorkspaceGraph(magneticField, shownTopics, savedPositions, loaded)
 const allShownTopicsExpanded = computed(() => shownTopics.value.length > 0 && shownTopics.value.every(topic => expanded.has(topic.id)))
 const allShownTopicsCollapsed = computed(() => shownTopics.value.every(topic => !expanded.has(topic.id)))
@@ -609,6 +610,30 @@ function removeNote(note: DemoNote) {
   redoStack.length = 0
 }
 
+function topicForNote(noteId: string) {
+  return topics.find(topic => topic.notes.some(note => note.id === noteId))
+}
+
+async function unlinkNote(topicId: string, noteId: string) {
+  if (wormholeOpen.value) return
+  const topic = topics.find(item => item.id === topicId)
+  const index = topic?.notes.findIndex(note => note.id === noteId) ?? -1
+  if (!topic || index < 0) return
+  const note = topic.notes[index]
+  const position = findNode(noteId)?.position ?? { x: 300, y: 200 }
+  unlinkingNoteIds.value = new Set(unlinkingNoteIds.value).add(noteId)
+  await new Promise(resolve => setTimeout(resolve, 480))
+  preservePositionsOnNextRefresh()
+  edges.value = edges.value.filter(edge => edge.source !== topicId || edge.target !== noteId)
+  topic.notes.splice(index, 1)
+  standaloneNotes.push(note)
+  await nextTick()
+  setNewNotePosition(noteId, position)
+  const nextUnlinking = new Set(unlinkingNoteIds.value)
+  nextUnlinking.delete(noteId)
+  unlinkingNoteIds.value = nextUnlinking
+}
+
 function removeActiveNote() {
   if (activeNote.value) removeNote(activeNote.value)
 }
@@ -911,7 +936,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           <Background v-if="shownBackground !== 'space'" :gap="24" :pattern-color="gridColor" />
           <template #edge-arc="edge">
             <ArcEdge v-bind="edge" :source-offset="nodeOffset(edge.source)" :target-offset="nodeOffset(edge.target)"
-              :animation="chainAnimation" :duration="edgeAnimationDuration" />
+              :animation="chainAnimation" :duration="edgeAnimationDuration" :unlinking="unlinkingNoteIds.has(edge.target)" />
           </template>
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />
@@ -963,7 +988,13 @@ function toggleDesktop(panel: 'tree' | 'detail') {
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" /></svg>
               </button>
               <span v-else class="note-completion-badge" aria-label="Заметка завершена">✓</span>
-              <button v-if="!wormholeOpen && standaloneNotes.some(note => note.id === data.id)" type="button"
+              <button v-if="!wormholeOpen && topicForNote(data.id)" type="button"
+                class="note-link-action note-unlink-action nodrag nopan" :aria-label="`Отсоединить заметку ${data.title} от группы`"
+                title="Отсоединить от группы" @pointerdown.stop.prevent @mousedown.stop.prevent
+                @click.stop.prevent="unlinkNote(topicForNote(data.id)!.id, data.id)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.72M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.72-1.72" /><path d="m5 5 14 14" /></svg>
+              </button>
+              <button v-else-if="!wormholeOpen && standaloneNotes.some(note => note.id === data.id)" type="button"
                 class="note-link-action nodrag nopan" :aria-label="`Связать заметку ${data.title} с группой`"
                 title="Зажмите и перетащите к группе" @pointerdown.stop.prevent="startNoteLink($event, data)" @click.stop.prevent>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.72M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.72-1.72" /></svg>

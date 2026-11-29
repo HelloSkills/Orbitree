@@ -8,6 +8,7 @@ const props = defineProps<Pick<EdgeProps<{ direction: number }>, 'id' | 'sourceX
   targetOffset?: XYPosition
   animation: ChainAnimation
   duration: number
+  unlinking?: boolean
 }>()
 const path = computed(() => {
   const sourceX = props.sourceX + (props.sourceOffset?.x ?? 0)
@@ -33,6 +34,7 @@ const gradientId = computed(() => `chain-energy-${props.id.replace(/[^a-zA-Z0-9_
 </script>
 
 <template>
+  <g class="chain-edge-content">
   <defs v-if="animation === 'pulse'">
     <linearGradient :id="gradientId" gradientUnits="userSpaceOnUse"
       :x1="energyGradient.x1" :y1="energyGradient.y1" :x2="energyGradient.x2" :y2="energyGradient.y2">
@@ -47,7 +49,8 @@ const gradientId = computed(() => `chain-energy-${props.id.replace(/[^a-zA-Z0-9_
         :to="`${energyGradient.dx} ${energyGradient.dy}`" :dur="`${duration}s`" repeatCount="indefinite" />
     </linearGradient>
   </defs>
-  <BaseEdge :id="id" :path="path" :interaction-width="20" class="chain-edge-base" />
+  <BaseEdge :id="id" :path="path" :interaction-width="20" :class="['chain-edge-base', { 'chain-edge-unlinking': unlinking }]" />
   <BaseEdge v-if="animation === 'pulse'" :id="`${id}-energy`" :path="path" :interaction-width="0"
-    :style="{ stroke: `url(#${gradientId})` }" class="chain-edge-energy" />
+    :style="{ stroke: `url(#${gradientId})` }" :class="['chain-edge-energy', { 'chain-edge-unlinking': unlinking }]" />
+  </g>
 </template>

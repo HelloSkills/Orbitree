@@ -58,6 +58,8 @@ export function useWorkspaceGraph(
   let gatherTween: gsap.core.Tween | undefined
   let gatherRevision = 0
   let physics: ReturnType<typeof createDragPhysics> | undefined
+  let skipNextMagneticRelax = false
+  let skipNextLayoutReflow = false
   let branchQueue: Promise<void> = Promise.resolve()
 
   function rootPosition(topic: Topic) {
@@ -256,6 +258,8 @@ export function useWorkspaceGraph(
   }
 
   watch(() => `${visibleTopics.value.map(topic => `${topic.id}:${topic.notes.map(note => note.id).join(',')}`).join('|')}#${standaloneNotes.map(note => note.id).join(',')}`, () => {
+    const preserveLayout = skipNextLayoutReflow
+    skipNextLayoutReflow = false
     const current = visibleTopics.value
     const visible = new Set(current.map(topic => topic.id))
     stopPhysics()
@@ -288,10 +292,12 @@ export function useWorkspaceGraph(
       if (!existing.has(note.id)) nextNodes.push(noteNode(note, positions.get(note.id) ?? savedPositions.value[note.id] ?? { x: 300, y: 200 }))
     }
     let relaidOut = false
-    for (const topic of current) {
-      if (!expanded.has(topic.id) || !topicHasOverlappingNodes(topic, nextNodes)) continue
-      reflowTopic(topic, nextNodes)
-      relaidOut = true
+    if (!preserveLayout) {
+      for (const topic of current) {
+        if (!expanded.has(topic.id) || !topicHasOverlappingNodes(topic, nextNodes)) continue
+        reflowTopic(topic, nextNodes)
+        relaidOut = true
+      }
     }
     const edgeIds = new Set(nextEdges.map(edge => edge.id))
     for (const topic of current) if (expanded.has(topic.id)) {
@@ -309,7 +315,8 @@ export function useWorkspaceGraph(
       for (const id of positions.keys()) if (!kept.has(id)) { positions.delete(id); removed = true }
       if (removed) savePositions()
     }
-    void nextTick(relaxMagneticField)
+    if (skipNextMagneticRelax) skipNextMagneticRelax = false
+    else void nextTick(relaxMagneticField)
   })
 
   function remember(topic: Topic) {
@@ -361,6 +368,11 @@ export function useWorkspaceGraph(
     if (!magneticField.value || physics || gathering.value || draggingId.value || branchAnimating.value) return
     const boxes = physicsBoxes()
     if (hasMagneticContact(boxes)) startPhysics(boxes).relax()
+  }
+
+  function preservePositionsOnNextRefresh() {
+    skipNextMagneticRelax = true
+    skipNextLayoutReflow = true
   }
 
   watch(magneticField, relaxMagneticField)
@@ -854,7 +866,7 @@ export function useWorkspaceGraph(
 
   return {
     flow, nodes, edges, expanded, draggingId, gathering, branchAnimating, transitioningTopics, expansionReservations, gatherTopics, cancelGather, stopPhysics,
-    toggleTopic, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, startDrag, dragNode, endDrag,
+    toggleTopic, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag,
     setNewTopicPosition: (id: string, position: XYPosition) => positions.set(id, position), savePositions, moveGraphCenterTo,
     canClickNode,
   }
