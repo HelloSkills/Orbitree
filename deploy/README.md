@@ -61,7 +61,7 @@ Paste the existing `TELEGRAM_BOT_TOKEN` value into `.env` if Telegram login is e
 node /srv/projects/orbitree/deploy/get-telegram-chat-id.js
 ```
 
-Put the numeric result into `.env` as `TELEGRAM_LINK_CHAT_ID=<id>`. Keep both values private. The Quick Tunnel needs no Cloudflare account or token; its current `trycloudflare.com` URL appears in the `cloudflared` container logs.
+Put the numeric result into `.env` as `TELEGRAM_LINK_CHAT_ID=<id>`. Keep both values private. Optionally set `TELEGRAM_MENU_BUTTON_TEXT` (defaults to `Open App`). The notifier synchronizes the bot's menu button through Telegram Bot API `setChatMenuButton` whenever it runs, and sends the URL to this private chat only when the URL changes. The Quick Tunnel needs no Cloudflare account or token; its current `trycloudflare.com` URL appears in the `cloudflared` container logs.
 
 ## Install the GitHub Actions runner
 
@@ -93,4 +93,4 @@ sudo systemctl enable --now orbitree-notify-tunnel.service
 sudo systemctl enable --now orbitree-watch-tunnel.service
 ```
 
-After that, each push to `main` starts a deployment. The workflow summary shows the current Mini App URL. The bot receives a message only when that URL changes, after a server reboot or when the `cloudflared` container starts again. Update the Telegram Mini App URL in BotFather when Cloudflare assigns a new one.
+After that, each push to `main` starts a deployment. The workflow summary shows the current Mini App URL. When the URL changes after a server reboot, deployment, or `cloudflared` restart, the bot's menu button is updated automatically and the new URL is sent to the configured private chat. The profile's **Open App** button (Main Mini App) is a separate BotFather setting; Telegram's public Bot API does not expose a method to change its URL. Update that URL in BotFather manually if you keep using Quick Tunnels.

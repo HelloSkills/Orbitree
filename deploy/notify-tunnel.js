@@ -23,8 +23,9 @@ try {
 
 const token = process.env.TELEGRAM_BOT_TOKEN || values.get('TELEGRAM_BOT_TOKEN')
 const chatId = process.env.TELEGRAM_LINK_CHAT_ID || values.get('TELEGRAM_LINK_CHAT_ID')
-if (!token || !chatId) {
-  console.log('Telegram link notification is not configured; skipping.')
+const menuButtonText = process.env.TELEGRAM_MENU_BUTTON_TEXT || values.get('TELEGRAM_MENU_BUTTON_TEXT') || 'Open App'
+if (!token) {
+  console.log('Telegram bot token is not configured; skipping menu button update.')
   process.exit(0)
 }
 
@@ -59,23 +60,39 @@ try {
   previousUrl = (await readFile(statePath, 'utf8')).trim()
 } catch {}
 if (tunnelUrl === previousUrl) {
-  console.log('Cloudflare URL has not changed; no Telegram message sent.')
-  process.exit(0)
+  console.log('Cloudflare URL is unchanged; syncing the Telegram menu button.')
 }
 
 try {
-  const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+  const menuResponse = await fetch(`https://api.telegram.org/bot${token}/setChatMenuButton`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'User-Agent': 'Orbitree-deploy-helper' },
-    body: JSON.stringify({ chat_id: chatId, text: `Orbitree доступен:\n${tunnelUrl}` }),
+    body: JSON.stringify({
+      menu_button: {
+        type: 'web_app',
+        text: menuButtonText,
+        web_app: { url: tunnelUrl },
+      },
+    }),
     signal: AbortSignal.timeout(15_000),
   })
-  const result = await response.json()
-  if (!response.ok || !result.ok) throw new Error('Telegram Bot API rejected the message.')
+  const menuResult = await menuResponse.json()
+  if (!menuResponse.ok || !menuResult.ok) throw new Error('Telegram Bot API rejected the menu button update.')
+
+  if (chatId && tunnelUrl !== previousUrl) {
+    const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': 'Orbitree-deploy-helper' },
+      body: JSON.stringify({ chat_id: chatId, text: `Orbitree доступен:\n${tunnelUrl}` }),
+      signal: AbortSignal.timeout(15_000),
+    })
+    const result = await response.json()
+    if (!response.ok || !result.ok) throw new Error('Telegram Bot API rejected the message.')
+  }
 } catch {
-  console.error('Telegram notification failed; check Bot API connectivity and TELEGRAM_LINK_CHAT_ID.')
+  console.error('Telegram menu button update or notification failed; check Bot API connectivity and bot configuration.')
   process.exit(0)
 }
 
 await writeFile(statePath, `${tunnelUrl}\n`, 'utf8')
-console.log(`Telegram notified about new Cloudflare URL: ${tunnelUrl}`)
+console.log(`Telegram menu button synchronized: ${tunnelUrl}${chatId && tunnelUrl !== previousUrl ? ' (chat notified)' : ''}`)
