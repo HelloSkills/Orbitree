@@ -712,8 +712,8 @@ function handleKeyboard(event: KeyboardEvent) {
     return
   }
   if (event.ctrlKey || event.metaKey) return
-  if (event.key.toLowerCase() === 'g') { event.preventDefault(); void beginCreate('topic') }
-  if (event.key.toLowerCase() === 'n') { event.preventDefault(); beginCreateNote() }
+  if (event.code === 'KeyG') { event.preventDefault(); void beginCreate('topic') }
+  if (event.code === 'KeyN') { event.preventDefault(); beginCreateNote() }
 }
 
 function readImage(file: File): Promise<string> {
