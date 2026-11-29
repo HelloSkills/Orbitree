@@ -1048,7 +1048,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
                 </button>
                 <button v-if="!wormholeOpen" class="topic-add-note nodrag nopan" type="button" :aria-label="`Добавить заметку в ${data.title}`"
                   @pointerdown.stop @mousedown.stop @click.stop="beginCreateNote(data.id, $event)">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                  <span class="node-add-icon" aria-hidden="true"></span>
                 </button>
               </div>
             </div>
@@ -1090,7 +1090,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
                 class="topic-add-note standalone-add-note nodrag nopan" :aria-label="`Превратить заметку ${data.title} в группу`"
                 title="Превратить заметку в группу" @pointerdown.stop @mousedown.stop
                 @click.stop="convertStandaloneToTopic(data)">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                <span class="node-add-icon" aria-hidden="true"></span>
               </button>
             </div>
           </template>

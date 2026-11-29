@@ -220,14 +220,18 @@
 }
 .topic-node.topic-completed::before { opacity: 1; }
 .workspace button.topic-add-note {
-  position: absolute; z-index: 3; top: -14px; left: 50%; right: auto; width: 28px; height: 28px;
+  position: absolute; z-index: 3; top: -15px; left: 50%; right: auto; width: 30px; height: 30px;
+  min-width: 30px; min-height: 30px; aspect-ratio: 1;
   display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 0;
   border: 1px solid var(--accent); border-radius: 50%;
   background: var(--surface); color: var(--accent); line-height: 1; font-size: 19px;
   opacity: 0; transform: translateX(-50%); pointer-events: none;
   transition: opacity 220ms ease, border-color 220ms ease, background-color 220ms ease, color 220ms ease;
 }
-.workspace button.topic-add-note svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.node-add-icon {
+  display: block; flex: none; width: 14px; height: 14px; pointer-events: none;
+  background: currentColor; mask: url('./icons/add.svg') center / contain no-repeat;
+}
 .vue-flow__node:hover .topic-add-note, .vue-flow__node .topic-add-note:focus-visible { opacity: 1; pointer-events: auto; }
 .workspace button.topic-add-note:hover, .workspace button.topic-add-note:focus-visible {
   border-color: var(--success); background: color-mix(in srgb, var(--success) 12%, var(--surface)); color: var(--success);
