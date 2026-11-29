@@ -97,7 +97,7 @@ const createMenuOpen = ref(false)
 const renamingTopicId = ref('')
 const topicRenameSurface = ref<'tree' | 'detail'>('tree')
 const topicTitleDraft = ref('')
-const draft = ref<{ kind: 'topic' | 'note'; topicId?: string; title: string; screen: XYPosition; position: XYPosition; openAfterCreate: boolean }>()
+const draft = ref<{ kind: 'topic' | 'note'; topicId?: string; title: string; screen: XYPosition; position: XYPosition }>()
 const draftImage = ref<string>()
 let pendingTopicPointer: { id: string; pointerId: number; x: number; y: number } | undefined
 let pendingNotePointer: { note: DemoNote; pointerId: number; x: number; y: number; moved: boolean; dismissDetail: boolean } | undefined
@@ -540,7 +540,7 @@ function isMobileWorkspace() {
   return window.matchMedia('(max-width: 1020px)').matches
 }
 
-async function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: MouseEvent, openAfterCreate = !isMobileWorkspace()) {
+async function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: MouseEvent) {
   if (wormholeOpen.value || cleanupRunning.value) return
   mobilePanel.value = 'graph'
   const point = screenPoint(event)
@@ -549,7 +549,7 @@ async function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: Mou
     x: Math.max(12, Math.min(point.x, (graphBox?.width ?? 440) - 270)),
     y: Math.max(12, Math.min(point.y, (graphBox?.height ?? 360) - 100)),
   }
-  draft.value = { kind, topicId, title: '', screen, position: flow.screenToFlowCoordinate({ x: point.x + (graphBox?.left ?? 0), y: point.y + (graphBox?.top ?? 0) }), openAfterCreate }
+  draft.value = { kind, topicId, title: '', screen, position: flow.screenToFlowCoordinate({ x: point.x + (graphBox?.left ?? 0), y: point.y + (graphBox?.top ?? 0) }) }
   createMenuOpen.value = false
   await nextTick()
   draftInput.value?.focus()
@@ -609,13 +609,6 @@ function commitDraft() {
       setNewNotePosition(note.id, item.position)
     }
     draftImage.value = undefined
-    if (item.openAfterCreate) selectNote(note)
-    else {
-      activeNote.value = note
-      selectedTopicId.value = ''
-      detailVisible.value = false
-      mobilePanel.value = 'graph'
-    }
   }
   draft.value = undefined
 }
@@ -768,7 +761,7 @@ function handleGraphDoubleClick(event: MouseEvent) {
   }
   if (!event.target.closest('.vue-flow__pane')) return
   event.preventDefault()
-  void beginCreate('note', undefined, event, false)
+  void beginCreate('note', undefined, event)
 }
 
 function handleKeyboard(event: KeyboardEvent) {
@@ -825,7 +818,6 @@ async function handlePaste(event: ClipboardEvent) {
     draft.value = undefined
     topic.notes.push(note)
     if (!expanded.has(topic.id)) toggleTopic(topic.id)
-    if (!isMobileWorkspace()) selectNote(note)
   } catch { /* The clipboard remains untouched if the image cannot be read. */ }
 }
 
