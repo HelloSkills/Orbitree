@@ -80,6 +80,8 @@ const detailDismissedClicks = new WeakSet<Event>()
 let recentNodePointer: { x: number; y: number; at: number } | undefined
 const imageOpen = ref(false)
 const cleanupRunning = ref(false)
+const cleanupMode = ref<'archive' | 'delete'>('archive')
+const deleteAllDialog = ref<HTMLDialogElement>()
 const cleanupWaveVisible = ref(false)
 const cleanupWaveX = ref(0)
 const cleanupDissolvingIds = ref(new Set<string>())
@@ -110,7 +112,7 @@ const draftInput = ref<HTMLInputElement>()
 const graphElement = ref<HTMLElement>()
 const {
   flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics,
-  toggleTopic, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, moveGraphCenterTo,
+  toggleTopic, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, forgetNodePositions, moveGraphCenterTo,
 } = useWorkspaceGraph(magneticField, shownTopics, savedPositions, loaded)
 const allShownTopicsExpanded = computed(() => shownTopics.value.length > 0 && shownTopics.value.every(topic => expanded.has(topic.id)))
 const allShownTopicsCollapsed = computed(() => shownTopics.value.every(topic => !expanded.has(topic.id)))
@@ -294,13 +296,47 @@ function setAllTopicsExpanded(open: boolean) {
   }
 }
 
-async function cleanCompletedGroups() {
-  if (cleanupRunning.value || wormholeOpen.value || blackHoleActive.value || gathering.value || branchAnimating.value) return
-  const targets = [...clearableTopics.value]
-  const standaloneTargets = [...clearableStandaloneNotes.value]
+function openDeleteAllConfirmation() {
+  if (!loaded.value || cleanupRunning.value || wormholeOpen.value || blackHoleActive.value || gathering.value || branchAnimating.value
+    || (!visibleTopics.value.length && !standaloneNotes.length)) return
+  createMenuOpen.value = false
+  deleteAllDialog.value?.showModal()
+}
+
+async function confirmDeleteAll() {
+  if (!deleteAllDialog.value?.open) return
+  deleteAllDialog.value.close()
+  await sweepWorkspace('delete')
+}
+
+function deleteBoardItems(targets: DemoTopic[], standaloneTargets: DemoNote[]) {
+  const topicIds = new Set(targets.map(topic => topic.id))
+  const removedIds = new Set([...topicIds, ...targets.flatMap(topic => topic.notes.map(note => note.id)), ...standaloneTargets.map(note => note.id)])
+  topics.splice(0, topics.length, ...topics.filter(topic => !topicIds.has(topic.id)))
+  standaloneNotes.splice(0, standaloneNotes.length, ...standaloneNotes.filter(note => !removedIds.has(note.id)))
+  removedIds.forEach(id => { completed.delete(id); expanded.delete(id) })
+  treePreferences.value = {
+    pinned: treePreferences.value.pinned.filter(id => !removedIds.has(id)),
+    order: Object.fromEntries(Object.entries(treePreferences.value.order)
+      .filter(([scope]) => !targets.some(topic => scope === `topic:${topic.id}`))
+      .map(([scope, ids]) => [scope, ids.filter(id => !removedIds.has(id))])),
+  }
+  forgetNodePositions(removedIds)
+  undoStack.length = 0
+  redoStack.length = 0
+  draft.value = undefined
+  draftImage.value = undefined
+  renamingTopicId.value = ''
+}
+
+async function sweepWorkspace(mode: 'archive' | 'delete') {
+  if (!loaded.value || cleanupRunning.value || wormholeOpen.value || blackHoleActive.value || gathering.value || branchAnimating.value) return
+  const targets = [...(mode === 'delete' ? visibleTopics.value : clearableTopics.value)]
+  const standaloneTargets = [...(mode === 'delete' ? standaloneNotes : clearableStandaloneNotes.value)]
   if (!targets.length && !standaloneTargets.length) return
 
   cleanupRunning.value = true
+  cleanupMode.value = mode
   cancelGather()
   stopPhysics()
   createMenuOpen.value = false
@@ -343,8 +379,7 @@ async function cleanCompletedGroups() {
             cleanupDissolvingIds.value = new Set([...cleanupDissolvingIds.value, member.id])
             // Удаляем связь в тот же кадр, когда волна касается первого её узла.
             edges.value = edges.value.filter(edge => edge.source !== member.id && edge.target !== member.id)
-            const nodeStyle = window.getComputedStyle(member.element.querySelector<HTMLElement>('.topic-node, .note-node') ?? member.element)
-            const colors = [nodeStyle.borderTopColor, nodeStyle.color, '#f2eaff']
+            const colors = mode === 'delete' ? ['#ef5868', '#ff8792', '#ffd1d5'] : ['#58c594', '#8de2b4', '#d4ffe6']
             let seed = Array.from(member.id).reduce((value, letter) => (value * 31 + letter.charCodeAt(0)) >>> 0, 7)
             const particles = Array.from({ length: 16 }, (_, index) => {
               seed = (seed * 1664525 + 1013904223) >>> 0
@@ -384,11 +419,15 @@ async function cleanCompletedGroups() {
       }
     }
 
-    archiveCompleted(completed)
-    if (standaloneTargets.length) {
-      const removedIds = new Set(standaloneTargets.map(note => note.id))
-      standaloneTargets.forEach(note => completed.delete(note.id))
-      standaloneNotes.splice(0, standaloneNotes.length, ...standaloneNotes.filter(note => !removedIds.has(note.id)))
+    if (mode === 'delete') {
+      deleteBoardItems(targets, standaloneTargets)
+    } else {
+      archiveCompleted(completed)
+      if (standaloneTargets.length) {
+        const removedIds = new Set(standaloneTargets.map(note => note.id))
+        standaloneTargets.forEach(note => completed.delete(note.id))
+        standaloneNotes.splice(0, standaloneNotes.length, ...standaloneNotes.filter(note => !removedIds.has(note.id)))
+      }
     }
     const remainingNotes = [...visibleTopics.value.flatMap(topic => topic.notes), ...standaloneNotes]
     if (activeNote.value && !remainingNotes.includes(activeNote.value)) {
@@ -733,7 +772,7 @@ function handleGraphDoubleClick(event: MouseEvent) {
 }
 
 function handleKeyboard(event: KeyboardEvent) {
-  if (event.altKey || event.repeat || wormholeOpen.value || cleanupRunning.value) return
+  if (event.altKey || event.repeat || wormholeOpen.value || cleanupRunning.value || deleteAllDialog.value?.open) return
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') {
     pasteShortcutExpiresAt = Date.now() + 1000
     return
@@ -1166,7 +1205,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <div v-if="blackHoleCenter" class="black-hole-layer">
           <BlackHole :center="blackHoleCenter.screen" :strength="blackHolePull" />
         </div>
-        <div v-if="cleanupWaveVisible" class="cleanup-effects" aria-hidden="true">
+        <div v-if="cleanupWaveVisible" class="cleanup-effects" :style="{ '--cleanup-color': cleanupMode === 'delete' ? '#ef5868' : '#58c594' }" aria-hidden="true">
           <div class="cleanup-wave" :style="{ left: `${cleanupWaveX}px` }"></div>
           <i v-for="particle in cleanupParticles" :key="particle.id" class="cleanup-particle"
             :style="{ left: `${particle.x}px`, top: `${particle.y}px`, width: `${particle.size}px`, height: `${particle.size}px`, color: particle.color, background: particle.color, '--particle-x': `${particle.dx}px`, '--particle-y': `${particle.dy}px`, '--particle-duration': `${particle.duration}ms` }"></i>
@@ -1202,9 +1241,14 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           <button v-if="shownTopics.length" class="fit-button gather-button" :disabled="gathering" @click="gatherTopics" aria-label="Собрать темы">
             {{ gathering ? 'Собираем…' : 'Собрать' }}
           </button>
-          <button v-if="!wormholeOpen && (shownTopics.length || clearableStandaloneNotes.length)" class="fit-button cleanup-button" :disabled="cleanupRunning || branchAnimating || blackHoleActive || gathering || (!clearableTopics.length && !clearableStandaloneNotes.length)"
-            @click="cleanCompletedGroups" aria-label="Очистка: отправить завершённые группы в архив">
-            {{ cleanupRunning ? 'Волна…' : 'Очистка' }}
+          <button v-if="!wormholeOpen && (shownTopics.length || standaloneNotes.length)" class="fit-button cleanup-button" :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering || (!clearableTopics.length && !clearableStandaloneNotes.length)"
+            @click="sweepWorkspace('archive')" aria-label="Очистить: отправить завершённые группы в архив">
+            {{ cleanupRunning && cleanupMode === 'archive' ? 'Волна…' : 'Очистить' }}
+          </button>
+          <button v-if="!wormholeOpen && (shownTopics.length || standaloneNotes.length)" class="fit-button delete-all-button" type="button"
+            :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering" @click="openDeleteAllConfirmation"
+            aria-label="Удалить все заметки и группы с доски">
+            {{ cleanupRunning && cleanupMode === 'delete' ? 'Удаляем…' : 'Удалить' }}
           </button>
         </div>
       </div>
@@ -1231,6 +1275,14 @@ function toggleDesktop(panel: 'tree' | 'detail') {
       </div>
     </div>
 
+    <dialog ref="deleteAllDialog" class="delete-all-dialog" role="alertdialog" aria-labelledby="delete-all-title" aria-describedby="delete-all-description">
+      <h2 id="delete-all-title">Удалить все заметки?</h2>
+      <p id="delete-all-description">Действительно ли вы хотите удалить все заметки и группы с текущей доски? Они удалятся безвозвратно и не попадут в архив. Сохранённый архив останется.</p>
+      <div class="delete-all-dialog-actions">
+        <button type="button" autofocus @click="deleteAllDialog?.close()">Отмена</button>
+        <button type="button" class="delete-all-confirm" @click="confirmDeleteAll">Да, удалить всё</button>
+      </div>
+    </dialog>
     <div v-if="imageOpen && activeNote?.image" class="image-overlay" @click.self="imageOpen = false" @keydown.esc="imageOpen = false">
       <button type="button" autofocus aria-label="Закрыть скриншот" @click="imageOpen = false">Закрыть</button>
       <img :src="activeNote.image" alt="Демонстрационный скриншот заметки">

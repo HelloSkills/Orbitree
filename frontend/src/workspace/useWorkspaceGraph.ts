@@ -230,6 +230,14 @@ export function useWorkspaceGraph(
     savedPositions.value = Object.fromEntries(positions)
   }
 
+  function forgetNodePositions(ids: ReadonlySet<string>) {
+    for (const id of ids) {
+      positions.delete(id)
+      opacities.delete(id)
+    }
+    savePositions()
+  }
+
   function moveGraphCenterTo(center: XYPosition) {
     const layout = visibleTopics.value.flatMap(topic => {
       const root = rootPosition(topic)
@@ -866,7 +874,7 @@ export function useWorkspaceGraph(
   return {
     flow, nodes, edges, expanded, draggingId, gathering, branchAnimating, transitioningTopics, expansionReservations, gatherTopics, cancelGather, stopPhysics,
     toggleTopic, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag,
-    setNewTopicPosition: (id: string, position: XYPosition) => positions.set(id, position), savePositions, moveGraphCenterTo,
+    setNewTopicPosition: (id: string, position: XYPosition) => positions.set(id, position), savePositions, forgetNodePositions, moveGraphCenterTo,
     canClickNode,
   }
 }
