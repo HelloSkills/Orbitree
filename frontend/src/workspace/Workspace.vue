@@ -68,6 +68,7 @@ watch(loaded, ready => {
 })
 const wormholeOpen = ref(false)
 const shownTopics = computed(() => wormholeOpen.value ? archivedTopics.value : visibleTopics.value)
+const shownStandaloneNotes = computed(() => wormholeOpen.value ? [] : standaloneNotes)
 const shownBackground = computed(() => wormholeOpen.value ? 'space' : background.value)
 const savedViews: { main?: ViewportTransform; wormhole?: ViewportTransform } = {}
 const treeVisible = ref(true)
@@ -113,7 +114,7 @@ const graphElement = ref<HTMLElement>()
 const {
   flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics,
   toggleTopic, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, forgetNodePositions, moveGraphCenterTo,
-} = useWorkspaceGraph(magneticField, shownTopics, savedPositions, loaded)
+} = useWorkspaceGraph(magneticField, shownTopics, savedPositions, loaded, shownStandaloneNotes)
 const allShownTopicsExpanded = computed(() => shownTopics.value.length > 0 && shownTopics.value.every(topic => expanded.has(topic.id)))
 const allShownTopicsCollapsed = computed(() => shownTopics.value.every(topic => !expanded.has(topic.id)))
 const { dimensions, findNode, fitView, setCenter, viewport } = flow

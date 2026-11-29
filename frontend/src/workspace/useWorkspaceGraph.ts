@@ -37,6 +37,7 @@ const nodeGroup = (id: string) => topics.find(topic => topic.id === id || topic.
 export function useWorkspaceGraph(
   magneticField: Readonly<Ref<boolean>>, visibleTopics: Readonly<Ref<Topic[]>>,
   savedPositions: Ref<Record<string, XYPosition>>, loaded: Readonly<Ref<boolean>>,
+  visibleStandaloneNotes: Readonly<Ref<DemoNote[]>> = computed(() => standaloneNotes),
 ) {
   const flow = useVueFlow('orbitree-workspace')
   const expanded = reactive(new Set(['cards']))
@@ -211,7 +212,7 @@ export function useWorkspaceGraph(
   }
 
   for (const topic of visibleTopics.value) addTopic(topic, nodes.value, edges.value)
-  nodes.value.push(...standaloneNotes.map(note => noteNode(note, savedPositions.value[note.id] ?? { x: 300, y: 200 })))
+  nodes.value.push(...visibleStandaloneNotes.value.map(note => noteNode(note, savedPositions.value[note.id] ?? { x: 300, y: 200 })))
   watch(loaded, ready => {
     if (!ready) return
     positions.clear()
@@ -265,7 +266,7 @@ export function useWorkspaceGraph(
     savePositions()
   }
 
-  watch(() => `${visibleTopics.value.map(topic => `${topic.id}:${topic.notes.map(note => note.id).join(',')}`).join('|')}#${standaloneNotes.map(note => note.id).join(',')}`, () => {
+  watch(() => `${visibleTopics.value.map(topic => `${topic.id}:${topic.notes.map(note => note.id).join(',')}`).join('|')}#${visibleStandaloneNotes.value.map(note => note.id).join(',')}`, () => {
     const preserveLayout = skipNextLayoutReflow
     skipNextLayoutReflow = false
     const current = visibleTopics.value
@@ -277,7 +278,7 @@ export function useWorkspaceGraph(
       if (flow.findNode(topic.id) && !tweens.has(topic.id)) remember(topic)
       cancelBranch(topic)
     }
-    const validIds = new Set([...current.flatMap(topic => [topic.id, ...(expanded.has(topic.id) ? topic.notes.map(note => note.id) : [])]), ...standaloneNotes.map(note => note.id)])
+    const validIds = new Set([...current.flatMap(topic => [topic.id, ...(expanded.has(topic.id) ? topic.notes.map(note => note.id) : [])]), ...visibleStandaloneNotes.value.map(note => note.id)])
     const keptNodeIds = new Set<string>()
     const nextNodes: Node[] = nodes.value.filter(node => {
       if (!validIds.has(node.id) || keptNodeIds.has(node.id)) return false
@@ -296,7 +297,7 @@ export function useWorkspaceGraph(
         if (!existing.has(note.id)) nextNodes.push(noteNode(note, notePosition(topic, note, index)))
       })
     }
-    for (const note of standaloneNotes) {
+    for (const note of visibleStandaloneNotes.value) {
       if (!existing.has(note.id)) nextNodes.push(noteNode(note, positions.get(note.id) ?? savedPositions.value[note.id] ?? { x: 300, y: 200 }))
     }
     let relaidOut = false
@@ -429,7 +430,7 @@ export function useWorkspaceGraph(
       .filter(other => other.id !== topic.id)
       .map(other => ({ topic: other, boxes: bundleBoxes([other.id, ...(expanded.has(other.id) ? other.notes.map(note => note.id) : [])]) }))
       .filter(bundle => bundle.boxes.length)
-    for (const note of standaloneNotes) {
+    for (const note of visibleStandaloneNotes.value) {
       if (flow.findNode(note.id)) bundles.push({ topic: { id: note.id, title: note.title, notes: [note] }, boxes: bundleBoxes([note.id]) })
     }
 
