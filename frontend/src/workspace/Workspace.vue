@@ -23,7 +23,7 @@ import './workspace.css'
 import './graph-palettes.css'
 
 const props = defineProps<{ userId?: number; userName?: string; initData?: string }>()
-const { visibleTopics, archivedTopics, archiveCompleted, storedLocally } = useWormhole(props.userId)
+const { visibleTopics, archivedTopics, archiveCompleted, forgetArchivedTopics, storedLocally } = useWormhole(props.userId)
 const {
   theme, palette, background, error, chainAnimation, edgeSpeed, breathing, breathingStrength,
   magneticField, setTheme, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
@@ -81,8 +81,9 @@ const detailDismissedClicks = new WeakSet<Event>()
 let recentNodePointer: { x: number; y: number; at: number } | undefined
 const imageOpen = ref(false)
 const cleanupRunning = ref(false)
-const cleanupMode = ref<'archive' | 'delete'>('archive')
+const cleanupMode = ref<'archive' | 'delete' | 'purge-archive'>('archive')
 const deleteAllDialog = ref<HTMLDialogElement>()
+const deleteScope = ref<'board' | 'archive'>('board')
 const cleanupWaveVisible = ref(false)
 const cleanupWaveX = ref(0)
 const cleanupDissolvingIds = ref(new Set<string>())
@@ -297,17 +298,18 @@ function setAllTopicsExpanded(open: boolean) {
   }
 }
 
-function openDeleteAllConfirmation() {
-  if (!loaded.value || cleanupRunning.value || wormholeOpen.value || blackHoleActive.value || gathering.value || branchAnimating.value
-    || (!visibleTopics.value.length && !standaloneNotes.length)) return
+function openDeleteAllConfirmation(scope: 'board' | 'archive' = 'board') {
+  if (!loaded.value || cleanupRunning.value || wormholeOpen.value !== (scope === 'archive') || blackHoleActive.value || gathering.value || branchAnimating.value
+    || (scope === 'archive' ? !archivedTopics.value.length : !visibleTopics.value.length && !standaloneNotes.length)) return
   createMenuOpen.value = false
+  deleteScope.value = scope
   deleteAllDialog.value?.showModal()
 }
 
 async function confirmDeleteAll() {
   if (!deleteAllDialog.value?.open) return
   deleteAllDialog.value.close()
-  await sweepWorkspace('delete')
+  await sweepWorkspace(deleteScope.value === 'archive' ? 'purge-archive' : 'delete')
 }
 
 function deleteBoardItems(targets: DemoTopic[], standaloneTargets: DemoNote[]) {
@@ -330,10 +332,10 @@ function deleteBoardItems(targets: DemoTopic[], standaloneTargets: DemoNote[]) {
   renamingTopicId.value = ''
 }
 
-async function sweepWorkspace(mode: 'archive' | 'delete') {
-  if (!loaded.value || cleanupRunning.value || wormholeOpen.value || blackHoleActive.value || gathering.value || branchAnimating.value) return
-  const targets = [...(mode === 'delete' ? visibleTopics.value : clearableTopics.value)]
-  const standaloneTargets = [...(mode === 'delete' ? standaloneNotes : clearableStandaloneNotes.value)]
+async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
+  if (!loaded.value || cleanupRunning.value || wormholeOpen.value !== (mode === 'purge-archive') || blackHoleActive.value || gathering.value || branchAnimating.value) return
+  const targets = [...(mode === 'purge-archive' ? archivedTopics.value : mode === 'delete' ? visibleTopics.value : clearableTopics.value)]
+  const standaloneTargets = [...(mode === 'purge-archive' ? [] : mode === 'delete' ? standaloneNotes : clearableStandaloneNotes.value)]
   if (!targets.length && !standaloneTargets.length) return
 
   cleanupRunning.value = true
@@ -420,8 +422,9 @@ async function sweepWorkspace(mode: 'archive' | 'delete') {
       }
     }
 
-    if (mode === 'delete') {
+    if (mode === 'delete' || mode === 'purge-archive') {
       deleteBoardItems(targets, standaloneTargets)
+      if (mode === 'purge-archive') forgetArchivedTopics(new Set(targets.map(topic => topic.id)))
     } else {
       archiveCompleted(completed)
       if (standaloneTargets.length) {
@@ -430,11 +433,11 @@ async function sweepWorkspace(mode: 'archive' | 'delete') {
         standaloneNotes.splice(0, standaloneNotes.length, ...standaloneNotes.filter(note => !removedIds.has(note.id)))
       }
     }
-    const remainingNotes = [...visibleTopics.value.flatMap(topic => topic.notes), ...standaloneNotes]
+    const remainingNotes = [...shownTopics.value.flatMap(topic => topic.notes), ...shownStandaloneNotes.value]
     if (activeNote.value && !remainingNotes.includes(activeNote.value)) {
-      activeNote.value = visibleTopics.value[0]?.notes[0]
+      activeNote.value = shownTopics.value[0]?.notes[0]
     }
-    if (!visibleTopics.value.some(topic => topic.id === selectedTopicId.value)) selectedTopicId.value = ''
+    if (!shownTopics.value.some(topic => topic.id === selectedTopicId.value)) selectedTopicId.value = ''
   } finally {
     cleanupTween?.kill()
     cleanupTween = undefined
@@ -1255,9 +1258,14 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             </span>
           </div>
           <button v-if="!wormholeOpen && (shownTopics.length || standaloneNotes.length)" class="fit-button delete-all-button" type="button"
-            :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering" @click="openDeleteAllConfirmation"
+            :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering" @click="openDeleteAllConfirmation('board')"
             aria-label="Удалить все заметки и группы с доски">
             {{ cleanupRunning && cleanupMode === 'delete' ? 'Удаляем…' : 'Удалить' }}
+          </button>
+          <button v-if="wormholeOpen && archivedTopics.length" class="fit-button cleanup-button archive-cleanup-button" type="button"
+            :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering || !archivedTopics.length"
+            @click="openDeleteAllConfirmation('archive')" aria-label="Очистить архив безвозвратно">
+            {{ cleanupRunning && cleanupMode === 'purge-archive' ? 'Волна…' : 'Очистить' }}
           </button>
         </div>
       </div>
@@ -1285,11 +1293,12 @@ function toggleDesktop(panel: 'tree' | 'detail') {
     </div>
 
     <dialog ref="deleteAllDialog" class="delete-all-dialog" role="alertdialog" aria-labelledby="delete-all-title" aria-describedby="delete-all-description">
-      <h2 id="delete-all-title">Удалить все заметки?</h2>
-      <p id="delete-all-description">Действительно ли вы хотите удалить все заметки и группы с текущей доски? Они удалятся безвозвратно и не попадут в архив. Сохранённый архив останется.</p>
+      <h2 id="delete-all-title">{{ deleteScope === 'archive' ? 'Очистить архив?' : 'Удалить все заметки?' }}</h2>
+      <p v-if="deleteScope === 'archive'" id="delete-all-description">Действительно ли вы хотите очистить архив? Все заметки и группы в нём удалятся безвозвратно. Текущая доска останется.</p>
+      <p v-else id="delete-all-description">Действительно ли вы хотите удалить все заметки и группы с текущей доски? Они удалятся безвозвратно и не попадут в архив. Сохранённый архив останется.</p>
       <div class="delete-all-dialog-actions">
         <button type="button" autofocus @click="deleteAllDialog?.close()">Отмена</button>
-        <button type="button" class="delete-all-confirm" @click="confirmDeleteAll">Да, удалить всё</button>
+        <button type="button" class="delete-all-confirm" @click="confirmDeleteAll">{{ deleteScope === 'archive' ? 'Да, очистить архив' : 'Да, удалить всё' }}</button>
       </div>
     </dialog>
     <div v-if="imageOpen && activeNote?.image" class="image-overlay" @click.self="imageOpen = false" @keydown.esc="imageOpen = false">

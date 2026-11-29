@@ -34,5 +34,15 @@ export function useWormhole(userId?: number) {
     }
   }
 
-  return { visibleTopics, archivedTopics, archiveCompleted, storedLocally }
+  function forgetArchivedTopics(ids: ReadonlySet<string>) {
+    archived.value = new Set([...archived.value].filter(id => !ids.has(id)))
+    try {
+      localStorage.setItem(key, JSON.stringify([...archived.value]))
+      storedLocally.value = true
+    } catch {
+      storedLocally.value = false
+    }
+  }
+
+  return { visibleTopics, archivedTopics, archiveCompleted, forgetArchivedTopics, storedLocally }
 }

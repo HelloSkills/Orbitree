@@ -500,6 +500,7 @@
 .cleanup-button { border-color: color-mix(in srgb, var(--success) 65%, var(--border)); color: var(--success) !important; }
 .cleanup-button:not(:disabled):hover { box-shadow: 0 0 16px color-mix(in srgb, var(--success) 26%, transparent); }
 .cleanup-button:disabled { cursor: default; opacity: .42; }
+.archive-cleanup-button, .archive-cleanup-button:disabled { opacity: 1; box-shadow: 0 0 16px color-mix(in srgb, var(--success) 26%, transparent); }
 .graph-actions .cleanup-button, .graph-actions .delete-all-button { width: 108px; flex-shrink: 0; }
 .delete-all-button { border-color: color-mix(in srgb, #ef5868 65%, var(--border)); color: #ef7885 !important; opacity: .42; transition: opacity 180ms ease, box-shadow 180ms ease; }
 .delete-all-button:not(:disabled):hover, .delete-all-button:not(:disabled):focus-visible { opacity: 1; box-shadow: 0 0 16px #ef586842; }
