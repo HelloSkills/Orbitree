@@ -1214,7 +1214,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           <i v-for="particle in cleanupParticles" :key="particle.id" class="cleanup-particle"
             :style="{ left: `${particle.x}px`, top: `${particle.y}px`, width: `${particle.size}px`, height: `${particle.size}px`, color: particle.color, background: particle.color, '--particle-x': `${particle.dx}px`, '--particle-y': `${particle.dy}px`, '--particle-duration': `${particle.duration}ms` }"></i>
         </div>
-        <div v-if="!shownTopics.length && !blackHoleActive" class="graph-empty">
+        <div v-if="!shownTopics.length && !shownStandaloneNotes.length && !blackHoleActive" class="graph-empty">
           {{ wormholeOpen ? 'Здесь появятся завершённые группы' : 'Дважды нажмите на поле, чтобы создать заметку' }}
         </div>
         <form v-if="draft" class="graph-create-draft" :style="{ left: `${draft.screen.x}px`, top: `${draft.screen.y}px` }"
