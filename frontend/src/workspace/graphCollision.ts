@@ -37,9 +37,6 @@ export function separateGraphBoxes<T extends GraphBox>(
       const a = boxes[i]
       for (let j = i + 1; j < boxes.length; j++) {
         const b = boxes[j]
-        const sameGroup = a.group && a.group === b.group
-        const groupChildPair = sameGroup && (a.id === a.group || b.id === b.group)
-        if (groupChildPair) continue
         const dx = b.x + b.width / 2 - a.x - a.width / 2
         const dy = b.y + b.height / 2 - a.y - a.height / 2
         const halfWidth = (a.width + b.width) / 2 + gap

@@ -7,7 +7,6 @@ export interface FieldBox extends GraphBox {
 const fieldRange = 76
 
 function contact(a: FieldBox, b: FieldBox) {
-  if (a.group === b.group) return
   const dx = b.x + b.width / 2 - a.x - a.width / 2
   const dy = b.y + b.height / 2 - a.y - a.height / 2
   const gapX = Math.abs(dx) - (a.width + b.width) / 2

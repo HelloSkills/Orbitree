@@ -670,8 +670,7 @@ export function useWorkspaceGraph(
     stopPhysics()
     draggingId.value = node.id
     const topic = topics.find(item => item.id === node.id || item.notes.some(note => note.id === node.id))
-    if (!topic) return
-    if (expanded.has(topic.id)) {
+    if (topic && expanded.has(topic.id)) {
       cancelBranch(topic)
       for (const note of topic.notes) {
         opacities.set(note.id, 1)
