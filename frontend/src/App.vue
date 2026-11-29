@@ -21,6 +21,14 @@ const { profile, status, errorMessage, login } = useTelegramLogin(initData)
 </template>
 
 <style>
+html, body, #app {
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+}
+
+html, body { overflow-x: clip; }
+
 body {
   margin: 0;
   font-family: system-ui, sans-serif;

@@ -1,4 +1,5 @@
 .workspace {
+  --panel-width: clamp(276px, 25vw, 344px);
   --accent: light-dark(#6945ba, #b8a5fc);
   --secondary: #8266bd; --ink: #6945ba; --primary: #b8a5fc;
   --dark-tint: #23203b; --light-tint: #eaeaf4;
@@ -23,6 +24,10 @@
   --nebula-core: #23203b; --nebula-mid: #15182b;
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  overflow-x: clip;
   height: var(--tg-viewport-stable-height, 100dvh);
   min-height: 300px;
   background: var(--surface);
@@ -31,12 +36,18 @@
 }
 .workspace button { box-sizing: border-box; font: inherit; line-height: 20px; color: inherit; cursor: pointer; }
 .workspace button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.workspace-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
+.workspace-bar { display: flex; flex: 0 0 auto; box-sizing: border-box; width: 100%; min-width: 0; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
 .workspace-brand { display: flex; align-items: baseline; gap: 9px; font-weight: 650; }
 .brand-mark { align-self: center; color: var(--accent); font-size: 20px; transform: translateY(-6px); }
 .brand-name, .workspace-demo { line-height: 1; }
 .workspace-demo, .panel-title, .tree-count { color: var(--muted); font-size: 12px; }
-.workspace-actions { display: flex; align-items: center; gap: 6px; }
+.workspace-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
+.panel-control { display: inline-flex; box-sizing: border-box; height: 42px; align-items: stretch; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.workspace .panel-control > button { box-sizing: border-box; height: 40px; min-height: 40px; padding-block: 0; border: 0; border-radius: 0; background: transparent; }
+.workspace .panel-trigger, .workspace .mobile-panel-trigger { flex: 1; padding-inline: 11px; }
+.workspace .panel-control > .panel-pin { display: grid; flex: 0 0 36px; place-items: center; padding: 8px; color: var(--muted); border-left: 1px solid color-mix(in srgb, var(--muted) 24%, transparent); }
+.workspace .panel-pin svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.workspace .panel-pin[aria-pressed="true"] { color: var(--accent); background: var(--active); }
 .workspace-actions button, .fit-button, .complete-button, .image-overlay button, .appearance-trigger {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 42px; padding: 8px 12px; text-align: center;
@@ -45,10 +56,18 @@
 .workspace-actions button[aria-pressed="true"] { background: var(--active); border-color: var(--border); }
 .mobile-actions { display: none; }
 .workspace-grid { position: relative; display: flex; flex: 1; min-height: 0; }
-.workspace-tree, .workspace-detail { box-sizing: border-box; overflow: auto; padding: 16px; }
-.workspace-tree { flex: 0 0 clamp(276px, 25vw, 344px); min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; border-right: 1px solid var(--border); }
-.workspace-detail { flex: 0 0 420px; }
-.workspace-detail { border-left: 1px solid var(--border); }
+.workspace-tree, .workspace-detail {
+  position: absolute; z-index: 15; inset-block: 0; box-sizing: border-box; width: var(--panel-width); overflow: auto; padding: 16px;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: transform 280ms cubic-bezier(.22,.75,.25,1), opacity 280ms cubic-bezier(.22,.75,.25,1), visibility 0s linear 280ms;
+  background: var(--surface); box-shadow: 0 10px 28px #0005;
+}
+.workspace-tree { left: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; border-right: 1px solid var(--border); transform: translateX(calc(-100% - 12px)); }
+.workspace-detail { right: 0; border-left: 1px solid var(--border); transform: translateX(calc(100% + 12px)); }
+.workspace[data-tree-open="true"] .workspace-tree,
+.workspace[data-detail-open="true"] .workspace-detail {
+  opacity: 1; visibility: visible; pointer-events: auto; transform: translateX(0); transition-delay: 0s;
+}
 .workspace-graph { position: relative; flex: 1; min-width: 0; background-color: var(--graph-canvas, var(--canvas)); }
 .panel-title { margin-bottom: 14px; line-height: 18px; text-align: center; }
 .tree-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
@@ -209,7 +228,7 @@
   transition: opacity 220ms ease, transform 220ms ease, border-color 220ms ease, background-color 220ms ease, color 220ms ease;
 }
 .workspace button.topic-add-note svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.vue-flow__node:hover .topic-add-note, .vue-flow__node:focus-within .topic-add-note { opacity: 1; transform: translateX(-50%) scale(1); pointer-events: auto; }
+.vue-flow__node:hover .topic-add-note, .vue-flow__node .topic-add-note:focus-visible { opacity: 1; transform: translateX(-50%) scale(1); pointer-events: auto; }
 .workspace button.topic-add-note:hover, .workspace button.topic-add-note:focus-visible {
   border-color: var(--success); background: color-mix(in srgb, var(--success) 12%, var(--surface)); color: var(--success);
 }
@@ -274,11 +293,11 @@
 .note-node-shell:has(.note-node.attachment) .note-completion-action { right: -10px; bottom: -10px; }
 .note-node-shell:has(.note-node.attachment) .note-delete-action { left: -10px; bottom: -10px; }
 .workspace .vue-flow__node:hover .topic-delete-action,
-.workspace .vue-flow__node:focus-within .topic-delete-action { opacity: 1; pointer-events: auto; transform: translateX(-50%) scale(1); }
+.workspace .vue-flow__node .topic-delete-action:focus-visible { opacity: 1; pointer-events: auto; transform: translateX(-50%) scale(1); }
 .workspace-graph .vue-flow__node.dragging .topic-add-note,
 .workspace-graph .vue-flow__node.dragging .topic-delete-action { transition: none; }
 .workspace .note-node-shell:hover .note-delete-action,
-.workspace .note-node-shell:focus-within .note-delete-action { opacity: 1; pointer-events: auto; transform: scale(1); }
+.workspace .note-node-shell .note-delete-action:focus-visible { opacity: 1; pointer-events: auto; transform: scale(1); }
 .workspace button.node-delete-action:hover { border-color: #c85c67; color: #c85c67; }
 .tree-completion { color: var(--success); animation: topic-check-in 260ms ease 760ms both; }
 @keyframes topic-ring-trace { to { stroke-dashoffset: 0; } }
@@ -297,7 +316,7 @@
   transition: opacity 180ms ease, transform 220ms cubic-bezier(.16,1,.3,1), background-color 180ms ease, color 180ms ease;
 }
 .workspace .note-node-shell:hover .note-link-action,
-.workspace .note-node-shell:focus-within .note-link-action { opacity: 1; pointer-events: auto; transform: translateX(-50%) scale(1); }
+.workspace .note-node-shell .note-link-action:focus-visible { opacity: 1; pointer-events: auto; transform: translateX(-50%) scale(1); }
 .workspace button.note-link-action:hover, .workspace button.note-link-action:focus-visible { background: var(--active); color: var(--success); }
 .workspace button.note-unlink-action { color: var(--secondary); border-color: var(--secondary); }
 .workspace button.note-unlink-action:hover, .workspace button.note-unlink-action:focus-visible { color: var(--accent); border-color: var(--accent); }
@@ -333,8 +352,9 @@
   0% { opacity: .8; transform: scale(.94); }
   100% { opacity: 0; transform: scale(1.16); }
 }
+.workspace-graph .topic-node { cursor: pointer; }
+.workspace-graph .note-node-shell { cursor: grab; }
 .workspace-graph .topic-node, .workspace-graph .note-node-shell {
-  cursor: grab;
   transform: translate3d(0, 0, 0);
   will-change: transform;
 }
@@ -364,6 +384,7 @@
   .workspace button.tree-rename-topic, .workspace button.tree-delete-topic { opacity: 1; transform: none; }
   .workspace button.note-completion-action { font-size: 11px; opacity: 1; pointer-events: auto; transform: scale(1); }
   .workspace button.node-delete-action { opacity: 1; pointer-events: auto; transform: scale(1); }
+  .workspace button.topic-delete-action { transform: translateX(-50%) scale(1); }
 }
 .workspace .vue-flow__node:focus-within { z-index: 10 !important; }
 @media (hover: hover) { .workspace .vue-flow__node:hover { z-index: 10 !important; } }
@@ -476,12 +497,23 @@
 @media (max-width: 1020px) {
   .desktop-actions { display: none; }
   .mobile-actions { display: flex; }
-  .workspace-tree, .workspace-detail { position: absolute; z-index: 15; inset-block: 0; width: min(340px, 100%); background: var(--surface); }
-  .workspace-tree { left: 0; }
-  .workspace-detail { right: 0; }
+  .workspace-tree, .workspace-detail { width: min(340px, calc(100vw - 48px)); }
+  .workspace-tree { left: 0; transform: translateX(calc(-100% - 12px)); }
+  .workspace-detail { right: 0; transform: translateX(calc(100% + 12px)); }
   .workspace:not([data-mobile-panel="tree"]) .workspace-tree,
-  .workspace:not([data-mobile-panel="detail"]) .workspace-detail { display: none; }
+  .workspace:not([data-mobile-panel="detail"]) .workspace-detail {
+    opacity: 0; visibility: hidden; pointer-events: none; transform: translateX(calc(-100% - 12px));
+    transition-delay: 0s, 0s, 280ms;
+  }
+  .workspace[data-mobile-panel="detail"] .workspace-detail { transform: translateX(calc(100% + 12px)); }
+  .workspace[data-mobile-panel="tree"] .workspace-tree,
+  .workspace[data-mobile-panel="detail"] .workspace-detail {
+    opacity: 1; visibility: visible; pointer-events: auto; transform: translateX(0);
+    transition-delay: 0s;
+  }
   .workspace-actions button, .fit-button, .complete-button { min-height: 40px; }
+  .panel-control { height: 40px; }
+  .workspace .panel-control > button { height: 38px; min-height: 38px; }
 }
 @media (hover: none) {
   .workspace button.topic-add-note { opacity: 1; transform: translateX(-50%) scale(1); pointer-events: auto; }

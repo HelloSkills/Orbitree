@@ -66,6 +66,11 @@ const savedViews: { main?: ViewportTransform; wormhole?: ViewportTransform } = {
 const treeVisible = ref(true)
 const detailVisible = ref(true)
 const mobilePanel = ref<'graph' | 'tree' | 'detail'>('graph')
+const treePinned = ref(false)
+const detailPinned = ref(false)
+let detailDismissedOnPointer = false
+const detailDismissedClicks = new WeakSet<Event>()
+let recentNodePointer: { x: number; y: number; at: number } | undefined
 const imageOpen = ref(false)
 const cleanupRunning = ref(false)
 const cleanupWaveVisible = ref(false)
@@ -133,6 +138,8 @@ const { offset: breathingOffset } = useGraphBreathing(
 function handleGraphPointer(event: PointerEvent) {
   if (cleanupRunning.value) { event.stopPropagation(); return }
   pendingTopicPointer = undefined
+  const nodeTarget = event.target instanceof Element ? event.target.closest('.vue-flow__node') : null
+  if (event.button === 0 && nodeTarget) recentNodePointer = { x: event.clientX, y: event.clientY, at: Date.now() }
   if (event.target instanceof Element && event.target.closest('.note-link-action')) return
   if (event.button === 0 && event.target instanceof Element) {
     const topicButton = event.target.closest<HTMLButtonElement>('.topic-node')
@@ -669,7 +676,21 @@ function redoDelete() {
 }
 
 function handleGraphDoubleClick(event: MouseEvent) {
-  if (cleanupRunning.value || !(event.target instanceof Element) || !event.target.closest('.vue-flow__pane')) return
+  if (cleanupRunning.value || !(event.target instanceof Element)) return
+  if (branchAnimating.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    return
+  }
+  const firstClickWasOnSameNode = recentNodePointer
+    && Date.now() - recentNodePointer.at <= 500
+    && Math.hypot(event.clientX - recentNodePointer.x, event.clientY - recentNodePointer.y) <= 24
+  if (event.target.closest('.vue-flow__node') || firstClickWasOnSameNode) {
+    event.preventDefault()
+    event.stopPropagation()
+    return
+  }
+  if (!event.target.closest('.vue-flow__pane')) return
   event.preventDefault()
   void beginCreate('note', undefined, event, false)
 }
@@ -772,12 +793,15 @@ async function toggleWormhole() {
   if (boxes.length && width && height) void flow.setViewport(frameGather(boxes, 'end', width, height, 1.1))
 }
 
-function selectNote(note: DemoNote, expandParent = true) {
+function selectNote(note: DemoNote, expandParent = true, event?: MouseEvent) {
+  const keepDetailClosed = event ? detailDismissedClicks.has(event) : false
   activeNote.value = note
   selectedTopicId.value = ''
   if (expandParent && activeTopic.value) expanded.add(activeTopic.value.id)
-  detailVisible.value = true
-  mobilePanel.value = 'detail'
+  if (!keepDetailClosed) {
+    detailVisible.value = true
+    mobilePanel.value = 'detail'
+  }
 }
 
 function cameraTransition(duration: number): TransitionOptions {
@@ -793,9 +817,9 @@ function showWholeGraph() {
   void fitView({ padding: 0.2, maxZoom: 1.1, ...cameraTransition(820) })
 }
 
-async function selectNoteFromTree(note: DemoNote) {
+async function selectNoteFromTree(note: DemoNote, event: MouseEvent) {
   cancelGather()
-  selectNote(note)
+  selectNote(note, true, event)
   await nextTick()
   const node = findNode(note.id)
   const target = noteTarget(note.id) ?? node?.position
@@ -821,9 +845,41 @@ function toggleComplete() {
 }
 
 function togglePanel(panel: 'tree' | 'detail') {
-  if (panel === 'tree') treeVisible.value = mobilePanel.value !== panel || !treeVisible.value
-  else detailVisible.value = mobilePanel.value !== panel || !detailVisible.value
+  if (panel === 'tree') treeVisible.value = true
+  else detailVisible.value = true
   mobilePanel.value = mobilePanel.value === panel ? 'graph' : panel
+}
+
+function togglePanelPin(panel: 'tree' | 'detail') {
+  if (panel === 'tree') treePinned.value = !treePinned.value
+  else detailPinned.value = !detailPinned.value
+}
+
+function handleWorkspaceGridPointer(event: PointerEvent) {
+  if (!(event.target instanceof Element)) return
+  const target = event.target
+  detailDismissedOnPointer = false
+  if (isMobileWorkspace()) {
+    if (mobilePanel.value === 'tree' && !treePinned.value && !target.closest('.workspace-tree')) {
+      mobilePanel.value = 'graph'
+    } else if (mobilePanel.value === 'detail' && !detailPinned.value && !target.closest('.workspace-detail')) {
+      mobilePanel.value = 'graph'
+      detailDismissedOnPointer = Boolean(target.closest('.note-node, .tree-note'))
+    }
+    return
+  }
+  if (treeVisible.value && !treePinned.value && !target.closest('.workspace-tree')) treeVisible.value = false
+  if (detailVisible.value && !detailPinned.value && !target.closest('.workspace-detail')) {
+    detailVisible.value = false
+    detailDismissedOnPointer = Boolean(target.closest('.note-node, .tree-note'))
+  }
+}
+
+function handleWorkspaceGridClickCapture(event: MouseEvent) {
+  if (detailDismissedOnPointer && event.target instanceof Element && event.target.closest('.note-node, .tree-note')) {
+    detailDismissedClicks.add(event)
+  }
+  detailDismissedOnPointer = false
 }
 
 function toggleDesktop(panel: 'tree' | 'detail') {
@@ -834,7 +890,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
 </script>
 
 <template>
-  <div class="workspace" :class="{ 'cleanup-running': cleanupRunning }" :data-mobile-panel="mobilePanel" :data-theme="theme" :data-palette="palette" :data-wormhole="wormholeOpen">
+  <div class="workspace" :class="{ 'cleanup-running': cleanupRunning }" :data-mobile-panel="mobilePanel" :data-tree-open="treeVisible" :data-detail-open="detailVisible" :data-theme="theme" :data-palette="palette" :data-wormhole="wormholeOpen">
     <div class="workspace-bar">
       <div class="workspace-brand"><span class="brand-name">Orbitree</span><span v-if="wormholeOpen || userName" class="workspace-demo">{{ wormholeOpen ? 'Архив' : `@${userName}` }}</span></div>
       <div class="workspace-tools">
@@ -846,12 +902,36 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         </button>
       </div>
       <div class="workspace-actions desktop-actions">
-        <button :aria-pressed="treeVisible" @click="toggleDesktop('tree')">Дерево</button>
-        <button :aria-pressed="detailVisible" @click="toggleDesktop('detail')">Заметка</button>
+        <div class="panel-control">
+          <button class="panel-trigger" :aria-pressed="treeVisible" @click="toggleDesktop('tree')">Дерево</button>
+          <button class="panel-pin" type="button" :aria-pressed="treePinned" :aria-label="treePinned ? 'Открепить дерево' : 'Закрепить дерево'"
+            :title="treePinned ? 'Открепить дерево' : 'Закрепить дерево'" @click.stop="togglePanelPin('tree')">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v6l2 2v2H6v-2l2-2V3Z" /><path d="M12 13v8" /></svg>
+          </button>
+        </div>
+        <div class="panel-control">
+          <button class="panel-trigger" :aria-pressed="detailVisible" @click="toggleDesktop('detail')">Заметка</button>
+          <button class="panel-pin" type="button" :aria-pressed="detailPinned" :aria-label="detailPinned ? 'Открепить заметку' : 'Закрепить заметку'"
+            :title="detailPinned ? 'Открепить заметку' : 'Закрепить заметку'" @click.stop="togglePanelPin('detail')">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v6l2 2v2H6v-2l2-2V3Z" /><path d="M12 13v8" /></svg>
+          </button>
+        </div>
       </div>
       <div class="workspace-actions mobile-actions">
-        <button :aria-pressed="mobilePanel === 'tree'" @click="togglePanel('tree')">Дерево</button>
-        <button :aria-pressed="mobilePanel === 'detail'" @click="togglePanel('detail')">Заметка</button>
+        <div class="panel-control">
+          <button class="mobile-panel-trigger" :aria-pressed="mobilePanel === 'tree'" @click="togglePanel('tree')">Дерево</button>
+          <button class="panel-pin" type="button" :aria-pressed="treePinned" :aria-label="treePinned ? 'Открепить дерево' : 'Закрепить дерево'"
+            :title="treePinned ? 'Открепить дерево' : 'Закрепить дерево'" @click.stop="togglePanelPin('tree')">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v6l2 2v2H6v-2l2-2V3Z" /><path d="M12 13v8" /></svg>
+          </button>
+        </div>
+        <div class="panel-control">
+          <button class="mobile-panel-trigger" :aria-pressed="mobilePanel === 'detail'" @click="togglePanel('detail')">Заметка</button>
+          <button class="panel-pin" type="button" :aria-pressed="detailPinned" :aria-label="detailPinned ? 'Открепить заметку' : 'Закрепить заметку'"
+            :title="detailPinned ? 'Открепить заметку' : 'Закрепить заметку'" @click.stop="togglePanelPin('detail')">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v6l2 2v2H6v-2l2-2V3Z" /><path d="M12 13v8" /></svg>
+          </button>
+        </div>
       </div>
       <AppearanceSettings :theme="theme" :palette="palette" :background="background" :error="error"
         :chain-animation="chainAnimation" :edge-speed="edgeSpeed" :breathing="breathing" :breathing-strength="breathingStrength"
@@ -862,8 +942,8 @@ function toggleDesktop(panel: 'tree' | 'detail') {
       </div>
     </div>
 
-    <div class="workspace-grid">
-      <div v-show="treeVisible" class="workspace-tree">
+    <div class="workspace-grid" @pointerdown.capture="handleWorkspaceGridPointer" @click.capture="handleWorkspaceGridClickCapture">
+      <div class="workspace-tree">
         <div class="tree-panel-heading">
           <div class="panel-title">{{ wormholeOpen ? 'Завершённые группы' : 'Группы и заметки' }}</div>
           <div class="tree-panel-actions" role="group" aria-label="Управление раскрытием групп">
@@ -906,7 +986,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           </div>
           <div class="tree-branch" :class="{ open: expanded.has(topic.id) }" :inert="!expanded.has(topic.id)">
             <div class="tree-branch-inner">
-              <button v-for="note in topic.notes" :key="note.id" class="tree-note" :aria-pressed="activeNote?.id === note.id" @click="selectNoteFromTree(note)">
+              <button v-for="note in topic.notes" :key="note.id" class="tree-note" :aria-pressed="activeNote?.id === note.id" @click="selectNoteFromTree(note, $event)">
                 <span class="note-symbol" :class="{ 'is-completed': noteIsComplete(note.id) }">{{ noteIsComplete(note.id) ? '✓' : note.image ? '▧' : '·' }}</span>
                 <span class="tree-note-label">{{ note.title }}</span>
               </button>
@@ -919,7 +999,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             <span>Одиночные заметки</span>
             <span class="tree-count">{{ standaloneNotes.length }}</span>
           </div>
-          <button v-for="note in standaloneNotes" :key="note.id" class="tree-note" :aria-pressed="activeNote?.id === note.id" @click="selectNoteFromTree(note)">
+          <button v-for="note in standaloneNotes" :key="note.id" class="tree-note" :aria-pressed="activeNote?.id === note.id" @click="selectNoteFromTree(note, $event)">
             <span class="note-symbol">{{ note.image ? '▧' : '·' }}</span><span class="tree-note-label">{{ note.title }}</span>
           </button>
         </section>
@@ -942,7 +1022,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             <Handle type="source" :position="Position.Right" class="graph-handle" />
             <div class="topic-node-shell" :class="{ 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
               <button class="topic-node" :class="{ 'topic-completed': completedTopics.has(data.id), 'topic-selected': selectedTopicId === data.id, 'link-drop-target': noteLinkDrag?.targetId === data.id, 'linked-flash': recentlyLinkedTopicId === data.id }"
-                :data-topic-id="data.id" :aria-expanded="expanded.has(data.id)" @click.stop.prevent
+                :data-topic-id="data.id" :aria-expanded="expanded.has(data.id)" @click.stop.prevent @dblclick.stop.prevent
                 @keydown.enter.prevent.stop="toggleTopicFromKeyboard(data.id)" @keydown.space.prevent.stop="toggleTopicFromKeyboard(data.id)">
                 <span class="topic-text">
                   <span class="topic-label" :style="topicTitleStyle(data.title)">{{ data.title }}</span>
@@ -975,7 +1055,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             <Handle type="target" :position="Position.Left" class="graph-handle" />
             <div class="note-node-shell" :class="{ 'link-source-active': noteLinkDrag?.noteId === data.id, 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
               <button class="note-node" :class="{ attachment: data.image, selected: activeNote?.id === data.id, completed: noteIsComplete(data.id) }"
-                :aria-pressed="activeNote?.id === data.id" @click="canClickNode(data.id) && selectNote(data)">
+                :aria-pressed="activeNote?.id === data.id" @click="canClickNode(data.id) && selectNote(data, true, $event)" @dblclick.stop.prevent>
                 <span class="note-text">
                   <span v-if="data.image && !noteIsComplete(data.id)" class="note-symbol">▧</span>
                   <span class="node-label">{{ data.title }}</span>
@@ -1064,7 +1144,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         </div>
       </div>
 
-      <div v-if="activeNote" v-show="detailVisible" class="workspace-detail">
+      <div v-if="activeNote" class="workspace-detail">
         <div v-if="activeTopic && renamingTopicId === activeTopic.id && topicRenameSurface === 'detail'" class="panel-title">
           <input v-model="topicTitleDraft" class="detail-topic-rename-input" :aria-label="`Название группы ${activeTopic.title}`"
             maxlength="180" @keydown.enter.stop.prevent="saveTopicRename(activeTopic)"
