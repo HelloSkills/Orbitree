@@ -23,7 +23,7 @@ import './workspace.css'
 import './graph-palettes.css'
 
 const props = defineProps<{ userId?: number; userName?: string; initData?: string }>()
-const { visibleTopics, archivedTopics, archiveCompleted, forgetArchivedTopics, storedLocally } = useWormhole(props.userId)
+const { visibleTopics, archivedTopics, visibleStandaloneNotes, archivedStandaloneNotes, archivedCount, archiveCompleted, forgetArchivedItems, storedLocally } = useWormhole(props.userId)
 const {
   theme, palette, background, error, chainAnimation, edgeSpeed, breathing, breathingStrength,
   magneticField, setTheme, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
@@ -48,7 +48,7 @@ const { completed, savedPositions, saveError, loaded, treePreferences } = useWor
 const treeOrder = useTreeOrder(treePreferences)
 const treeTopics = computed(() => treeOrder.sort(shownTopics.value, 'topics'))
 const treeNotes = computed(() => new Map(shownTopics.value.map(topic => [topic.id, treeOrder.sort(topic.notes, `topic:${topic.id}`)])))
-const treeStandaloneNotes = computed(() => treeOrder.sort(standaloneNotes, 'standalone'))
+const treeStandaloneNotes = computed(() => treeOrder.sort(shownStandaloneNotes.value, 'standalone'))
 type DeletedEntry =
   | { kind: 'topic'; topic: DemoTopic; index: number; completedIds: string[]; activeNoteId?: string; selectedTopicId: string }
   | { kind: 'note'; topicId: string; note: DemoNote; index: number; wasCompleted: boolean; activeNoteId?: string; selectedTopicId: string }
@@ -59,16 +59,17 @@ const completedTopics = computed(() => new Set(
   [...archivedTopics.value, ...topics.filter(topic => topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id)))].map(topic => topic.id),
 ))
 const clearableTopics = computed(() => visibleTopics.value.filter(topic => topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id))))
-const clearableStandaloneNotes = computed(() => standaloneNotes.filter(note => completed.has(note.id)))
+const clearableStandaloneNotes = computed(() => visibleStandaloneNotes.value.filter(note => completed.has(note.id)))
 const activeNote = ref<DemoNote | undefined>(visibleTopics.value[0]?.notes[0])
 watch(loaded, ready => {
   if (!ready) return
   const id = activeNote.value?.id
-  activeNote.value = topics.flatMap(topic => topic.notes).find(note => note.id === id) ?? visibleTopics.value[0]?.notes[0]
+  activeNote.value = [...visibleTopics.value.flatMap(topic => topic.notes), ...visibleStandaloneNotes.value].find(note => note.id === id)
+    ?? visibleTopics.value[0]?.notes[0] ?? visibleStandaloneNotes.value[0]
 })
 const wormholeOpen = ref(false)
 const shownTopics = computed(() => wormholeOpen.value ? archivedTopics.value : visibleTopics.value)
-const shownStandaloneNotes = computed(() => wormholeOpen.value ? [] : standaloneNotes)
+const shownStandaloneNotes = computed(() => wormholeOpen.value ? archivedStandaloneNotes.value : visibleStandaloneNotes.value)
 const shownBackground = computed(() => wormholeOpen.value ? 'space' : background.value)
 const savedViews: { main?: ViewportTransform; wormhole?: ViewportTransform } = {}
 const treeVisible = ref(true)
@@ -300,7 +301,7 @@ function setAllTopicsExpanded(open: boolean) {
 
 function openDeleteAllConfirmation(scope: 'board' | 'archive' = 'board') {
   if (!loaded.value || cleanupRunning.value || wormholeOpen.value !== (scope === 'archive') || blackHoleActive.value || gathering.value || branchAnimating.value
-    || (scope === 'archive' ? !archivedTopics.value.length : !visibleTopics.value.length && !standaloneNotes.length)) return
+    || (scope === 'archive' ? !archivedCount.value : !visibleTopics.value.length && !visibleStandaloneNotes.value.length)) return
   createMenuOpen.value = false
   deleteScope.value = scope
   deleteAllDialog.value?.showModal()
@@ -335,7 +336,7 @@ function deleteBoardItems(targets: DemoTopic[], standaloneTargets: DemoNote[]) {
 async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
   if (!loaded.value || cleanupRunning.value || wormholeOpen.value !== (mode === 'purge-archive') || blackHoleActive.value || gathering.value || branchAnimating.value) return
   const targets = [...(mode === 'purge-archive' ? archivedTopics.value : mode === 'delete' ? visibleTopics.value : clearableTopics.value)]
-  const standaloneTargets = [...(mode === 'purge-archive' ? [] : mode === 'delete' ? standaloneNotes : clearableStandaloneNotes.value)]
+  const standaloneTargets = [...(mode === 'purge-archive' ? archivedStandaloneNotes.value : mode === 'delete' ? visibleStandaloneNotes.value : clearableStandaloneNotes.value)]
   if (!targets.length && !standaloneTargets.length) return
 
   cleanupRunning.value = true
@@ -424,18 +425,13 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
 
     if (mode === 'delete' || mode === 'purge-archive') {
       deleteBoardItems(targets, standaloneTargets)
-      if (mode === 'purge-archive') forgetArchivedTopics(new Set(targets.map(topic => topic.id)))
+      if (mode === 'purge-archive') forgetArchivedItems(new Set([...targets.map(topic => topic.id), ...standaloneTargets.map(note => note.id)]))
     } else {
       archiveCompleted(completed)
-      if (standaloneTargets.length) {
-        const removedIds = new Set(standaloneTargets.map(note => note.id))
-        standaloneTargets.forEach(note => completed.delete(note.id))
-        standaloneNotes.splice(0, standaloneNotes.length, ...standaloneNotes.filter(note => !removedIds.has(note.id)))
-      }
     }
     const remainingNotes = [...shownTopics.value.flatMap(topic => topic.notes), ...shownStandaloneNotes.value]
     if (activeNote.value && !remainingNotes.includes(activeNote.value)) {
-      activeNote.value = shownTopics.value[0]?.notes[0]
+      activeNote.value = shownTopics.value[0]?.notes[0] ?? shownStandaloneNotes.value[0]
     }
     if (!shownTopics.value.some(topic => topic.id === selectedTopicId.value)) selectedTopicId.value = ''
   } finally {
@@ -652,7 +648,7 @@ function applyDelete(entry: DeletedEntry) {
     if (index < 0) return
     standaloneNotes.splice(index, 1)
     completed.delete(entry.note.id)
-    if (activeNote.value?.id === entry.note.id) activeNote.value = standaloneNotes[index] ?? standaloneNotes[index - 1]
+    if (activeNote.value?.id === entry.note.id) activeNote.value = visibleStandaloneNotes.value[Math.min(index, visibleStandaloneNotes.value.length - 1)]
   }
 }
 
@@ -856,7 +852,7 @@ async function toggleWormhole() {
   savedViews[wormholeOpen.value ? 'wormhole' : 'main'] = flow.getViewport()
   const opening = !wormholeOpen.value
   wormholeOpen.value = opening
-  activeNote.value = shownTopics.value[0]?.notes[0]
+  activeNote.value = shownTopics.value[0]?.notes[0] ?? shownStandaloneNotes.value[0]
   imageOpen.value = false
   mobilePanel.value = 'graph'
   await nextTick()
@@ -991,9 +987,9 @@ function toggleDesktop(panel: 'tree' | 'detail') {
       <div class="workspace-tools">
       <div class="workspace-actions">
         <button type="button" class="wormhole-tab" :aria-pressed="wormholeOpen"
-          :disabled="blackHoleActive || (!wormholeOpen && archivedTopics.length === 0)" @click="toggleWormhole">
+          :disabled="blackHoleActive || (!wormholeOpen && archivedCount === 0)" @click="toggleWormhole">
           <span>{{ wormholeOpen ? 'К графу' : 'Архив' }}</span>
-          <span v-if="!wormholeOpen && archivedTopics.length" class="wormhole-tab-count">{{ archivedTopics.length }}</span>
+          <span v-if="!wormholeOpen && archivedCount" class="wormhole-tab-count">{{ archivedCount }}</span>
         </button>
       </div>
       <div class="workspace-actions desktop-actions">
@@ -1097,19 +1093,19 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             </div>
           </div>
         </div>
-        <section v-if="!wormholeOpen && standaloneNotes.length" class="tree-standalone" aria-label="Одиночные заметки">
+        <section v-if="shownStandaloneNotes.length" class="tree-standalone" aria-label="Одиночные заметки">
           <div class="tree-separator" role="separator" aria-orientation="horizontal"></div>
           <div class="tree-standalone-heading">
             <span>Одиночные заметки</span>
-            <span class="tree-count">{{ standaloneNotes.length }}</span>
+            <span class="tree-count">{{ shownStandaloneNotes.length }}</span>
           </div>
           <TreeNoteRow v-for="note in treeStandaloneNotes" :key="note.id" :note="note"
-            :active="activeNote?.id === note.id" :completed="noteIsComplete(note.id)" :pinned="treeOrder.isPinned(note.id)"
+            :active="activeNote?.id === note.id" :completed="noteIsComplete(note.id)" :pinned="treeOrder.isPinned(note.id)" :readonly="wormholeOpen"
             :class="treeOrder.rowClass(note.id)" @select="selectNoteFromTree(note, $event)" @pin="treeOrder.togglePin(note.id)"
             @rename="note.title = $event" @remove="removeNote(note)"
             @dragstart.stop="treeOrder.startDrag($event, 'standalone', note.id)" @dragend="treeOrder.endDrag"
             @dragover.stop="treeOrder.dragOver($event, 'standalone', note.id)"
-            @drop.stop="treeOrder.drop($event, standaloneNotes, 'standalone', note.id)" />
+            @drop.stop="treeOrder.drop($event, shownStandaloneNotes, 'standalone', note.id)" />
         </section>
       </div>
 
@@ -1215,7 +1211,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             :style="{ left: `${particle.x}px`, top: `${particle.y}px`, width: `${particle.size}px`, height: `${particle.size}px`, color: particle.color, background: particle.color, '--particle-x': `${particle.dx}px`, '--particle-y': `${particle.dy}px`, '--particle-duration': `${particle.duration}ms` }"></i>
         </div>
         <div v-if="!shownTopics.length && !shownStandaloneNotes.length && !blackHoleActive" class="graph-empty">
-          {{ wormholeOpen ? 'Здесь появятся завершённые группы' : 'Дважды нажмите на поле, чтобы создать заметку' }}
+          {{ wormholeOpen ? 'Здесь появятся завершённые группы и заметки' : 'Дважды нажмите на поле, чтобы создать заметку' }}
         </div>
         <form v-if="draft" class="graph-create-draft" :style="{ left: `${draft.screen.x}px`, top: `${draft.screen.y}px` }"
           @submit.prevent="commitDraft" @keydown.esc.stop.prevent="draft = undefined; draftImage = undefined">
@@ -1241,11 +1237,11 @@ function toggleDesktop(panel: 'tree' | 'detail') {
               <span>Двойной клик по полю — новая заметка. Ctrl+V — скриншот в выбранную группу или отдельную заметку.</span>
             </div>
           </div>
-          <button v-if="shownTopics.length" class="fit-button" @click="showWholeGraph">Весь граф</button>
+          <button v-if="shownTopics.length || shownStandaloneNotes.length" class="fit-button" @click="showWholeGraph">Весь граф</button>
           <button v-if="shownTopics.length" class="fit-button gather-button" :disabled="gathering" @click="gatherTopics" aria-label="Собрать темы">
             {{ gathering ? 'Собираем…' : 'Собрать' }}
           </button>
-          <div v-if="!wormholeOpen && (shownTopics.length || standaloneNotes.length)" class="cleanup-action"
+          <div v-if="!wormholeOpen && (shownTopics.length || shownStandaloneNotes.length)" class="cleanup-action"
             :tabindex="!clearableTopics.length && !clearableStandaloneNotes.length ? 0 : undefined"
             :aria-describedby="!clearableTopics.length && !clearableStandaloneNotes.length ? 'cleanup-tooltip' : undefined">
             <button class="fit-button cleanup-button" :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering || (!clearableTopics.length && !clearableStandaloneNotes.length)"
@@ -1257,13 +1253,13 @@ function toggleDesktop(panel: 'tree' | 'detail') {
               <span>Необходимо завершить хотя бы одну.</span>
             </span>
           </div>
-          <button v-if="!wormholeOpen && (shownTopics.length || standaloneNotes.length)" class="fit-button delete-all-button" type="button"
+          <button v-if="!wormholeOpen && (shownTopics.length || shownStandaloneNotes.length)" class="fit-button delete-all-button" type="button"
             :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering" @click="openDeleteAllConfirmation('board')"
             aria-label="Удалить все заметки и группы с доски">
             {{ cleanupRunning && cleanupMode === 'delete' ? 'Удаляем…' : 'Удалить' }}
           </button>
-          <button v-if="wormholeOpen && archivedTopics.length" class="fit-button cleanup-button archive-cleanup-button" type="button"
-            :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering || !archivedTopics.length"
+          <button v-if="wormholeOpen && archivedCount" class="fit-button cleanup-button archive-cleanup-button" type="button"
+            :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering || !archivedCount"
             @click="openDeleteAllConfirmation('archive')" aria-label="Очистить архив безвозвратно">
             {{ cleanupRunning && cleanupMode === 'purge-archive' ? 'Волна…' : 'Очистить' }}
           </button>

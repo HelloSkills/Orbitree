@@ -1,5 +1,5 @@
 import { computed, shallowRef } from 'vue'
-import { topics } from './demo'
+import { standaloneNotes, topics } from './demo'
 
 export function useWormhole(userId?: number) {
   const key = `orbitree:wormhole:${userId ?? 'browser'}`
@@ -18,11 +18,20 @@ export function useWormhole(userId?: number) {
     const topic = topics.find(item => item.id === id)
     return topic ? [topic] : []
   }))
+  const visibleStandaloneNotes = computed(() => standaloneNotes.filter(note => !archived.value.has(note.id)))
+  const archivedStandaloneNotes = computed(() => [...archived.value].reverse().flatMap(id => {
+    const note = standaloneNotes.find(item => item.id === id)
+    return note ? [note] : []
+  }))
+  const archivedCount = computed(() => archivedTopics.value.length + archivedStandaloneNotes.value.length)
 
   function archiveCompleted(completed: ReadonlySet<string>) {
     const next = new Set(archived.value)
     for (const topic of visibleTopics.value) {
       if (topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id))) next.add(topic.id)
+    }
+    for (const note of visibleStandaloneNotes.value) {
+      if (completed.has(note.id)) next.add(note.id)
     }
     if (next.size === archived.value.size) return
     archived.value = next
@@ -34,7 +43,7 @@ export function useWormhole(userId?: number) {
     }
   }
 
-  function forgetArchivedTopics(ids: ReadonlySet<string>) {
+  function forgetArchivedItems(ids: ReadonlySet<string>) {
     archived.value = new Set([...archived.value].filter(id => !ids.has(id)))
     try {
       localStorage.setItem(key, JSON.stringify([...archived.value]))
@@ -44,5 +53,5 @@ export function useWormhole(userId?: number) {
     }
   }
 
-  return { visibleTopics, archivedTopics, archiveCompleted, forgetArchivedTopics, storedLocally }
+  return { visibleTopics, archivedTopics, visibleStandaloneNotes, archivedStandaloneNotes, archivedCount, archiveCompleted, forgetArchivedItems, storedLocally }
 }
