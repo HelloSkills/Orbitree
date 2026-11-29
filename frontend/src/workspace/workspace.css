@@ -96,6 +96,41 @@
 .workspace button.tree-delete-topic:hover, .workspace button.tree-delete-topic:focus-visible { border-color: var(--border); background: var(--active); color: var(--text); }
 .workspace button.tree-delete-topic:hover, .workspace button.tree-delete-topic:focus-visible { border-color: color-mix(in srgb, #c85c67 45%, var(--border)); color: #c85c67; }
 .tree-rename-topic svg, .tree-delete-topic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tree-note-row { display: flex; align-items: center; gap: 2px; min-width: 0; border-radius: 8px; }
+.tree-note-row .tree-note { flex: 1; min-width: 0; width: auto; }
+.tree-note-row .tree-note-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tree-note-row:hover, .tree-note-row:focus-within { background: var(--hover); }
+.tree-topic-row, .tree-note-row { position: relative; gap: 2px; }
+.workspace .tree-topic-row .tree-topic { grid-template-columns: 14px minmax(0, 1fr) auto; gap: 4px; }
+.tree-topic-row .tree-topic-meta { display: flex; gap: 4px; width: auto; }
+.tree-topic-row .tree-topic-meta .tree-count { width: auto; min-width: 18px; }
+.tree-topic-row .tree-completion-slot:empty { display: none; }
+.workspace .tree-topic-row > .tree-rename-topic, .workspace .tree-topic-row > .tree-delete-topic,
+.workspace .tree-note-row > .tree-rename-topic, .workspace .tree-note-row > .tree-delete-topic,
+.workspace button.tree-pin-action {
+  display: grid; flex: 0 0 24px; place-items: center; width: 24px; height: 28px; padding: 5px;
+  border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted);
+  opacity: 0; transform: none; transition: opacity 160ms ease, color 160ms ease, background-color 160ms ease;
+}
+.tree-pin-action svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.workspace .tree-note-row > .tree-rename-topic svg, .workspace .tree-note-row > .tree-delete-topic svg,
+.workspace .tree-topic-row > .tree-rename-topic svg, .workspace .tree-topic-row > .tree-delete-topic svg { width: 14px; height: 14px; }
+.workspace .tree-topic-row:hover > button, .workspace .tree-topic-row:focus-within > button,
+.workspace .tree-note-row:hover > button, .workspace .tree-note-row:focus-within > button,
+.workspace button.tree-pin-action[aria-pressed="true"] { opacity: 1; }
+.workspace button.tree-pin-action[aria-pressed="true"] { color: var(--accent); }
+.workspace button.tree-pin-action:hover, .workspace button.tree-pin-action:focus-visible { color: var(--accent); background: var(--active); }
+.tree-topic-row[draggable="true"], .tree-note-row[draggable="true"] { cursor: grab; }
+.tree-row-dragging { opacity: .45; }
+.tree-drop-before::before, .tree-drop-after::after {
+  content: ''; position: absolute; z-index: 2; left: 0; right: 0; height: 2px; border-radius: 2px;
+  background: var(--accent); pointer-events: none;
+}
+.tree-drop-before::before { top: 0; }
+.tree-drop-after::after { bottom: 0; }
+@media (hover: none) {
+  .workspace .tree-topic-row > button, .workspace .tree-note-row > button { opacity: 1; }
+}
 .workspace button.detail-topic-title { display: block; width: 100%; padding: 0; border: 0; background: transparent; cursor: text; transition: color 160ms ease; }
 .workspace button.detail-topic-title:hover { color: var(--text); }
 .workspace input.tree-topic-rename-input {

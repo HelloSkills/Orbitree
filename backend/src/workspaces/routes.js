@@ -23,6 +23,15 @@ export async function registerWorkspaceRoutes(app, { botToken, workspaces }) {
         additionalProperties: false,
         properties: {
           topics: { type: 'array', maxItems: 1000 },
+          standaloneNotes: { type: 'array', maxItems: 20000 },
+          treePreferences: {
+            type: 'object', additionalProperties: false, required: ['pinned', 'order'],
+            properties: {
+              pinned: { type: 'array', maxItems: 21000, uniqueItems: true, items: { type: 'string' } },
+              order: { type: 'object', maxProperties: 1002,
+                additionalProperties: { type: 'array', maxItems: 21000, uniqueItems: true, items: { type: 'string' } } },
+            },
+          },
           completed: { type: 'array', maxItems: 20000, items: { type: 'string' } },
           positions: {
             type: 'object', maxProperties: 21000,

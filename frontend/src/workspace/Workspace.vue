@@ -8,6 +8,9 @@ import { useWorkspaceData } from './useWorkspaceData'
 import AppearanceSettings from './AppearanceSettings.vue'
 import ArcEdge from './ArcEdge.vue'
 import BlackHole from './BlackHole.vue'
+import TreeNoteRow from './TreeNoteRow.vue'
+import TreePin from './TreePin.vue'
+import { useTreeOrder } from './useTreeOrder'
 import { useAppearance } from './useAppearance'
 import { useGraphBreathing } from './useGraphBreathing'
 import { useBlackHole } from './useBlackHole'
@@ -41,7 +44,11 @@ const gridColor = computed(() => {
   } as const)[palette.value]
 })
 
-const { completed, savedPositions, saveError, loaded } = useWorkspaceData(props.userId, props.initData)
+const { completed, savedPositions, saveError, loaded, treePreferences } = useWorkspaceData(props.userId, props.initData)
+const treeOrder = useTreeOrder(treePreferences)
+const treeTopics = computed(() => treeOrder.sort(shownTopics.value, 'topics'))
+const treeNotes = computed(() => new Map(shownTopics.value.map(topic => [topic.id, treeOrder.sort(topic.notes, `topic:${topic.id}`)])))
+const treeStandaloneNotes = computed(() => treeOrder.sort(standaloneNotes, 'standalone'))
 type DeletedEntry =
   | { kind: 'topic'; topic: DemoTopic; index: number; completedIds: string[]; activeNoteId?: string; selectedTopicId: string }
   | { kind: 'note'; topicId: string; note: DemoNote; index: number; wasCompleted: boolean; activeNoteId?: string; selectedTopicId: string }
@@ -1004,8 +1011,12 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         </div>
         <div v-if="saveError" class="workspace-save-error" role="status">{{ saveError }}</div>
         <div v-if="wormholeOpen && !storedLocally" class="panel-title" role="status">Архив доступен только в текущем сеансе.</div>
-        <div v-for="topic in shownTopics" :key="topic.id" class="tree-group">
-          <div class="tree-topic-row">
+        <div v-for="topic in treeTopics" :key="topic.id" class="tree-group">
+          <div class="tree-topic-row" :class="treeOrder.rowClass(topic.id)" :data-topic-id="topic.id"
+            :draggable="!wormholeOpen && renamingTopicId !== topic.id"
+            @dragstart.stop="treeOrder.startDrag($event, 'topics', topic.id)" @dragend="treeOrder.endDrag"
+            @dragover.stop="treeOrder.dragOver($event, 'topics', topic.id)"
+            @drop.stop="treeOrder.drop($event, shownTopics, 'topics', topic.id)">
             <input v-if="renamingTopicId === topic.id && topicRenameSurface === 'tree'" v-model="topicTitleDraft" class="tree-topic-rename-input"
               :aria-label="`Название группы ${topic.title}`" maxlength="180" @keydown.enter.stop.prevent="saveTopicRename(topic)"
               @keydown.esc.stop.prevent="cancelTopicRename" @blur="saveTopicRename(topic)">
@@ -1019,6 +1030,8 @@ function toggleDesktop(panel: 'tree' | 'detail') {
                 </span>
               </span>
             </button>
+            <TreePin v-if="!wormholeOpen && renamingTopicId !== topic.id" :pinned="treeOrder.isPinned(topic.id)"
+              :title="`группу ${topic.title}`" @toggle="treeOrder.togglePin(topic.id)" />
             <button v-if="!wormholeOpen && !(renamingTopicId === topic.id && topicRenameSurface === 'tree')" type="button" class="tree-rename-topic"
               :aria-label="`Переименовать группу ${topic.title}`" title="Переименовать группу" @click="startRenameTopic(topic)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 4 4 4M4 20l4.5-1 11-11a2.12 2.12 0 0 0-3-3l-11 11L4 20Z" /></svg>
@@ -1031,10 +1044,13 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           </div>
           <div class="tree-branch" :class="{ open: expanded.has(topic.id) }" :inert="!expanded.has(topic.id)">
             <div class="tree-branch-inner">
-              <button v-for="note in topic.notes" :key="note.id" class="tree-note" :aria-pressed="activeNote?.id === note.id" @click="selectNoteFromTree(note, $event)">
-                <span class="note-symbol" :class="{ 'is-completed': noteIsComplete(note.id) }">{{ noteIsComplete(note.id) ? '✓' : note.image ? '▧' : '·' }}</span>
-                <span class="tree-note-label">{{ note.title }}</span>
-              </button>
+              <TreeNoteRow v-for="note in treeNotes.get(topic.id) ?? []" :key="note.id" :note="note"
+                :active="activeNote?.id === note.id" :completed="noteIsComplete(note.id)" :readonly="wormholeOpen"
+                :pinned="treeOrder.isPinned(note.id)" :class="treeOrder.rowClass(note.id)"
+                @select="selectNoteFromTree(note, $event)" @pin="treeOrder.togglePin(note.id)" @rename="note.title = $event" @remove="removeNote(note)"
+                @dragstart.stop="treeOrder.startDrag($event, `topic:${topic.id}`, note.id)" @dragend="treeOrder.endDrag"
+                @dragover.stop="treeOrder.dragOver($event, `topic:${topic.id}`, note.id)"
+                @drop.stop="treeOrder.drop($event, topic.notes, `topic:${topic.id}`, note.id)" />
             </div>
           </div>
         </div>
@@ -1044,9 +1060,13 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             <span>Одиночные заметки</span>
             <span class="tree-count">{{ standaloneNotes.length }}</span>
           </div>
-          <button v-for="note in standaloneNotes" :key="note.id" class="tree-note" :aria-pressed="activeNote?.id === note.id" @click="selectNoteFromTree(note, $event)">
-            <span class="note-symbol">{{ note.image ? '▧' : '·' }}</span><span class="tree-note-label">{{ note.title }}</span>
-          </button>
+          <TreeNoteRow v-for="note in treeStandaloneNotes" :key="note.id" :note="note"
+            :active="activeNote?.id === note.id" :completed="noteIsComplete(note.id)" :pinned="treeOrder.isPinned(note.id)"
+            :class="treeOrder.rowClass(note.id)" @select="selectNoteFromTree(note, $event)" @pin="treeOrder.togglePin(note.id)"
+            @rename="note.title = $event" @remove="removeNote(note)"
+            @dragstart.stop="treeOrder.startDrag($event, 'standalone', note.id)" @dragend="treeOrder.endDrag"
+            @dragover.stop="treeOrder.dragOver($event, 'standalone', note.id)"
+            @drop.stop="treeOrder.drop($event, standaloneNotes, 'standalone', note.id)" />
         </section>
       </div>
 
