@@ -859,10 +859,11 @@ function handleWorkspaceGridPointer(event: PointerEvent) {
   if (!(event.target instanceof Element)) return
   const target = event.target
   detailDismissedOnPointer = false
+  const clickedDifferentNote = target.closest('.note-node:not(.selected), .tree-note:not([aria-pressed="true"])')
   if (isMobileWorkspace()) {
     if (mobilePanel.value === 'tree' && !treePinned.value && !target.closest('.workspace-tree')) {
       mobilePanel.value = 'graph'
-    } else if (mobilePanel.value === 'detail' && !detailPinned.value && !target.closest('.workspace-detail')) {
+    } else if (mobilePanel.value === 'detail' && !detailPinned.value && !target.closest('.workspace-detail') && !clickedDifferentNote) {
       mobilePanel.value = 'graph'
       detailDismissedOnPointer = Boolean(target.closest('.note-node, .tree-note'))
     }
@@ -870,6 +871,7 @@ function handleWorkspaceGridPointer(event: PointerEvent) {
   }
   if (treeVisible.value && !treePinned.value && !target.closest('.workspace-tree')) treeVisible.value = false
   if (detailVisible.value && !detailPinned.value && !target.closest('.workspace-detail')) {
+    if (clickedDifferentNote) return
     detailVisible.value = false
     detailDismissedOnPointer = Boolean(target.closest('.note-node, .tree-note'))
   }
@@ -1053,9 +1055,9 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           </template>
           <template #node-note="{ data }">
             <Handle type="target" :position="Position.Left" class="graph-handle" />
-            <div class="note-node-shell" :class="{ 'link-source-active': noteLinkDrag?.noteId === data.id, 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
+            <div class="note-node-shell" :class="{ 'link-source-active': noteLinkDrag?.noteId === data.id, 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)" @click.capture="canClickNode(data.id) && selectNote(data, true, $event)">
               <button class="note-node" :class="{ attachment: data.image, selected: activeNote?.id === data.id, completed: noteIsComplete(data.id) }"
-                :aria-pressed="activeNote?.id === data.id" @click="canClickNode(data.id) && selectNote(data, true, $event)" @dblclick.stop.prevent>
+                :aria-pressed="activeNote?.id === data.id" @dblclick.stop.prevent>
                 <span class="note-text">
                   <span v-if="data.image && !noteIsComplete(data.id)" class="note-symbol">▧</span>
                   <span class="node-label">{{ data.title }}</span>
