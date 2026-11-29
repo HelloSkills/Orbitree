@@ -88,6 +88,7 @@ const topicTitleDraft = ref('')
 const draft = ref<{ kind: 'topic' | 'note'; topicId?: string; title: string; screen: XYPosition; position: XYPosition; openAfterCreate: boolean }>()
 const draftImage = ref<string>()
 let pendingTopicPointer: { id: string; pointerId: number; x: number; y: number } | undefined
+let pendingNotePointer: { note: DemoNote; pointerId: number; x: number; y: number; moved: boolean; dismissDetail: boolean } | undefined
 const noteLinkDrag = ref<{
   noteId: string
   pointerId: number
@@ -138,10 +139,21 @@ const { offset: breathingOffset } = useGraphBreathing(
 function handleGraphPointer(event: PointerEvent) {
   if (cleanupRunning.value) { event.stopPropagation(); return }
   pendingTopicPointer = undefined
+  pendingNotePointer = undefined
   const nodeTarget = event.target instanceof Element ? event.target.closest('.vue-flow__node') : null
   if (event.button === 0 && nodeTarget) recentNodePointer = { x: event.clientX, y: event.clientY, at: Date.now() }
   if (event.target instanceof Element && event.target.closest('.note-link-action')) return
   if (event.button === 0 && event.target instanceof Element) {
+    const noteButton = event.target.closest('.note-node')
+    const noteId = noteButton?.closest<HTMLElement>('.vue-flow__node')?.dataset.id
+    const note = noteId ? nodes.value.find(node => node.id === noteId)?.data as DemoNote | undefined : undefined
+    if (note) {
+      pendingNotePointer = {
+        note, pointerId: event.pointerId, x: event.clientX, y: event.clientY, moved: false,
+        dismissDetail: activeNote.value?.id === note.id && !detailPinned.value
+          && (isMobileWorkspace() ? mobilePanel.value === 'detail' : detailVisible.value),
+      }
+    }
     const topicButton = event.target.closest<HTMLButtonElement>('.topic-node')
     if (topicButton?.dataset.topicId) {
       pendingTopicPointer = { id: topicButton.dataset.topicId, pointerId: event.pointerId, x: event.clientX, y: event.clientY }
@@ -190,6 +202,10 @@ function startNoteLink(event: PointerEvent, note: DemoNote) {
 }
 
 function updateNoteLinkDrag(event: PointerEvent) {
+  if (pendingNotePointer?.pointerId === event.pointerId
+    && Math.hypot(event.clientX - pendingNotePointer.x, event.clientY - pendingNotePointer.y) > 24) {
+    pendingNotePointer.moved = true
+  }
   const drag = noteLinkDrag.value
   if (!drag || event.pointerId !== drag.pointerId) return
   const target = findLinkTarget(event.clientX, event.clientY)
@@ -201,11 +217,24 @@ function updateNoteLinkDrag(event: PointerEvent) {
 }
 
 function cancelNoteLinkDrag(event: PointerEvent) {
+  if (pendingNotePointer?.pointerId === event.pointerId) pendingNotePointer = undefined
   if (noteLinkDrag.value?.pointerId === event.pointerId) noteLinkDrag.value = undefined
 }
 
 function handleGraphPointerUp(event: PointerEvent) {
+  const pressedNote = pendingNotePointer
+  if (pressedNote?.pointerId === event.pointerId) pendingNotePointer = undefined
   if (cleanupRunning.value) return
+  if (pressedNote?.pointerId === event.pointerId && event.button === 0 && !pressedNote.moved
+    && !draggingId.value && !blackHoleActive.value
+    && Math.hypot(event.clientX - pressedNote.x, event.clientY - pressedNote.y) <= 24
+    && nodes.value.some(node => node.id === pressedNote.note.id)) {
+    selectNote(pressedNote.note)
+    if (pressedNote.dismissDetail) {
+      detailVisible.value = false
+      mobilePanel.value = 'graph'
+    }
+  }
   const linkDrag = noteLinkDrag.value
   if (linkDrag && event.pointerId === linkDrag.pointerId) {
     const target = findLinkTarget(event.clientX, event.clientY)
@@ -269,6 +298,7 @@ async function cleanCompletedGroups() {
   stopPhysics()
   createMenuOpen.value = false
   noteLinkDrag.value = undefined
+  pendingNotePointer = undefined
   cleanupParticles.value = []
   cleanupDissolvingIds.value = new Set()
 
@@ -766,6 +796,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('pointermove', updateNoteLinkDrag, true)
   window.removeEventListener('pointerup', handleGraphPointerUp, true)
   window.removeEventListener('pointercancel', cancelNoteLinkDrag, true)
+  pendingNotePointer = undefined
   noteLinkDrag.value = undefined
   if (linkFlashTimer) clearTimeout(linkFlashTimer)
 })
@@ -802,6 +833,12 @@ function selectNote(note: DemoNote, expandParent = true, event?: MouseEvent) {
     detailVisible.value = true
     mobilePanel.value = 'detail'
   }
+}
+
+function handleNoteClick(note: DemoNote, event: MouseEvent) {
+  // Pointer gestures are committed on pointerup even when hover changes the click target.
+  // Keyboard and assistive activation still use the native button click.
+  if (event.detail === 0 && canClickNode(note.id)) selectNote(note, true, event)
 }
 
 function cameraTransition(duration: number): TransitionOptions {
@@ -859,7 +896,13 @@ function handleWorkspaceGridPointer(event: PointerEvent) {
   if (!(event.target instanceof Element)) return
   const target = event.target
   detailDismissedOnPointer = false
-  const clickedDifferentNote = target.closest('.note-node:not(.selected), .tree-note:not([aria-pressed="true"])')
+  if (target.closest('.note-node')) {
+    if (isMobileWorkspace()) {
+      if (mobilePanel.value === 'tree' && !treePinned.value) mobilePanel.value = 'graph'
+    } else if (treeVisible.value && !treePinned.value) treeVisible.value = false
+    return
+  }
+  const clickedDifferentNote = target.closest('.tree-note:not([aria-pressed="true"])')
   if (isMobileWorkspace()) {
     if (mobilePanel.value === 'tree' && !treePinned.value && !target.closest('.workspace-tree')) {
       mobilePanel.value = 'graph'
@@ -1055,9 +1098,9 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           </template>
           <template #node-note="{ data }">
             <Handle type="target" :position="Position.Left" class="graph-handle" />
-            <div class="note-node-shell" :class="{ 'link-source-active': noteLinkDrag?.noteId === data.id, 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)" @click.capture="canClickNode(data.id) && selectNote(data, true, $event)">
+            <div class="note-node-shell" :class="{ 'link-source-active': noteLinkDrag?.noteId === data.id, 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
               <button class="note-node" :class="{ attachment: data.image, selected: activeNote?.id === data.id, completed: noteIsComplete(data.id) }"
-                :aria-pressed="activeNote?.id === data.id" @dblclick.stop.prevent>
+                :aria-pressed="activeNote?.id === data.id" @click="handleNoteClick(data, $event)" @dblclick.stop.prevent>
                 <span class="note-text">
                   <span v-if="data.image && !noteIsComplete(data.id)" class="note-symbol">▧</span>
                   <span class="node-label">{{ data.title }}</span>
