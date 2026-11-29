@@ -120,6 +120,32 @@ const {
 const allShownTopicsExpanded = computed(() => shownTopics.value.length > 0 && shownTopics.value.every(topic => expanded.has(topic.id)))
 const allShownTopicsCollapsed = computed(() => shownTopics.value.every(topic => !expanded.has(topic.id)))
 const { dimensions, findNode, fitView, setCenter, viewport } = flow
+const zoomControlMin = 0.45
+const zoomControlMax = 1.62
+const scalePercent = computed(() => Math.round(Math.max(0, Math.min(1,
+  (viewport.value.zoom - zoomControlMin) / (zoomControlMax - zoomControlMin),
+)) * 100))
+function setGraphScale(event: Event) {
+  applyGraphScale(Number((event.target as HTMLInputElement).value))
+}
+function applyGraphScale(percent: number) {
+  const zoom = zoomControlMin + (percent / 100) * (zoomControlMax - zoomControlMin)
+  const camera = flow.getViewport()
+  if (!camera.zoom || camera.zoom === zoom) return
+  cancelGather()
+  stopPhysics()
+  const centerX = dimensions.value.width / 2
+  const centerY = dimensions.value.height / 2
+  if (!centerX || !centerY) return
+  void flow.setViewport({
+    x: centerX - ((centerX - camera.x) / camera.zoom) * zoom,
+    y: centerY - ((centerY - camera.y) / camera.zoom) * zoom,
+    zoom,
+  })
+}
+function nudgeGraphScale(amount: number) {
+  applyGraphScale(Math.max(0, Math.min(100, scalePercent.value + amount)))
+}
 const {
   center: blackHoleCenter, pull: blackHolePull, active: blackHoleActive,
   press: pressBlackHole, blockAuxClick, offset: blackHoleOffset,
@@ -149,6 +175,7 @@ const { offset: breathingOffset } = useGraphBreathing(
 )
 
 function handleGraphPointer(event: PointerEvent) {
+  if (event.target instanceof Element && event.target.closest('.graph-controls')) return
   if (cleanupRunning.value) { event.stopPropagation(); return }
   pendingTopicPointer = undefined
   pendingNotePointer = undefined
@@ -933,6 +960,7 @@ function togglePanelPin(panel: 'tree' | 'detail') {
 function handleWorkspaceGridPointer(event: PointerEvent) {
   if (!(event.target instanceof Element)) return
   const target = event.target
+  if (target.closest('.graph-controls')) return
   detailDismissedOnPointer = false
   if (target.closest('.note-node')) {
     if (isMobileWorkspace()) {
@@ -1220,41 +1248,53 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           <input ref="draftInput" v-model="draft.title" maxlength="180" placeholder="Название" aria-label="Название" @blur="handleDraftBlur">
           <span>{{ draft.kind === 'note' ? (draftImage ? 'Enter — создать заметку · Esc — отменить' : 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить') : 'Enter — создать группу · Esc — отменить' }}</span>
         </form>
-        <div class="graph-actions">
-          <div v-if="!wormholeOpen" class="create-menu-wrap">
-            <button class="fit-button create-trigger" type="button" :aria-expanded="createMenuOpen" @click="createMenuOpen = !createMenuOpen">+ Создать</button>
-            <div v-if="createMenuOpen" class="create-menu">
-              <button type="button" @click="beginCreate('topic')">Группа <kbd>G</kbd></button>
-              <button type="button" @click="beginCreateNote()">Заметка <kbd>N</kbd></button>
-              <span>Двойной клик по полю — новая заметка. Ctrl+V — скриншот в выбранную группу или отдельную заметку.</span>
-            </div>
-          </div>
-          <button v-if="shownTopics.length || shownStandaloneNotes.length" class="fit-button" @click="showWholeGraph">Весь граф</button>
-          <button v-if="shownTopics.length" class="fit-button gather-button" :disabled="gathering" @click="gatherTopics" aria-label="Собрать темы">
-            {{ gathering ? 'Собираем…' : 'Собрать' }}
-          </button>
-          <div v-if="!wormholeOpen && (shownTopics.length || shownStandaloneNotes.length)" class="cleanup-action"
-            :tabindex="!clearableTopics.length && !clearableStandaloneNotes.length ? 0 : undefined"
-            :aria-describedby="!clearableTopics.length && !clearableStandaloneNotes.length ? 'cleanup-tooltip' : undefined">
-            <button class="fit-button cleanup-button" :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering || (!clearableTopics.length && !clearableStandaloneNotes.length)"
-              @click="sweepWorkspace('archive')" aria-label="Очистить: отправить завершённые группы в архив">
-              {{ cleanupRunning && cleanupMode === 'archive' ? 'Волна…' : 'Очистить' }}
+        <div class="graph-controls">
+          <div class="graph-zoom-control">
+            <button class="graph-zoom-step" type="button" aria-label="Уменьшить масштаб" @click="nudgeGraphScale(-5)">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" /></svg>
             </button>
-            <span v-if="!clearableTopics.length && !clearableStandaloneNotes.length" id="cleanup-tooltip" class="cleanup-tooltip" role="tooltip">
-              <span>Очищаются только завершённые заметки.</span>
-              <span>Необходимо завершить хотя бы одну.</span>
-            </span>
+            <input type="range" min="0" max="100" step="1" :value="scalePercent"
+              aria-label="Масштаб графа" @input="setGraphScale">
+            <button class="graph-zoom-step" type="button" aria-label="Увеличить масштаб" @click="nudgeGraphScale(5)">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10" /></svg>
+            </button>
           </div>
-          <button v-if="!wormholeOpen && (shownTopics.length || shownStandaloneNotes.length)" class="fit-button delete-all-button" type="button"
-            :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering" @click="openDeleteAllConfirmation('board')"
-            aria-label="Удалить все заметки и группы с доски">
-            {{ cleanupRunning && cleanupMode === 'delete' ? 'Удаляем…' : 'Удалить' }}
-          </button>
-          <button v-if="wormholeOpen && archivedCount" class="fit-button cleanup-button archive-cleanup-button" type="button"
-            :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering || !archivedCount"
-            @click="openDeleteAllConfirmation('archive')" aria-label="Очистить архив безвозвратно">
-            {{ cleanupRunning && cleanupMode === 'purge-archive' ? 'Волна…' : 'Очистить' }}
-          </button>
+          <div class="graph-actions">
+            <div v-if="!wormholeOpen" class="create-menu-wrap">
+              <button class="fit-button create-trigger" type="button" :aria-expanded="createMenuOpen" @click="createMenuOpen = !createMenuOpen">+ Создать</button>
+              <div v-if="createMenuOpen" class="create-menu">
+                <button type="button" @click="beginCreate('topic')">Группа <kbd>G</kbd></button>
+                <button type="button" @click="beginCreateNote()">Заметка <kbd>N</kbd></button>
+                <span>Двойной клик по полю — новая заметка. Ctrl+V — скриншот в выбранную группу или отдельную заметку.</span>
+              </div>
+            </div>
+            <button v-if="shownTopics.length || shownStandaloneNotes.length" class="fit-button" @click="showWholeGraph">Весь граф</button>
+            <button v-if="shownTopics.length" class="fit-button gather-button" :disabled="gathering" @click="gatherTopics" aria-label="Собрать темы">
+              {{ gathering ? 'Собираем…' : 'Собрать' }}
+            </button>
+            <div v-if="!wormholeOpen && (shownTopics.length || shownStandaloneNotes.length)" class="cleanup-action"
+              :tabindex="!clearableTopics.length && !clearableStandaloneNotes.length ? 0 : undefined"
+              :aria-describedby="!clearableTopics.length && !clearableStandaloneNotes.length ? 'cleanup-tooltip' : undefined">
+              <button class="fit-button cleanup-button" :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering || (!clearableTopics.length && !clearableStandaloneNotes.length)"
+                @click="sweepWorkspace('archive')" aria-label="Очистить: отправить завершённые группы в архив">
+                {{ cleanupRunning && cleanupMode === 'archive' ? 'Волна…' : 'Очистить' }}
+              </button>
+              <span v-if="!clearableTopics.length && !clearableStandaloneNotes.length" id="cleanup-tooltip" class="cleanup-tooltip" role="tooltip">
+                <span>Очищаются только завершённые заметки.</span>
+                <span>Необходимо завершить хотя бы одну.</span>
+              </span>
+            </div>
+            <button v-if="!wormholeOpen && (shownTopics.length || shownStandaloneNotes.length)" class="fit-button delete-all-button" type="button"
+              :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering" @click="openDeleteAllConfirmation('board')"
+              aria-label="Удалить все заметки и группы с доски">
+              {{ cleanupRunning && cleanupMode === 'delete' ? 'Удаляем…' : 'Удалить' }}
+            </button>
+            <button v-if="wormholeOpen && archivedCount" class="fit-button cleanup-button archive-cleanup-button" type="button"
+              :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering || !archivedCount"
+              @click="openDeleteAllConfirmation('archive')" aria-label="Очистить архив безвозвратно">
+              {{ cleanupRunning && cleanupMode === 'purge-archive' ? 'Волна…' : 'Очистить' }}
+            </button>
+          </div>
         </div>
       </div>
 

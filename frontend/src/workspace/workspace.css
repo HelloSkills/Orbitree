@@ -425,9 +425,30 @@
 }
 .workspace .vue-flow__node:focus-within { z-index: 10 !important; }
 @media (hover: hover) { .workspace .vue-flow__node:hover { z-index: 10 !important; } }
-.graph-actions {
+.graph-controls {
   position: absolute; z-index: 7; left: 50%; bottom: 12px; transform: translateX(-50%);
-  display: flex; align-items: center; justify-content: center; gap: 8px;
+  display: grid; justify-items: center; gap: 6px; width: max-content; max-width: calc(100% - 16px);
+  pointer-events: none;
+}
+.graph-zoom-control {
+  display: grid; grid-template-columns: 16px minmax(160px, 1fr) 16px;
+  align-items: center; gap: 9px; box-sizing: border-box; width: 270px; max-width: 100%;
+  color: var(--muted); font-size: 11px; line-height: 16px; opacity: .18; pointer-events: auto;
+  transition: opacity 180ms ease, color 180ms ease;
+}
+.graph-zoom-control:hover, .graph-zoom-control:has(:focus-visible) { opacity: .6; color: var(--text); }
+.graph-zoom-step { display: grid; place-items: center; align-self: center; width: 16px; height: 18px; min-height: 0 !important; padding: 0; border: 0 !important; background: transparent !important; color: inherit; }
+.graph-zoom-step svg { display: block; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.graph-zoom-step:hover { color: var(--accent); }
+.graph-zoom-control input[type="range"] {
+  appearance: none; align-self: center; width: 100%; height: 18px; margin: 0; background: transparent; cursor: ew-resize;
+}
+.graph-zoom-control input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 62%, transparent); }
+.graph-zoom-control input[type="range"]::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4px; border: 0; border-radius: 50%; background: var(--accent); }
+.graph-zoom-control input[type="range"]::-moz-range-track { height: 4px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--muted) 62%, transparent); }
+.graph-zoom-control input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--accent); }
+.graph-actions {
+  display: flex; align-items: center; justify-content: center; gap: 8px; pointer-events: auto;
 }
 .graph-actions .fit-button { height: 42px; min-width: 108px; white-space: nowrap; }
 .cleanup-action { position: relative; display: flex; width: 108px; flex-shrink: 0; }
@@ -446,7 +467,7 @@
 }
 .create-menu-wrap { position: relative; }
 .create-menu {
-  position: absolute; bottom: calc(100% + 8px); left: 0; width: 245px;
+  position: absolute; z-index: 20; bottom: calc(100% + 8px); left: 0; width: 245px;
   display: grid; gap: 6px; padding: 10px; border: 1px solid var(--border);
   border-radius: 11px; background: var(--surface); box-shadow: 0 12px 32px #0006;
 }
@@ -719,7 +740,12 @@
   .workspace-demo, .appearance-label { display: none; }
   .appearance-short { display: inline; }
   .appearance-trigger, .workspace-actions button { padding-inline: 7px; min-height: 40px; }
-  .graph-actions { width: calc(100% - 14px); gap: 5px; }
+  .graph-controls { width: calc(100% - 14px); }
+  .graph-zoom-control { width: min(270px, 100%); opacity: .42; }
+  .graph-actions { width: 100%; gap: 5px; }
   .graph-actions .fit-button, .graph-actions .create-menu-wrap, .graph-actions .cleanup-action { flex: 1 1 0; min-width: 0; }
   .graph-actions .fit-button { padding-inline: 5px; font-size: 12px; }
+}
+@media (hover: none) {
+  .graph-zoom-control { opacity: .42; }
 }
