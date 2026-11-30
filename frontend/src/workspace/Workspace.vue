@@ -106,6 +106,8 @@ const topicRenameSurface = ref<'tree' | 'detail'>('tree')
 const topicTitleDraft = ref('')
 const draft = ref<{ kind: 'topic' | 'note'; topicId?: string; title: string; screen: XYPosition; position: XYPosition }>()
 const draftImage = ref<string>()
+const draftNoteOption = ref<HTMLButtonElement>()
+const draftTopicOption = ref<HTMLButtonElement>()
 let pendingTopicPointer: { id: string; pointerId: number; x: number; y: number } | undefined
 let pendingNotePointer: { note: DemoNote; pointerId: number; x: number; y: number; moved: boolean; dismissDetail: boolean } | undefined
 const noteLinkDrag = ref<{
@@ -631,15 +633,33 @@ async function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: Mou
   draft.value = { kind, topicId, title: '', screen, position: flow.screenToFlowCoordinate({ x: point.x + (graphBox?.left ?? 0), y: point.y + (graphBox?.top ?? 0) }) }
   createMenuOpen.value = false
   await nextTick()
-  draftInput.value?.focus()
+  ;(kind === 'note' ? draftNoteOption.value : draftTopicOption.value)?.focus()
+}
+
+function selectDraftKind(kind: 'topic' | 'note') {
+  if (!draft.value) return
+  draft.value.kind = kind
+  if (kind === 'topic') draftImage.value = undefined
+}
+
+function handleDraftKindKeydown(event: KeyboardEvent) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+  event.preventDefault()
+  const kind = event.key === 'Home' || event.key === 'ArrowLeft' ? 'note' : 'topic'
+  selectDraftKind(kind)
+  void nextTick(() => (kind === 'note' ? draftNoteOption.value : draftTopicOption.value)?.focus())
 }
 
 async function setDraftKind(kind: 'topic' | 'note') {
   if (!draft.value) return
-  draft.value.kind = kind
-  if (kind === 'topic') draftImage.value = undefined
+  selectDraftKind(kind)
   await nextTick()
   draftInput.value?.focus()
+}
+
+function confirmDraftKind(kind: 'topic' | 'note') {
+  selectDraftKind(kind)
+  commitDraft()
 }
 
 function beginCreateNote(topicId?: string, event?: MouseEvent) {
@@ -1300,11 +1320,11 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         </div>
         <form v-if="draft" class="graph-create-draft" :style="{ left: `${draft.screen.x}px`, top: `${draft.screen.y}px` }"
           @submit.prevent="commitDraft" @keydown.esc.stop.prevent="draft = undefined; draftImage = undefined">
-          <div class="draft-kind-switch" role="group" aria-label="Что создать">
-            <button type="button" class="draft-kind-option" :class="{ active: draft.kind === 'note' }"
-              :aria-pressed="draft.kind === 'note'" @click="setDraftKind('note')">Заметка</button>
-            <button type="button" class="draft-kind-option" :class="{ active: draft.kind === 'topic' }"
-              :aria-pressed="draft.kind === 'topic'" @click="setDraftKind('topic')">Группа</button>
+          <div class="draft-kind-switch" role="group" aria-label="Что создать" @keydown="handleDraftKindKeydown">
+            <button ref="draftNoteOption" type="button" class="draft-kind-option" :class="{ active: draft.kind === 'note' }"
+              :aria-pressed="draft.kind === 'note'" @keydown.enter.stop.prevent="confirmDraftKind('note')" @click="setDraftKind('note')">Заметка</button>
+            <button ref="draftTopicOption" type="button" class="draft-kind-option" :class="{ active: draft.kind === 'topic' }"
+              :aria-pressed="draft.kind === 'topic'" @keydown.enter.stop.prevent="confirmDraftKind('topic')" @click="setDraftKind('topic')">Группа</button>
           </div>
           <div v-if="draft.kind === 'note' && draftImage" class="draft-image-preview">
             <img :src="draftImage" alt="Предпросмотр добавленного скриншота">
