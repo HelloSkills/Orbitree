@@ -1,0 +1,409 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Position, useVueFlow, type Edge, type GraphNode, type XYPosition } from '@vue-flow/core'
+import type { AppearanceBackground, AppearancePalette, AppearanceTheme, ChainAnimation } from './useAppearance'
+
+const props = defineProps<{
+  edges: Edge[]
+  nodeOffset: (id: string) => XYPosition | undefined
+  animation: ChainAnimation
+  duration: number
+  unlinking: ReadonlySet<string>
+  theme: AppearanceTheme
+  palette: AppearancePalette
+  background: AppearanceBackground
+}>()
+const { findNode, viewport, dimensions } = useVueFlow('orbitree-workspace')
+const container = ref<HTMLDivElement>()
+const baseCanvas = ref<HTMLCanvasElement>()
+const motionCanvas = ref<HTMLCanvasElement>()
+const fadeInMs = 340
+const unlinkMs = 480
+
+// Vue Flow measures each handle relative to its node. The line touches its outward edge.
+function endpoint(node: GraphNode, side: 'source' | 'target', handleId?: string | null): XYPosition {
+  const handles = node.handleBounds[side]
+  const handle = handleId ? handles?.find(h => h.id === handleId) : handles?.[0]
+  const position = handle?.position ?? (side === 'source' ? Position.Bottom : Position.Top)
+  const { width, height } = handle ?? node.dimensions
+  const offset = props.nodeOffset(node.id)
+  let x = node.computedPosition.x + (handle?.x ?? 0) + (offset?.x ?? 0)
+  let y = node.computedPosition.y + (handle?.y ?? 0) + (offset?.y ?? 0)
+  if (position === Position.Top || position === Position.Bottom) x += width / 2
+  if (position === Position.Left || position === Position.Right) y += height / 2
+  if (position === Position.Right) x += width
+  if (position === Position.Bottom) y += height
+  return { x, y }
+}
+
+interface Curve {
+  id: string
+  target: string
+  sourceX: number
+  sourceY: number
+  controlX: number
+  controlY: number
+  targetX: number
+  targetY: number
+  path?: Path2D
+}
+
+function append(path: Path2D, curve: Curve) {
+  path.moveTo(curve.sourceX, curve.sourceY)
+  path.quadraticCurveTo(curve.controlX, curve.controlY, curve.targetX, curve.targetY)
+}
+
+function singlePath(curve: Curve) {
+  if (!curve.path) {
+    curve.path = new Path2D()
+    append(curve.path, curve)
+  }
+  return curve.path
+}
+
+const visibleCurves = computed(() => {
+  const { x, y, zoom } = viewport.value
+  const { width, height } = dimensions.value
+  const padding = 12 * zoom
+  const left = (-x - padding) / zoom
+  const top = (-y - padding) / zoom
+  const right = (width - x + padding) / zoom
+  const bottom = (height - y + padding) / zoom
+  const cache = { source: new Map<string, XYPosition>(), target: new Map<string, XYPosition>() }
+  const getEndpoint = (id: string, side: 'source' | 'target', handleId?: string | null) => {
+    const cached = !handleId && cache[side].get(id)
+    if (cached) return cached
+    const node = findNode(id)
+    if (!node || node.hidden) return
+    // Orbitree uses a single unnamed handle per side. Share the group endpoint among its notes.
+    const result = endpoint(node, side, handleId)
+    if (!handleId) cache[side].set(id, result)
+    return result
+  }
+  const curves: Curve[] = []
+  for (const edge of props.edges) {
+    if (edge.hidden) continue
+    const source = getEndpoint(edge.source, 'source', edge.sourceHandle)
+    const target = getEndpoint(edge.target, 'target', edge.targetHandle)
+    if (!source || !target) continue
+    const dx = target.x - source.x
+    const dy = target.y - source.y
+    const bend = (edge.data?.direction ?? 1) * 0.23 / (1 + Math.hypot(dx, dy) / 370)
+    const controlX = source.x + dx * 0.52 - dy * bend
+    const controlY = source.y + dy * 0.52 + dx * bend
+    if (Math.max(source.x, controlX, target.x) < left || Math.min(source.x, controlX, target.x) > right ||
+      Math.max(source.y, controlY, target.y) < top || Math.min(source.y, controlY, target.y) > bottom) continue
+    curves.push({
+      id: edge.id,
+      target: edge.target,
+      sourceX: source.x,
+      sourceY: source.y,
+      controlX,
+      controlY,
+      targetX: target.x,
+      targetY: target.y,
+    })
+  }
+  return curves
+})
+
+const appearedAt = new Map<string, number>()
+const unlinkStartedAt = new Map<string, number>()
+
+function syncTimes(map: Map<string, number>, ids: Iterable<string>) {
+  const next = new Set(ids)
+  const now = performance.now()
+  for (const id of next) {
+    if (!map.has(id)) map.set(id, now)
+  }
+  for (const id of map.keys()) {
+    if (!next.has(id)) map.delete(id)
+  }
+}
+watch(() => props.edges.map(edge => edge.id), ids => syncTimes(appearedAt, ids), { immediate: true })
+
+let base: CanvasRenderingContext2D | null = null
+let motion: CanvasRenderingContext2D | null = null
+let track = ''
+let edgeColor = ''
+let glow = ''
+let highlight = ''
+let stops: Array<[number, string]> = []
+
+function readColors() {
+  if (!container.value) return
+  // Resolve theme tokens (including light-dark and color-mix) in the graph's CSS context.
+  const probe = document.createElement('span')
+  container.value.append(probe)
+  const color = (value: string) => {
+    probe.style.color = value
+    return getComputedStyle(probe).color
+  }
+  edgeColor = color('var(--edge)')
+  track = props.background === 'space' ? color('var(--image-edge, var(--secondary))') : edgeColor
+  glow = color('var(--orbit-edge-glow)')
+  highlight = color('color-mix(in srgb, var(--edge) 48%, var(--secondary))')
+  const stop = (token: string, percent: number) => color('color-mix(in srgb, ' + token + ' ' + percent + '%, transparent)')
+  stops = [
+    [0, stop('var(--edge)', 42)],
+    [0.24, stop('var(--edge)', 48)],
+    [0.30, stop('var(--secondary)', 66)],
+    [0.3333, stop('white', 95)],
+    [0.37, stop('var(--accent)', 72)],
+    [0.43, stop('var(--edge)', 46)],
+    [1, stop('var(--edge)', 42)],
+  ]
+  probe.remove()
+}
+
+const pixelRatio = ref(1)
+const reduced = ref(false)
+let ratioQuery: MediaQueryList | undefined
+let motionQuery: MediaQueryList | undefined
+let observer: IntersectionObserver | undefined
+let inView = true
+let request = 0
+let animationStart = 0
+
+let steady = new Path2D()
+let hasSteady = false
+let animated: Curve[] = []
+let entering: Curve[] = []
+let leaving: Curve[] = []
+let nextTransitionEnd = Infinity
+let paintedMotion = false
+
+function prepare(ctx: CanvasRenderingContext2D) {
+  const { width, height } = dimensions.value
+  const pixelWidth = Math.round(width * pixelRatio.value)
+  const pixelHeight = Math.round(height * pixelRatio.value)
+  if (ctx.canvas.width !== pixelWidth) ctx.canvas.width = pixelWidth
+  if (ctx.canvas.height !== pixelHeight) ctx.canvas.height = pixelHeight
+  const scaleX = pixelWidth / width
+  const scaleY = pixelHeight / height
+  const camera = viewport.value
+  ctx.setTransform(scaleX * camera.zoom, 0, 0, scaleY * camera.zoom, scaleX * camera.x, scaleY * camera.y)
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+}
+function clear(ctx: CanvasRenderingContext2D) {
+  ctx.save()
+  ctx.resetTransform()
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+  ctx.restore()
+}
+function releaseBuffer(ctx: CanvasRenderingContext2D) {
+  if (ctx.canvas.width !== 1) ctx.canvas.width = 1
+  if (ctx.canvas.height !== 1) ctx.canvas.height = 1
+}
+function stroke(ctx: CanvasRenderingContext2D, path: Path2D, color: string | CanvasGradient, width: number, alpha: number) {
+  ctx.strokeStyle = color
+  ctx.lineWidth = width
+  ctx.globalAlpha = alpha
+  ctx.stroke(path)
+}
+
+function paintTrack(ctx: CanvasRenderingContext2D, path: Path2D, alpha: number) {
+  // These shared strokes approximate the SVG shadow directly in the bitmap.
+  if (props.animation === 'standard') {
+    stroke(ctx, path, edgeColor, 7, alpha * 0.065)
+    stroke(ctx, path, edgeColor, 3.2, alpha * 0.20)
+    stroke(ctx, path, track, 1.46, alpha * 0.90)
+  } else {
+    stroke(ctx, path, glow, 6, alpha * 0.055)
+    stroke(ctx, path, glow, 3.5, alpha * 0.13)
+    stroke(ctx, path, track, 1.5, alpha)
+  }
+}
+
+function pulse(ctx: CanvasRenderingContext2D, curve: Curve, phase: number, alpha: number) {
+  const dx = curve.targetX - curve.sourceX
+  const dy = curve.targetY - curve.sourceY
+  if (!dx && !dy) return
+  const x = curve.sourceX + phase * dx
+  const y = curve.sourceY + phase * dy
+  const gradient = ctx.createLinearGradient(x - dx, y - dy, x + 2 * dx, y + 2 * dy)
+  for (const [at, color] of stops) gradient.addColorStop(at, color)
+  stroke(ctx, singlePath(curve), gradient, 2.6, alpha)
+}
+function dashed(ctx: CanvasRenderingContext2D, path: Path2D, phase: number, sheen: number, alpha: number) {
+  ctx.setLineDash([5, 6])
+  ctx.lineDashOffset = -11 * phase
+  stroke(ctx, path, glow, 4, alpha * (0.12 + 0.12 * sheen))
+  stroke(ctx, path, edgeColor, 1.5, alpha)
+  stroke(ctx, path, highlight, 1.5, sheen * alpha)
+  ctx.setLineDash([])
+  ctx.lineDashOffset = 0
+}
+
+function active() {
+  return base && motion && inView && !document.hidden && dimensions.value.width > 0 && dimensions.value.height > 0
+}
+
+function needsMotionLayer() {
+  return entering.length > 0 || leaving.length > 0 || (hasSteady && props.animation !== 'standard')
+}
+
+function drawMotion(now: number) {
+  if (!active() || !motion) return
+  if (paintedMotion) clear(motion)
+  paintedMotion = needsMotionLayer()
+  const cycles = (now - animationStart) / (Math.max(props.duration, 0.01) * 1000)
+  const phase = reduced.value ? 0.5 : cycles % 1
+  const sheen = reduced.value ? 0 : (1 - Math.cos(cycles / 1.6 * Math.PI * 2)) / 2
+  const energyAlpha = 0.72 - 0.16 * Math.cos(phase * Math.PI * 2)
+
+  if (props.animation === 'pulse') {
+    for (const curve of animated) pulse(motion, curve, phase, energyAlpha)
+  } else if (props.animation === 'dashed' && hasSteady) {
+    dashed(motion, steady, phase, sheen, 1)
+  }
+  for (const curve of entering) {
+    const progress = Math.max(0, Math.min(1, (now - appearedAt.get(curve.id)!) / fadeInMs))
+    const opacity = 1 - (1 - progress) ** 3
+    const path = singlePath(curve)
+    if (props.animation === 'dashed') {
+      dashed(motion, path, phase, sheen, opacity)
+    } else if (props.animation === 'pulse') {
+      paintTrack(motion, path, opacity * 0.6)
+      pulse(motion, curve, phase, opacity * energyAlpha)
+    } else {
+      paintTrack(motion, path, opacity)
+    }
+  }
+  for (const curve of leaving) {
+    const progress = Math.max(0, Math.min(1, (now - unlinkStartedAt.get(curve.target)!) / unlinkMs))
+    motion.setLineDash([5 - 4 * progress, 2 + 10 * progress])
+    motion.lineDashOffset = -76 * progress
+    const width = 2.2 + Math.sin(progress * Math.PI) - 1.4 * progress
+    stroke(motion, singlePath(curve), highlight, width, 1 - progress * progress)
+  }
+  motion.setLineDash([])
+  motion.lineDashOffset = 0
+  if (paintedMotion && !reduced.value && !request) request = requestAnimationFrame(tick)
+}
+
+function tick(now: number) {
+  request = 0
+  if (now >= nextTransitionEnd) repaint(now)
+  else drawMotion(now)
+}
+
+function repaint(now = performance.now()) {
+  if (!active() || !base || !motion) {
+    cancelAnimationFrame(request)
+    request = 0
+    return
+  }
+
+  steady = new Path2D()
+  hasSteady = false
+  animated = []
+  entering = []
+  leaving = []
+  nextTransitionEnd = Infinity
+  for (const curve of visibleCurves.value) {
+    const unlinkTime = unlinkStartedAt.get(curve.target)
+    if (unlinkTime !== undefined) {
+      const end = unlinkTime + unlinkMs
+      if (!reduced.value && now < end) {
+        leaving.push(curve)
+        nextTransitionEnd = Math.min(nextTransitionEnd, end)
+      }
+      continue
+    }
+    const end = (appearedAt.get(curve.id) ?? -Infinity) + fadeInMs
+    if (!reduced.value && now < end) {
+      entering.push(curve)
+      nextTransitionEnd = Math.min(nextTransitionEnd, end)
+      continue
+    }
+    append(steady, curve)
+    hasSteady = true
+    if (props.animation === 'pulse') animated.push(curve)
+  }
+
+  if (hasSteady && props.animation !== 'dashed') {
+    prepare(base)
+    clear(base)
+    paintTrack(base, steady, props.animation === 'pulse' ? 0.6 : 1)
+  } else {
+    releaseBuffer(base)
+  }
+  if (needsMotionLayer()) {
+    prepare(motion)
+  } else {
+    releaseBuffer(motion)
+    paintedMotion = false
+  }
+  drawMotion(now)
+}
+
+// Post-flush paints include Vue Flow's handle measurements and run before the browser paints
+// the corresponding node positions. A second RAF here would leave lines behind during drag.
+watch([visibleCurves, viewport, dimensions, pixelRatio, reduced, () => props.animation, () => props.duration,
+  () => Array.from(props.unlinking)], () => {
+  syncTimes(unlinkStartedAt, props.unlinking)
+  repaint()
+}, { flush: 'post' })
+watch([() => props.theme, () => props.palette, () => props.background], () => {
+  readColors()
+  repaint()
+}, { flush: 'post' })
+
+function updateRatio() {
+  ratioQuery?.removeEventListener('change', updateRatio)
+  pixelRatio.value = window.devicePixelRatio || 1
+  ratioQuery = matchMedia('(resolution: ' + pixelRatio.value + 'dppx)')
+  ratioQuery.addEventListener('change', updateRatio)
+}
+function updateMotionPreference() {
+  reduced.value = Boolean(motionQuery?.matches)
+}
+
+function resume() {
+  repaint()
+}
+
+onMounted(() => {
+  base = baseCanvas.value!.getContext('2d')
+  motion = motionCanvas.value!.getContext('2d')
+  animationStart = performance.now()
+  syncTimes(unlinkStartedAt, props.unlinking)
+  readColors()
+  updateRatio()
+
+  motionQuery = matchMedia('(prefers-reduced-motion: reduce)')
+  updateMotionPreference()
+  motionQuery.addEventListener('change', updateMotionPreference)
+  document.addEventListener('visibilitychange', resume)
+  if (typeof IntersectionObserver !== 'undefined') {
+    observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting
+      repaint()
+    })
+    observer.observe(container.value!)
+  }
+  repaint()
+})
+
+onBeforeUnmount(() => {
+  cancelAnimationFrame(request)
+  observer?.disconnect()
+  ratioQuery?.removeEventListener('change', updateRatio)
+  motionQuery?.removeEventListener('change', updateMotionPreference)
+  document.removeEventListener('visibilitychange', resume)
+})
+</script>
+
+<template>
+  <div ref="container" class="canvas-edges" aria-hidden="true">
+    <canvas ref="baseCanvas" class="canvas-edges__base" @contextrestored="resume" />
+    <canvas ref="motionCanvas" class="canvas-edges__motion" @contextrestored="resume" />
+  </div>
+</template>
+
+<style scoped>
+.canvas-edges, .canvas-edges canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.canvas-edges { z-index: 1; overflow: hidden; }
+</style>
