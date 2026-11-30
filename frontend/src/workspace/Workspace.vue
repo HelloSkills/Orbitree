@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { gsap } from 'gsap'
-import { Handle, Position, VueFlow, type CoordinateExtent, type TransitionOptions, type ViewportTransform, type XYPosition } from '@vue-flow/core'
-import { Background } from '@vue-flow/background'
+import { Handle, Position, VueFlow, type CoordinateExtent, type FlowEvents, type TransitionOptions, type ViewportTransform, type XYPosition } from '@vue-flow/core'
 import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
 import { useWorkspaceData } from './useWorkspaceData'
 import AppearanceSettings from './AppearanceSettings.vue'
 import CanvasEdges from './CanvasEdges.vue'
+import GraphBackground from './GraphBackground.vue'
 import BlackHole from './BlackHole.vue'
 import TreeNoteRow from './TreeNoteRow.vue'
 import TreePin from './TreePin.vue'
@@ -127,6 +127,14 @@ const {
 const allShownTopicsExpanded = computed(() => shownTopics.value.length > 0 && shownTopics.value.every(topic => expanded.has(topic.id)))
 const allShownTopicsCollapsed = computed(() => shownTopics.value.every(topic => !expanded.has(topic.id)))
 const { dimensions, findNode, fitView, setCenter, viewport } = flow
+const cameraMoving = ref(false)
+function handleCameraMove({ event }: FlowEvents['move']) {
+  // Programmatic camera moves (e.g. fitting an expanding group) have no source event.
+  cameraMoving.value = Boolean('sourceEvent' in event ? event.sourceEvent : event)
+}
+function finishCameraMove() {
+  cameraMoving.value = false
+}
 const zoomControlMin = 0.45
 const zoomControlMax = 1.62
 const graphContentBounds = ref<{ left: number; top: number; right: number; bottom: number }>()
@@ -210,6 +218,7 @@ const { offset: breathingOffset } = useGraphBreathing(
       return { ...box, group, breathing: !closingNotes.has(node.id) }
     })
   },
+  cameraMoving,
 )
 
 function handleGraphPointer(event: PointerEvent) {
@@ -294,11 +303,14 @@ function updateNoteLinkDrag(event: PointerEvent) {
 }
 
 function cancelNoteLinkDrag(event: PointerEvent) {
+  finishCameraMove()
   if (pendingNotePointer?.pointerId === event.pointerId) pendingNotePointer = undefined
   if (noteLinkDrag.value?.pointerId === event.pointerId) noteLinkDrag.value = undefined
 }
 
 function handleGraphPointerUp(event: PointerEvent) {
+  // Vue Flow can omit moveEnd when a drag returns to the exact starting position.
+  finishCameraMove()
   const pressedNote = pendingNotePointer
   if (pressedNote?.pointerId === event.pointerId) pendingNotePointer = undefined
   if (cleanupRunning.value) return
@@ -584,24 +596,6 @@ function nodeMotionStyle(id: string) {
     opacity: 1 - Math.max(0, (absorption - 0.58) / 0.42),
   }
 }
-
-const graphBackgroundStyle = computed(() => {
-  if (shownBackground.value === 'space') {
-    const { x, y, zoom } = viewport.value
-    const nebulaWidth = Math.min(Math.max(dimensions.value.width, 1) * 2.5, 6400 * zoom)
-    const nebulaHeight = Math.min(Math.max(dimensions.value.height, 1) * 2.5, 4600 * zoom)
-    return {
-      '--space-x': `${x}px`,
-      '--space-y': `${y}px`,
-      '--space-width': `${1600 * zoom}px`,
-      '--space-height': `${960 * zoom}px`,
-      '--nebula-x': `${x - nebulaWidth / 2}px`,
-      '--nebula-y': `${y - nebulaHeight / 2}px`,
-      '--nebula-width': `${nebulaWidth}px`,
-      '--nebula-height': `${nebulaHeight}px`,
-    }
-  }
-})
 
 const activeTopic = computed(() => shownTopics.value.find(topic => topic.notes.some(note => note.id === activeNote.value?.id)))
 const selectedTopic = computed(() => shownTopics.value.find(topic => topic.id === selectedTopicId.value))
@@ -900,11 +894,13 @@ async function handlePaste(event: ClipboardEvent) {
 window.addEventListener('keydown', handleKeyboard)
 window.addEventListener('paste', handlePaste)
 onMounted(() => {
+  window.addEventListener('blur', finishCameraMove)
   window.addEventListener('pointermove', updateNoteLinkDrag, true)
   window.addEventListener('pointerup', handleGraphPointerUp, true)
   window.addEventListener('pointercancel', cancelNoteLinkDrag, true)
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('blur', finishCameraMove)
   window.removeEventListener('keydown', handleKeyboard)
   window.removeEventListener('paste', handlePaste)
   window.removeEventListener('pointermove', updateNoteLinkDrag, true)
@@ -1191,8 +1187,9 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         </div>
       </div>
 
-      <div ref="graphElement" class="workspace-graph" :data-background="shownBackground" :data-palette="palette" :style="graphBackgroundStyle"
-        :class="{ 'graph-is-dragging': draggingId || gathering || blackHoleActive || cleanupRunning, 'graph-black-hole': blackHoleActive, 'cleanup-active': cleanupRunning }"
+      <div ref="graphElement" class="workspace-graph" :data-background="shownBackground" :data-palette="palette"
+        :class="{ 'graph-camera-moving': cameraMoving, 'graph-node-dragging': draggingId, 'graph-is-dragging': cameraMoving || draggingId || gathering || blackHoleActive || cleanupRunning,
+          'graph-black-hole': blackHoleActive, 'cleanup-active': cleanupRunning }"
         @pointerdown.capture="handleGraphPointer"
         @wheel.capture="handleGraphWheel" @auxclick.capture="blockAuxClick" @dblclick="handleGraphDoubleClick">
         <VueFlow id="orbitree-workspace" v-model:nodes="nodes"
@@ -1201,9 +1198,10 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           :node-extent="infiniteCanvas ? infiniteGraphExtent : graphExtent"
           :nodes-connectable="false" :elements-selectable="false"
           :delete-key-code="null" :node-drag-threshold="24" :zoom-on-double-click="false" fit-view-on-init
+          @move="handleCameraMove" @move-end="finishCameraMove"
           @node-drag-start="startDrag" @node-drag="dragNode" @node-drag-stop="endDrag">
-          <Background v-if="shownBackground !== 'space'" :gap="24" :pattern-color="gridColor" />
-          <CanvasEdges :edges="edges" :node-offset="nodeOffset" :animation="chainAnimation" :duration="edgeAnimationDuration"
+          <GraphBackground :background="shownBackground" :grid-color="gridColor" />
+          <CanvasEdges :edges="edges" :node-offset="nodeOffset" :animation="chainAnimation" :duration="edgeAnimationDuration" :camera-moving="cameraMoving"
             :unlinking="unlinkingNoteIds" :theme="theme" :palette="palette" :background="shownBackground" />
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />

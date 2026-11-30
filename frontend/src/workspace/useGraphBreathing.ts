@@ -77,6 +77,7 @@ export function useGraphBreathing(
   strength: Readonly<Ref<number>>,
   paused: Readonly<Ref<boolean>>,
   getBoxes: () => BreathingBox[],
+  cameraMoving: Readonly<Ref<boolean>>,
 ) {
   const boxes = computed(getBoxes)
   const movingBoxes = computed(() => boxes.value.filter(box => box.breathing !== false))
@@ -92,6 +93,12 @@ export function useGraphBreathing(
   }
 
   function schedule() {
+    // Keep the node positions and edge endpoints on their last shared animation frame during a pan.
+    if (cameraMoving.value) {
+      cancelAnimationFrame(request)
+      request = 0
+      return
+    }
     if (preference && !request && (target() || motion.value.amplitude)) {
       previous = performance.now()
       request = requestAnimationFrame(tick)
@@ -170,7 +177,7 @@ export function useGraphBreathing(
 
   const offset = (id: string) => offsets.value.get(id)
 
-  watch([enabled, strength, paused], schedule)
+  watch([enabled, strength, paused, cameraMoving], schedule, { flush: 'sync' })
   onMounted(() => {
     preference = window.matchMedia('(prefers-reduced-motion: reduce)')
     preference.addEventListener('change', preferenceChanged)
