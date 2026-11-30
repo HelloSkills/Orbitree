@@ -1104,6 +1104,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
 
     <div class="workspace-grid" @pointerdown.capture="handleWorkspaceGridPointer" @click.capture="handleWorkspaceGridClickCapture">
       <div class="workspace-tree">
+        <div class="workspace-tree-content">
         <div class="tree-panel-heading">
           <div class="panel-title">{{ wormholeOpen ? 'Завершённые группы' : 'Группы и заметки' }}</div>
           <div class="tree-panel-actions" role="group" aria-label="Управление раскрытием групп">
@@ -1176,6 +1177,14 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             @dragover.stop="treeOrder.dragOver($event, 'standalone', note.id)"
             @drop.stop="treeOrder.drop($event, shownStandaloneNotes, 'standalone', note.id)" />
         </section>
+        </div>
+        <div class="tree-panel-footer">
+          <button v-if="!wormholeOpen && (shownTopics.length || shownStandaloneNotes.length)" class="fit-button delete-all-button" type="button"
+            :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering" @click="openDeleteAllConfirmation('board')"
+            aria-label="Удалить все заметки и группы с доски">
+            {{ cleanupRunning && cleanupMode === 'delete' ? 'Удаляем…' : 'Удалить всё' }}
+          </button>
+        </div>
       </div>
 
       <div ref="graphElement" class="workspace-graph" :data-background="shownBackground" :data-palette="palette" :style="graphBackgroundStyle"
@@ -1336,11 +1345,6 @@ function toggleDesktop(panel: 'tree' | 'detail') {
                 <span>Необходимо завершить хотя бы одну.</span>
               </span>
             </div>
-            <button v-if="!wormholeOpen && (shownTopics.length || shownStandaloneNotes.length)" class="fit-button delete-all-button" type="button"
-              :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering" @click="openDeleteAllConfirmation('board')"
-              aria-label="Удалить все заметки и группы с доски">
-              {{ cleanupRunning && cleanupMode === 'delete' ? 'Удаляем…' : 'Удалить' }}
-            </button>
             <button v-if="wormholeOpen && archivedCount" class="fit-button cleanup-button archive-cleanup-button" type="button"
               :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering || !archivedCount"
               @click="openDeleteAllConfirmation('archive')" aria-label="Очистить архив безвозвратно">

@@ -62,7 +62,10 @@
   transition: transform 280ms cubic-bezier(.22,.75,.25,1), opacity 280ms cubic-bezier(.22,.75,.25,1), visibility 0s linear 280ms;
   background: var(--surface); box-shadow: 0 10px 28px #0005;
 }
-.workspace-tree { left: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; border-right: 1px solid var(--border); transform: translateX(calc(-100% - 12px)); }
+.workspace-tree { left: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid var(--border); transform: translateX(calc(-100% - 12px)); }
+.workspace-tree-content { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.tree-panel-footer { flex: 0 0 auto; display: flex; justify-content: center; padding-top: 10px; }
+.tree-panel-footer .delete-all-button { width: 108px; min-width: 108px; height: 34px; min-height: 34px; flex: 0 0 auto; padding: 4px 8px; font-size: 12px; white-space: nowrap; }
 .workspace-detail { right: 0; border-left: 1px solid var(--border); transform: translateX(calc(100% + 12px)); }
 .workspace[data-tree-open="true"] .workspace-tree,
 .workspace[data-detail-open="true"] .workspace-detail {
@@ -498,10 +501,12 @@
 .cleanup-button:not(:disabled):hover { box-shadow: 0 0 16px color-mix(in srgb, var(--success) 26%, transparent); }
 .cleanup-button:disabled { cursor: default; opacity: .42; }
 .archive-cleanup-button, .archive-cleanup-button:disabled { opacity: 1; box-shadow: 0 0 16px color-mix(in srgb, var(--success) 26%, transparent); }
-.graph-actions .cleanup-button, .graph-actions .delete-all-button { width: 108px; flex-shrink: 0; }
-.delete-all-button { border-color: color-mix(in srgb, #ef5868 65%, var(--border)); color: #ef7885 !important; opacity: .42; transition: opacity 180ms ease, box-shadow 180ms ease; }
-.delete-all-button:not(:disabled):hover, .delete-all-button:not(:disabled):focus-visible { opacity: 1; box-shadow: 0 0 16px #ef586842; }
-.delete-all-button:disabled { cursor: default; opacity: .42; }
+.graph-actions .cleanup-button { width: 108px; flex-shrink: 0; }
+.delete-all-button { border-color: color-mix(in srgb, var(--muted) 30%, var(--border)); color: var(--muted) !important; opacity: .36; box-shadow: none; transition: opacity 180ms ease; }
+.delete-all-button:not(:disabled):hover, .delete-all-button:not(:disabled):focus-visible {
+  border-color: color-mix(in srgb, #ef5868 65%, var(--border)); color: #ef7885 !important; opacity: .56; box-shadow: none;
+}
+.delete-all-button:disabled { cursor: default; opacity: .32; }
 .delete-all-dialog {
   box-sizing: border-box; width: min(420px, calc(100vw - 32px)); padding: 24px;
   border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text);
@@ -511,7 +516,7 @@
 .delete-all-dialog h2 { margin: 0 0 12px; font-size: 19px; }
 .delete-all-dialog p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
 .delete-all-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
-.delete-all-dialog-actions button { min-height: 40px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; background: transparent; }
+.delete-all-dialog-actions button { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 40px; padding: 8px 14px; line-height: 1.2; text-align: center; border: 1px solid var(--border); border-radius: 8px; background: transparent; }
 .delete-all-dialog-actions button:hover { background: var(--hover); }
 .delete-all-dialog-actions .delete-all-confirm { border-color: #ef5868; background: #b82d40; color: #fff; }
 .delete-all-dialog-actions .delete-all-confirm:hover { background: #ca3549; }
