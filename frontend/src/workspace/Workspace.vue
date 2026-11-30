@@ -6,7 +6,7 @@ import { Background } from '@vue-flow/background'
 import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
 import { useWorkspaceData } from './useWorkspaceData'
 import AppearanceSettings from './AppearanceSettings.vue'
-import ArcEdge from './ArcEdge.vue'
+import CanvasEdges from './CanvasEdges.vue'
 import BlackHole from './BlackHole.vue'
 import TreeNoteRow from './TreeNoteRow.vue'
 import TreePin from './TreePin.vue'
@@ -35,7 +35,6 @@ const edgeAnimationDuration = computed(() => {
   const progress = (edgeSpeed.value - 1) / 99
   return slowDuration * (fastDuration / slowDuration) ** progress
 })
-const edgeDashStyle = computed(() => ({ '--edge-dash-duration': `${edgeAnimationDuration.value}s` }))
 const gridColor = computed(() => {
   if (background.value === 'plain' && theme.value === 'light') return '#66718b65'
   return ({
@@ -1142,20 +1141,18 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         </section>
       </div>
 
-      <div ref="graphElement" class="workspace-graph" :data-background="shownBackground" :data-palette="palette" :style="[graphBackgroundStyle, edgeDashStyle]"
-        :class="['graph-chain-' + chainAnimation, { 'graph-is-dragging': draggingId || gathering || blackHoleActive || cleanupRunning, 'graph-black-hole': blackHoleActive, 'cleanup-active': cleanupRunning }]"
+      <div ref="graphElement" class="workspace-graph" :data-background="shownBackground" :data-palette="palette" :style="graphBackgroundStyle"
+        :class="{ 'graph-is-dragging': draggingId || gathering || blackHoleActive || cleanupRunning, 'graph-black-hole': blackHoleActive, 'cleanup-active': cleanupRunning }"
         @pointerdown.capture="handleGraphPointer"
         @wheel.capture="handleGraphWheel" @auxclick.capture="blockAuxClick" @dblclick="handleGraphDoubleClick">
-        <VueFlow id="orbitree-workspace" v-model:nodes="nodes" v-model:edges="edges"
+        <VueFlow id="orbitree-workspace" v-model:nodes="nodes"
           :min-zoom="zoomControlMin" :max-zoom="zoomControlMax" :zoom-on-scroll="false"
           :nodes-connectable="false" :elements-selectable="false"
           :delete-key-code="null" :node-drag-threshold="24" :zoom-on-double-click="false" fit-view-on-init
           @node-drag-start="startDrag" @node-drag="dragNode" @node-drag-stop="endDrag">
           <Background v-if="shownBackground !== 'space'" :gap="24" :pattern-color="gridColor" />
-          <template #edge-arc="edge">
-            <ArcEdge v-bind="edge" :source-offset="nodeOffset(edge.source)" :target-offset="nodeOffset(edge.target)"
-              :animation="chainAnimation" :duration="edgeAnimationDuration" :unlinking="unlinkingNoteIds.has(edge.target)" />
-          </template>
+          <CanvasEdges :edges="edges" :node-offset="nodeOffset" :animation="chainAnimation" :duration="edgeAnimationDuration"
+            :unlinking="unlinkingNoteIds" :theme="theme" :palette="palette" :background="shownBackground" />
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />
             <div class="topic-node-shell" :class="{ 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
