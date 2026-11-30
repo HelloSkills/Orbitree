@@ -44,6 +44,14 @@ const gridColor = computed(() => {
 })
 
 const { completed, savedPositions, saveError, loaded, treePreferences } = useWorkspaceData(props.userId, props.initData)
+const parentByNote = computed(() => {
+  const parents = new Map<string, DemoTopic>()
+  for (const topic of topics) {
+    for (const note of topic.notes) parents.set(note.id, topic)
+  }
+  return parents
+})
+const standaloneIds = computed(() => new Set(standaloneNotes.map(note => note.id)))
 const treeOrder = useTreeOrder(treePreferences)
 const treeTopics = computed(() => treeOrder.sort(shownTopics.value, 'topics'))
 const treeNotes = computed(() => new Map(shownTopics.value.map(topic => [topic.id, treeOrder.sort(topic.notes, `topic:${topic.id}`)])))
@@ -168,7 +176,7 @@ const { offset: breathingOffset } = useGraphBreathing(
       const current = findNode(node.id) ?? node
       const reservedPosition = expansionReservations.value.get(node.id)
       const box = nodeBox(reservedPosition ? { ...current, position: reservedPosition } : current)
-      const group = topics.find(topic => topic.id === node.id || topic.notes.some(note => note.id === node.id))?.id ?? node.id
+      const group = parentByNote.value.get(node.id)?.id ?? node.id
       return { ...box, group, breathing: !closingNotes.has(node.id) }
     })
   },
@@ -725,10 +733,6 @@ function removeNote(note: DemoNote) {
   redoStack.length = 0
 }
 
-function topicForNote(noteId: string) {
-  return topics.find(topic => topic.notes.some(note => note.id === noteId))
-}
-
 async function unlinkNote(topicId: string, noteId: string) {
   if (wormholeOpen.value) return
   const topic = topics.find(item => item.id === topicId)
@@ -1159,6 +1163,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
               <button class="topic-node" :class="{ 'topic-completed': completedTopics.has(data.id), 'topic-selected': selectedTopicId === data.id, 'link-drop-target': noteLinkDrag?.targetId === data.id, 'linked-flash': recentlyLinkedTopicId === data.id }"
                 :data-topic-id="data.id" :aria-expanded="expanded.has(data.id)" @click.stop.prevent @dblclick.stop.prevent
                 @keydown.enter.prevent.stop="toggleTopicFromKeyboard(data.id)" @keydown.space.prevent.stop="toggleTopicFromKeyboard(data.id)">
+                <span class="node-sheen" aria-hidden="true"></span>
                 <span class="topic-text">
                   <span class="topic-label" :style="topicTitleStyle(data.title)">{{ data.title }}</span>
                   <small>{{ noteCount(data.notes.length) }}</small>
@@ -1191,6 +1196,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             <div class="note-node-shell" :class="{ 'link-source-active': noteLinkDrag?.noteId === data.id, 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
               <button class="note-node" :class="{ attachment: data.image, selected: activeNote?.id === data.id, completed: noteIsComplete(data.id) }"
                 :aria-pressed="activeNote?.id === data.id" @click="handleNoteClick(data, $event)" @dblclick.stop.prevent>
+                <span class="node-sheen" aria-hidden="true"></span>
                 <span class="note-text">
                   <span v-if="data.image && !noteIsComplete(data.id)" class="note-symbol">▧</span>
                   <span class="node-label">{{ data.title }}</span>
@@ -1203,13 +1209,13 @@ function toggleDesktop(panel: 'tree' | 'detail') {
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" /></svg>
               </button>
               <span v-else class="note-completion-badge" aria-label="Заметка завершена">✓</span>
-              <button v-if="!wormholeOpen && topicForNote(data.id)" type="button"
+              <button v-if="!wormholeOpen && parentByNote.has(data.id)" type="button"
                 class="note-link-action note-unlink-action nodrag nopan" :aria-label="`Отсоединить заметку ${data.title} от группы`"
                 title="Отсоединить от группы" @pointerdown.stop.prevent @mousedown.stop.prevent
-                @click.stop.prevent="unlinkNote(topicForNote(data.id)!.id, data.id)">
+                @click.stop.prevent="unlinkNote(parentByNote.get(data.id)!.id, data.id)">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.72M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.72-1.72" /><path d="m5 5 14 14" /></svg>
               </button>
-              <button v-else-if="!wormholeOpen && standaloneNotes.some(note => note.id === data.id)" type="button"
+              <button v-else-if="!wormholeOpen && standaloneIds.has(data.id)" type="button"
                 class="note-link-action nodrag nopan" :aria-label="`Связать заметку ${data.title} с группой`"
                 title="Зажмите и перетащите к группе" @pointerdown.stop.prevent="startNoteLink($event, data)" @click.stop.prevent>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.72M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.72-1.72" /></svg>
@@ -1219,7 +1225,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
                 @pointerdown.stop @mousedown.stop @click.stop="removeNote(data)">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 13h11l1-13M9 7V4h6v3" /></svg>
               </button>
-              <button v-if="!wormholeOpen && standaloneNotes.some(note => note.id === data.id)" type="button"
+              <button v-if="!wormholeOpen && standaloneIds.has(data.id)" type="button"
                 class="topic-add-note standalone-add-note nodrag nopan" :aria-label="`Превратить заметку ${data.title} в группу`"
                 title="Превратить заметку в группу" @pointerdown.stop @mousedown.stop
                 @click.stop="convertStandaloneToTopic(data)">

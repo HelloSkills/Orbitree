@@ -18,6 +18,74 @@ export function nodeBox(node: {
   }
 }
 
+const minGridBoxes = 96
+const minOccupiedCells = 64
+
+// Index the top-left corner once per box. A possible contact cannot be farther
+// than one cell away on either axis, even when the two boxes have different sizes.
+export function createBoxGrid(boxes: GraphBox[], gap: number) {
+  if (boxes.length < minGridBoxes) return
+  let cellWidth = 1
+  let cellHeight = 1
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+  for (const box of boxes) {
+    cellWidth = Math.max(cellWidth, box.width + gap)
+    cellHeight = Math.max(cellHeight, box.height + gap)
+    minX = Math.min(minX, box.x)
+    maxX = Math.max(maxX, box.x)
+    minY = Math.min(minY, box.y)
+    maxY = Math.max(maxY, box.y)
+  }
+  const columnsInScene = Math.floor(maxX / cellWidth) - Math.floor(minX / cellWidth) + 1
+  const rowsInScene = Math.floor(maxY / cellHeight) - Math.floor(minY / cellHeight) + 1
+  if (!(columnsInScene * rowsInScene >= minOccupiedCells)) return
+  // Distinct neighbor indices must remain representable at extreme world coordinates.
+  if (Math.max(Math.abs(minX), Math.abs(maxX)) / cellWidth >= Number.MAX_SAFE_INTEGER ||
+    Math.max(Math.abs(minY), Math.abs(maxY)) / cellHeight >= Number.MAX_SAFE_INTEGER) return
+  const rows = new Map<number, Map<number, Set<number>>>()
+  const columns: number[] = []
+  const rowIds: number[] = []
+  let occupiedCells = 0
+  function update(i: number) {
+    const col = Math.floor(boxes[i].x / cellWidth)
+    const row = Math.floor(boxes[i].y / cellHeight)
+    if (col === columns[i] && row === rowIds[i]) return false
+    rows.get(rowIds[i])?.get(columns[i])?.delete(i)
+    let buckets = rows.get(row)
+    if (!buckets) {
+      buckets = new Map()
+      rows.set(row, buckets)
+    }
+    let bucket = buckets.get(col)
+    if (!bucket) {
+      bucket = new Set()
+      buckets.set(col, bucket)
+      occupiedCells++
+    }
+    bucket.add(i)
+    columns[i] = col
+    rowIds[i] = row
+    return true
+  }
+  for (let i = 0; i < boxes.length; i++) update(i)
+  // Dense piles have most pairs in neighboring cells: an ordered direct scan is faster.
+  if (occupiedCells < minOccupiedCells) return
+  const candidates: number[] = []
+  function neighbors(i: number, after: number) {
+    candidates.length = 0
+    for (let dy = -1; dy <= 1; dy++) {
+      const row = rows.get(rowIds[i] + dy)
+      if (!row) continue
+      for (let dx = -1; dx <= 1; dx++) {
+        const bucket = row.get(columns[i] + dx)
+        if (bucket) for (const j of bucket) if (j > after) candidates.push(j)
+      }
+    }
+    return candidates.sort((a, b) => a - b)
+  }
+  return { update, neighbors }
+}
+
 export function separateGraphBoxes<T extends GraphBox>(
   boxes: T[],
   {
@@ -31,19 +99,27 @@ export function separateGraphBoxes<T extends GraphBox>(
     onContact?: (a: T, b: T, axis: 'x' | 'y', direction: number) => void
   } = {},
 ) {
+  const grid = createBoxGrid(boxes, gap)
   for (let pass = 0; pass < 7; pass++) {
     let changed = false
     for (let i = 0; i < boxes.length; i++) {
       const a = boxes[i]
+      let candidates = grid?.neighbors(i, i)
+      let cursor = 0
       for (let j = i + 1; j < boxes.length; j++) {
+        if (candidates) {
+          if (cursor === candidates.length) break
+          j = candidates[cursor++]
+        }
         const b = boxes[j]
         const dx = b.x + b.width / 2 - a.x - a.width / 2
-        const dy = b.y + b.height / 2 - a.y - a.height / 2
         const halfWidth = (a.width + b.width) / 2 + gap
-        const halfHeight = (a.height + b.height) / 2 + gap
         let overlapX = halfWidth - Math.abs(dx)
+        if (overlapX <= 0) continue
+        const dy = b.y + b.height / 2 - a.y - a.height / 2
+        const halfHeight = (a.height + b.height) / 2 + gap
         let overlapY = halfHeight - Math.abs(dy)
-        if (overlapX <= 0 || overlapY <= 0) continue
+        if (overlapY <= 0) continue
 
         let axis: 'x' | 'y' = chooseAxis?.(a, b, overlapX, overlapY) ?? (overlapX < overlapY ? 'x' : 'y')
         let direction = Math.sign(axis === 'x' ? dx : dy) || 1
@@ -65,6 +141,14 @@ export function separateGraphBoxes<T extends GraphBox>(
         a[axis] -= shift * aShare
         b[axis] += shift * (1 - aShare)
         changed = true
+        if (grid) {
+          grid.update(j)
+          // A correction can bring another neighbor into range during this very pass.
+          if (grid.update(i)) {
+            candidates = grid.neighbors(i, j)
+            cursor = 0
+          }
+        }
       }
     }
     if (!changed) break

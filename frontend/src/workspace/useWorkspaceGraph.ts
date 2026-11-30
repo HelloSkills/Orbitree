@@ -64,8 +64,10 @@ export function useWorkspaceGraph(
   let branchQueue: Promise<void> = Promise.resolve()
 
   function rootPosition(topic: Topic) {
+    const position = flow.findNode(topic.id)?.position ?? positions.get(topic.id)
+    if (position) return position
     const index = topics.indexOf(topic)
-    return flow.findNode(topic.id)?.position ?? positions.get(topic.id) ?? { x: 300 + index * 385, y: 200 + index * 65 }
+    return { x: 300 + index * 385, y: 200 + index * 65 }
   }
 
   function notePosition(topic: Topic, note: DemoNote, index: number) {
@@ -341,11 +343,17 @@ export function useWorkspaceGraph(
   }
 
   function setGraphDraggable(enabled: boolean) {
-    nodes.value = nodes.value.map(node => {
-      const owner = topics.find(topic => topic.id === node.id || topic.notes.some(note => note.id === node.id))
-      const isChildOfCollapsedTopic = owner && owner.id !== node.id && !expanded.has(owner.id)
-      return { ...node, draggable: enabled && !isChildOfCollapsedTopic }
+    const collapsedNotes = enabled
+      ? new Set(topics.filter(topic => !expanded.has(topic.id)).flatMap(topic => topic.notes.map(note => note.id)))
+      : undefined
+    let updated: Node[] | undefined
+    nodes.value.forEach((node, index) => {
+      const draggable = enabled && !collapsedNotes?.has(node.id)
+      if ((node.draggable ?? true) === draggable) return
+      updated ??= nodes.value.slice()
+      updated[index] = { ...node, draggable }
     })
+    if (updated) nodes.value = updated
   }
 
   function restoreGraphDraggingWhenIdle() {
@@ -422,8 +430,9 @@ export function useWorkspaceGraph(
     ].filter((node): node is NonNullable<typeof node> => Boolean(node)).map(nodeBox)
     if (!openingBoxes.length) return [] as { id: string; start: XYPosition; delta: XYPosition }[]
 
+    const currentById = new Map(currentNodes.map(node => [node.id, node]))
     const bundleBoxes = (ids: string[]) => [...new Set(ids)].flatMap(id => {
-      const node = currentNodes.find(item => item.id === id) ?? flow.findNode(id)
+      const node = currentById.get(id) ?? flow.findNode(id)
       return node ? [nodeBox(node)] : []
     })
     const bundles = visibleTopics.value
@@ -442,12 +451,11 @@ export function useWorkspaceGraph(
       return { x: (left + right) / 2, y: (top + bottom) / 2 }
     }
     const openingCenter = boundsCenter(openingBoxes)
-    bundles.sort((a, b) => {
-      const centerA = boundsCenter(a.boxes)
-      const centerB = boundsCenter(b.boxes)
-      return Math.hypot(centerA.x - openingCenter.x, centerA.y - openingCenter.y)
-        - Math.hypot(centerB.x - openingCenter.x, centerB.y - openingCenter.y)
+    const orderedBundles = bundles.map(({ boxes }) => {
+      const center = boundsCenter(boxes)
+      return { boxes, distance: Math.hypot(center.x - openingCenter.x, center.y - openingCenter.y) }
     })
+    orderedBundles.sort((a, b) => a.distance - b.distance)
 
     const overlaps = (a: typeof openingBoxes[number], b: typeof openingBoxes[number], dx = 0, dy = 0) =>
       Math.abs((a.x + dx + a.width / 2) - (b.x + b.width / 2)) < (a.width + b.width) / 2 + clearance
@@ -457,7 +465,22 @@ export function useWorkspaceGraph(
     const { x: cameraX, y: cameraY, zoom } = flow.getViewport()
     const { width: viewWidth, height: viewHeight } = flow.dimensions.value
 
-    for (const bundle of bundles) {
+    for (const bundle of orderedBundles) {
+      const fits = (delta: XYPosition) => bundle.boxes.every(box =>
+        occupied.every(obstacle => !overlaps(box, obstacle, delta.x, delta.y)))
+      const overflow = (delta: XYPosition) => bundle.boxes.reduce((sum, box) => {
+        const left = (box.x + delta.x) * zoom + cameraX
+        const top = (box.y + delta.y) * zoom + cameraY
+        const right = (box.x + box.width + delta.x) * zoom + cameraX
+        const bottom = (box.y + box.height + delta.y) * zoom + cameraY
+        return sum + Math.max(0, 16 - left) + Math.max(0, right - viewWidth + 16)
+          + Math.max(0, 16 - top) + Math.max(0, bottom - viewHeight + 74)
+      }, 0)
+      const origin = { x: 0, y: 0 }
+      if (overflow(origin) === 0 && fits(origin)) {
+        occupied.push(...bundle.boxes)
+        continue
+      }
       const xs = new Set([0])
       const ys = new Set([0])
       for (const box of bundle.boxes) for (const obstacle of occupied) {
@@ -467,29 +490,32 @@ export function useWorkspaceGraph(
         ys.add(obstacle.y - clearance - (box.y + box.height))
       }
       const near = (values: Set<number>) => [...values].sort((a, b) => Math.abs(a) - Math.abs(b)).slice(0, 24)
-      let candidates = near(xs).flatMap(dx => near(ys).map(dy => ({ x: dx, y: dy })))
-      if (!candidates.some(delta => bundle.boxes.every(box => occupied.every(obstacle => !overlaps(box, obstacle, delta.x, delta.y))))) {
-        for (let radius = 1; radius <= 12; radius++) {
-          const distance = radius * 180
-          for (let step = -radius; step <= radius; step++) {
-            candidates.push({ x: step * 180, y: -distance }, { x: step * 180, y: distance })
-            if (step !== -radius && step !== radius) candidates.push({ x: -distance, y: step * 180 }, { x: distance, y: step * 180 })
-          }
-          if (candidates.some(delta => bundle.boxes.every(box => occupied.every(obstacle => !overlaps(box, obstacle, delta.x, delta.y))))) break
+      let selected = origin
+      let bestScore = Infinity
+      const consider = (x: number, y: number) => {
+        const distance = Math.hypot(x, y)
+        if (distance >= bestScore) return
+        const delta = { x, y }
+        if (!fits(delta)) return
+        const score = distance + overflow(delta) * 3
+        if (score < bestScore) {
+          bestScore = score
+          selected = delta
         }
       }
-      const overflow = (delta: XYPosition) => bundle.boxes.reduce((sum, box) => {
-        const left = (box.x + delta.x) * zoom + cameraX
-        const top = (box.y + delta.y) * zoom + cameraY
-        const right = (box.x + box.width + delta.x) * zoom + cameraX
-        const bottom = (box.y + box.height + delta.y) * zoom + cameraY
-        return sum + Math.max(0, 16 - left) + Math.max(0, right - viewWidth + 16)
-          + Math.max(0, 16 - top) + Math.max(0, bottom - viewHeight + 74)
-      }, 0)
-      const score = (delta: XYPosition) => Math.hypot(delta.x, delta.y) + overflow(delta) * 3
-      const selected = candidates
-        .filter(delta => bundle.boxes.every(box => occupied.every(obstacle => !overlaps(box, obstacle, delta.x, delta.y))))
-        .sort((a, b) => score(a) - score(b))[0] ?? { x: 0, y: 0 }
+      const nearY = near(ys)
+      for (const x of near(xs)) for (const y of nearY) consider(x, y)
+      for (let radius = 1; bestScore === Infinity && radius <= 12; radius++) {
+        const distance = radius * 180
+        for (let step = -radius; step <= radius; step++) {
+          consider(step * 180, -distance)
+          consider(step * 180, distance)
+          if (step !== -radius && step !== radius) {
+            consider(-distance, step * 180)
+            consider(distance, step * 180)
+          }
+        }
+      }
       if (selected.x || selected.y) {
         for (const box of bundle.boxes) {
           const start = { x: box.x, y: box.y }
@@ -552,13 +578,12 @@ export function useWorkspaceGraph(
     transitioningTopics.add(topic.id)
     setGraphDraggable(false)
     if (open) topic.notes.forEach(note => positions.delete(note.id))
-    const ids = new Set(topic.notes.map(note => note.id))
+    const noteIds = topic.notes.map(note => note.id)
+    const ids = new Set(noteIds)
     const home = rootCenterForNote(topic)
     const starts = topic.notes.map(note => open ? { ...home } : { ...(flow.findNode(note.id)?.position ?? home) })
     const startOpacities = topic.notes.map(note => open ? 0 : flow.findNode(note.id) ? opacities.get(note.id) ?? 1 : 0)
-    const targets = topic.notes.map((note, index) => open
-      ? defaultNotePosition(topic, index)
-      : notePosition(topic, note, index))
+    const targets = open ? topic.notes.map((_, index) => defaultNotePosition(topic, index)) : []
     const spaceMoves = open ? planExpansionSpace(topic, targets) : []
     const cameraPlan = open && options.fitCamera !== false ? expansionViewport(topic, targets, spaceMoves) : undefined
     let reservation: Map<string, XYPosition> | undefined
@@ -568,10 +593,6 @@ export function useWorkspaceGraph(
       branchReservations.set(topic.id, reservation)
       expansionReservations.value = new Map([...expansionReservations.value, ...reservation])
     }
-    topic.notes.forEach(note => {
-      if (flow.findNode(note.id)) flow.updateNode(note.id, { style: { pointerEvents: 'none' }, draggable: false })
-    })
-
     if (open) {
       const shown = new Set(nodes.value.map(node => node.id))
       const appearing = topic.notes.filter(note => !shown.has(note.id))
@@ -582,13 +603,25 @@ export function useWorkspaceGraph(
       nodes.value = [...resetChildren, ...appearing]
       topic.notes.forEach(note => opacities.set(note.id, 0))
       appendBranchEdges(topic)
+    } else {
+      noteIds.forEach((id, index) => {
+        flow.updateNode(id, { style: { opacity: startOpacities[index], pointerEvents: 'none' }, draggable: false })
+      })
     }
     await nextTick()
     if (generations.get(topic.id) !== generation) return
 
     const progress = { value: 0 }
-    const move = (settled = false) => {
-      const closeTarget = rootCenterForNote(topic)
+    const initialDelay = open ? 0.12 : 0
+    // On large branches even the last note gets at least 30% of the animation to travel.
+    const stagger = Math.min(open ? 0.035 : 0.055, (0.7 - initialDelay) / Math.max(1, noteIds.length - 1))
+    const lastNoteProgress = new Float64Array(noteIds.length)
+    let lastFrameProgress = 0
+    const move = () => {
+      if (progress.value === lastFrameProgress) return
+      lastFrameProgress = progress.value
+      const settled = progress.value === 1
+      const closeTarget = open ? home : rootCenterForNote(topic)
       const noteProgress = open ? progress.value * progress.value * (3 - 2 * progress.value) : progress.value
       const spaceProgress = open ? 1 - (1 - progress.value) ** 2 : progress.value
       if (cameraPlan) {
@@ -602,16 +635,19 @@ export function useWorkspaceGraph(
         flow.updateNode(item.id, { position })
         positions.set(item.id, position)
       }
-      topic.notes.forEach((note, index) => {
-        const delay = open ? 0.12 + index * 0.035 : index * 0.055
-        const t = Math.max(0, (noteProgress - delay) / (1 - delay))
+      noteIds.forEach((id, index) => {
+        const delay = initialDelay + index * stagger
+        const t = settled ? 1 : Math.max(0, Math.min(1, (noteProgress - delay) / (1 - delay)))
+        if (lastNoteProgress[index] === t && !settled) return
+        lastNoteProgress[index] = t
         const start = starts[index]
         const end = open ? targets[index] : closeTarget
-        const opacity = startOpacities[index] + ((open ? 1 : 0) - startOpacities[index]) * t
-        opacities.set(note.id, opacity)
-        flow.updateNode(note.id, {
-          position: { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t },
-          style: { opacity, pointerEvents: settled && open ? 'auto' as const : 'none' as const },
+        const targetOpacity = open ? 1 : 0
+        const opacity = settled ? targetOpacity : startOpacities[index] + (targetOpacity - startOpacities[index]) * t
+        opacities.set(id, opacity)
+        flow.updateNode(id, {
+          position: settled ? { ...end } : { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t },
+          style: { opacity, pointerEvents: settled && open ? 'auto' : 'none' },
           draggable: open && settled,
         })
       })
@@ -622,7 +658,7 @@ export function useWorkspaceGraph(
         if (settled) return
         settled = true
         progress.value = 1
-        move(true)
+        move()
         tweens.delete(topic.id)
         if (open) {
           remember(topic)
@@ -642,7 +678,7 @@ export function useWorkspaceGraph(
         if (settled) return
         settled = true
         progress.value = 1
-        move(true)
+        move()
         if (open) {
           remember(topic)
           appendBranchEdges(topic)
@@ -680,9 +716,15 @@ export function useWorkspaceGraph(
     draggingId.value = node.id
     const topic = topics.find(item => item.id === node.id || item.notes.some(note => note.id === node.id))
     if (topic && expanded.has(topic.id)) {
-      cancelBranch(topic)
+      if (tweens.has(topic.id) || branchReservations.has(topic.id)) cancelBranch(topic)
       for (const note of topic.notes) {
-        opacities.set(note.id, 1)
+        const child = flow.findNode(note.id)
+        if (!child) continue
+        if ((opacities.get(note.id) ?? 1) !== 1) opacities.set(note.id, 1)
+        const style = child.style
+        if ((child.draggable ?? flow.nodesDraggable.value) && typeof style !== 'function'
+          && (style?.opacity == null || Number(style.opacity) === 1)
+          && (style?.pointerEvents == null || style.pointerEvents === 'auto' || style.pointerEvents === 'all')) continue
         flow.updateNode(note.id, { style: { opacity: 1 }, draggable: true })
       }
     }
@@ -711,7 +753,7 @@ export function useWorkspaceGraph(
     else expanded.delete(id)
     pendingBranchTopics.add(id)
     pendingBranchTransitions.value++
-    setGraphDraggable(false)
+    if (pendingBranchTransitions.value === 1) setGraphDraggable(false)
     branchQueue = branchQueue.then(() => animateBranch(topic, open)).catch(error => {
       console.error('Не удалось анимировать раскрытие группы', error)
     }).finally(() => {
@@ -727,7 +769,7 @@ export function useWorkspaceGraph(
       expanded.add(topic.id)
       pendingBranchTopics.add(topic.id)
       pendingBranchTransitions.value++
-      setGraphDraggable(false)
+      if (pendingBranchTransitions.value === 1) setGraphDraggable(false)
       branchQueue = branchQueue.then(() => animateBranch(topic, true, { fitCamera: false, duration: 0.42 })).catch(error => {
         console.error('Не удалось подготовить группу к очистке', error)
       }).finally(() => {
