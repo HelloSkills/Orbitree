@@ -71,8 +71,8 @@ const shownTopics = computed(() => wormholeOpen.value ? archivedTopics.value : v
 const shownStandaloneNotes = computed(() => wormholeOpen.value ? archivedStandaloneNotes.value : visibleStandaloneNotes.value)
 const shownBackground = computed(() => wormholeOpen.value ? 'space' : background.value)
 const savedViews: { main?: ViewportTransform; wormhole?: ViewportTransform } = {}
-const treeVisible = ref(true)
-const detailVisible = ref(true)
+const treeVisible = ref(false)
+const detailVisible = ref(false)
 const mobilePanel = ref<'graph' | 'tree' | 'detail'>('graph')
 const treePinned = ref(false)
 const detailPinned = ref(false)
@@ -128,6 +128,7 @@ function setGraphScale(event: Event) {
   applyGraphScale(Number((event.target as HTMLInputElement).value))
 }
 function applyGraphScale(percent: number) {
+  percent = Math.max(0, Math.min(100, percent))
   const zoom = zoomControlMin + (percent / 100) * (zoomControlMax - zoomControlMin)
   const camera = flow.getViewport()
   if (!camera.zoom || camera.zoom === zoom) return
@@ -496,9 +497,21 @@ function cancelTopicRename() {
 
 function handleGraphWheel(event: WheelEvent) {
   cancelGather()
-  if (!blackHoleActive.value) return
+  if (blackHoleActive.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    return
+  }
+  const target = event.target
+  if (target instanceof Element && target.closest('button, input, textarea, select, [contenteditable="true"], .nowheel')) return
   event.preventDefault()
   event.stopPropagation()
+  const delta = event.deltaMode === WheelEvent.DOM_DELTA_LINE
+    ? event.deltaY * 16
+    : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+      ? event.deltaY * (graphElement.value?.clientHeight || 800)
+      : event.deltaY
+  applyGraphScale(scalePercent.value - delta * 0.035)
 }
 
 function nodeOffset(id: string) {
@@ -1133,7 +1146,8 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         @pointerdown.capture="handleGraphPointer"
         @wheel.capture="handleGraphWheel" @auxclick.capture="blockAuxClick" @dblclick="handleGraphDoubleClick">
         <VueFlow id="orbitree-workspace" v-model:nodes="nodes"
-          :min-zoom="0.2" :max-zoom="2.5" :nodes-connectable="false" :elements-selectable="false"
+          :min-zoom="zoomControlMin" :max-zoom="zoomControlMax" :zoom-on-scroll="false"
+          :nodes-connectable="false" :elements-selectable="false"
           :delete-key-code="null" :node-drag-threshold="24" :zoom-on-double-click="false" fit-view-on-init
           @node-drag-start="startDrag" @node-drag="dragNode" @node-drag-stop="endDrag">
           <Background v-if="shownBackground !== 'space'" :gap="24" :pattern-color="gridColor" />
