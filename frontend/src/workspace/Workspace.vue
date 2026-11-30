@@ -586,6 +586,17 @@ function selectDraftKind(kind: 'topic' | 'note') {
 }
 
 function handleDraftKindKeydown(event: KeyboardEvent) {
+  if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
+  if (event.key.length === 1 && draft.value && draftInput.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    const input = draftInput.value
+    draft.value.title = (draft.value.title + event.key).slice(0, input.maxLength)
+    input.value = draft.value.title
+    input.focus()
+    input.setSelectionRange(input.value.length, input.value.length)
+    return
+  }
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
   event.preventDefault()
   const kind = event.key === 'Home' || event.key === 'ArrowLeft' ? 'note' : 'topic'
