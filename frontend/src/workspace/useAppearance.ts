@@ -41,6 +41,7 @@ export function useAppearance() {
   const breathing = ref(true)
   const breathingStrength = ref(defaultBreathingStrength)
   const magneticField = ref(true)
+  const infiniteCanvas = ref(false)
   const testBlackHole = new URLSearchParams(window.location.search).get('blackhole') === '1'
   const blackHoleEnabled = ref(testBlackHole)
   let savedBlackHole = false
@@ -51,6 +52,7 @@ export function useAppearance() {
         theme: theme.value, palette: palette.value, background: background.value,
         chainAnimation: chainAnimation.value, edgeSpeed: edgeSpeed.value,
         breathing: breathing.value, breathingStrength: breathingStrength.value, magneticField: magneticField.value,
+        infiniteCanvas: infiniteCanvas.value,
         blackHoleEnabled: savedBlackHole,
       }))
     } catch {
@@ -107,6 +109,12 @@ export function useAppearance() {
     save()
   }
 
+  function setInfiniteCanvas(value: boolean) {
+    error.value = ''
+    infiniteCanvas.value = value
+    save()
+  }
+
   function setBlackHoleEnabled(value: boolean) {
     error.value = ''
     blackHoleEnabled.value = value
@@ -119,7 +127,7 @@ export function useAppearance() {
       const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Partial<{
         theme: Theme; palette: AppearancePalette; background: Background; chainAnimation: ChainAnimation
         animatedEdges: boolean; edgeSpeed: number
-        breathing: boolean; breathingStrength: number; magneticField: boolean; blackHoleEnabled: boolean
+        breathing: boolean; breathingStrength: number; magneticField: boolean; infiniteCanvas: boolean; blackHoleEnabled: boolean
       }>
       if (saved.theme === 'light' || saved.theme === 'dark') theme.value = saved.theme
       const savedPalette = palettes.find(item => item.id === saved.palette)
@@ -132,6 +140,7 @@ export function useAppearance() {
       if (typeof saved.edgeSpeed === 'number') edgeSpeed.value = normalizeEdgeSpeed(saved.edgeSpeed)
       if (typeof saved.breathing === 'boolean') breathing.value = saved.breathing
       if (typeof saved.magneticField === 'boolean') magneticField.value = saved.magneticField
+      if (typeof saved.infiniteCanvas === 'boolean') infiniteCanvas.value = saved.infiniteCanvas
       if (typeof saved.blackHoleEnabled === 'boolean') {
         savedBlackHole = saved.blackHoleEnabled
         if (!testBlackHole) blackHoleEnabled.value = savedBlackHole
@@ -146,7 +155,7 @@ export function useAppearance() {
 
   return {
     theme, palette, background, error, chainAnimation, edgeSpeed, breathing, breathingStrength,
-    magneticField, setTheme, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
+    magneticField, infiniteCanvas, setInfiniteCanvas, setTheme, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
     setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled, setBlackHoleEnabled,
   }
 }

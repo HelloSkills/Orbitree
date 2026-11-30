@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { gsap } from 'gsap'
-import { Handle, Position, VueFlow, type TransitionOptions, type ViewportTransform, type XYPosition } from '@vue-flow/core'
+import { Handle, Position, VueFlow, type CoordinateExtent, type TransitionOptions, type ViewportTransform, type XYPosition } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
 import { useWorkspaceData } from './useWorkspaceData'
@@ -26,7 +26,7 @@ const props = defineProps<{ userId?: number; userName?: string; initData?: strin
 const { visibleTopics, archivedTopics, visibleStandaloneNotes, archivedStandaloneNotes, archivedCount, archiveCompleted, forgetArchivedItems, storedLocally } = useWormhole(props.userId)
 const {
   theme, palette, background, error, chainAnimation, edgeSpeed, breathing, breathingStrength,
-  magneticField, setTheme, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
+  magneticField, infiniteCanvas, setInfiniteCanvas, setTheme, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
   setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled, setBlackHoleEnabled,
 } = useAppearance()
 const edgeAnimationDuration = computed(() => {
@@ -121,6 +121,33 @@ const allShownTopicsCollapsed = computed(() => shownTopics.value.every(topic => 
 const { dimensions, findNode, fitView, setCenter, viewport } = flow
 const zoomControlMin = 0.45
 const zoomControlMax = 1.62
+const graphContentBounds = ref<{ left: number; top: number; right: number; bottom: number }>()
+function refreshGraphContentBounds() {
+  if (!loaded.value || !dimensions.value.width || !dimensions.value.height) return
+  const boxes = nodes.value.map(nodeBox)
+  if (!boxes.length) {
+    graphContentBounds.value = undefined
+    return
+  }
+  graphContentBounds.value = boxes.reduce((bounds, box) => ({
+    left: Math.min(bounds.left, box.x), top: Math.min(bounds.top, box.y),
+    right: Math.max(bounds.right, box.x + box.width), bottom: Math.max(bounds.bottom, box.y + box.height),
+  }), { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity })
+}
+watch([loaded, infiniteCanvas, () => dimensions.value.width, () => dimensions.value.height, () => nodes.value.length], refreshGraphContentBounds, { flush: 'post', immediate: true })
+const graphExtent = computed<CoordinateExtent>(() => {
+  const paddingX = Math.max(dimensions.value.width, 1) / zoomControlMin
+  const paddingY = Math.max(dimensions.value.height, 1) / zoomControlMin
+  const bounds = graphContentBounds.value ?? { left: 0, top: 0, right: 0, bottom: 0 }
+  return [
+    [bounds.left - paddingX, bounds.top - paddingY],
+    [bounds.right + paddingX, bounds.bottom + paddingY],
+  ]
+})
+const infiniteGraphExtent: CoordinateExtent = [
+  [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY],
+  [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY],
+]
 const scalePercent = computed(() => Math.round(Math.max(0, Math.min(1,
   (viewport.value.zoom - zoomControlMin) / (zoomControlMax - zoomControlMin),
 )) * 100))
@@ -158,6 +185,9 @@ const {
   if (center) moveGraphCenterTo(center)
   archiveCompleted(completed)
 })
+watch([gathering, blackHoleActive], ([isGathering, isBlackHoleActive]) => {
+  if (!isGathering && !isBlackHoleActive) refreshGraphContentBounds()
+}, { flush: 'post' })
 const { offset: breathingOffset } = useGraphBreathing(
   breathing, breathingStrength, computed(() => Boolean(gathering.value || blackHoleActive.value)),
   () => {
@@ -550,15 +580,17 @@ function nodeMotionStyle(id: string) {
 const graphBackgroundStyle = computed(() => {
   if (shownBackground.value === 'space') {
     const { x, y, zoom } = viewport.value
+    const nebulaWidth = Math.min(Math.max(dimensions.value.width, 1) * 2.5, 6400 * zoom)
+    const nebulaHeight = Math.min(Math.max(dimensions.value.height, 1) * 2.5, 4600 * zoom)
     return {
       '--space-x': `${x}px`,
       '--space-y': `${y}px`,
       '--space-width': `${1600 * zoom}px`,
       '--space-height': `${960 * zoom}px`,
-      '--nebula-x': `${x - 2600 * zoom}px`,
-      '--nebula-y': `${y - 2000 * zoom}px`,
-      '--nebula-width': `${6400 * zoom}px`,
-      '--nebula-height': `${4600 * zoom}px`,
+      '--nebula-x': `${x - nebulaWidth / 2}px`,
+      '--nebula-y': `${y - nebulaHeight / 2}px`,
+      '--nebula-width': `${nebulaWidth}px`,
+      '--nebula-height': `${nebulaHeight}px`,
     }
   }
 })
@@ -1059,6 +1091,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
       <AppearanceSettings :theme="theme" :palette="palette" :background="background" :error="error"
         :chain-animation="chainAnimation" :edge-speed="edgeSpeed" :breathing="breathing" :breathing-strength="breathingStrength"
         :magnetic-field="magneticField" @magnetic-field="setMagneticField"
+        :infinite-canvas="infiniteCanvas" @infinite-canvas="setInfiniteCanvas"
         :black-hole-enabled="blackHoleEnabled" @black-hole-enabled="setBlackHoleEnabled"
         @theme="setTheme" @palette="setPalette" @background="setBackground"
         @chain-animation="setChainAnimation" @edge-speed="setEdgeSpeed" @breathing="setBreathing" @breathing-strength="setBreathingStrength" />
@@ -1147,6 +1180,8 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         @wheel.capture="handleGraphWheel" @auxclick.capture="blockAuxClick" @dblclick="handleGraphDoubleClick">
         <VueFlow id="orbitree-workspace" v-model:nodes="nodes"
           :min-zoom="zoomControlMin" :max-zoom="zoomControlMax" :zoom-on-scroll="false"
+          :translate-extent="infiniteCanvas ? infiniteGraphExtent : graphExtent"
+          :node-extent="infiniteCanvas ? infiniteGraphExtent : graphExtent"
           :nodes-connectable="false" :elements-selectable="false"
           :delete-key-code="null" :node-drag-threshold="24" :zoom-on-double-click="false" fit-view-on-init
           @node-drag-start="startDrag" @node-drag="dragNode" @node-drag-stop="endDrag">

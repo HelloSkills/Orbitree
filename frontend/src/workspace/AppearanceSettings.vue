@@ -7,6 +7,7 @@ defineProps<{
   chainAnimation: ChainAnimation; edgeSpeed: number
   breathing: boolean; breathingStrength: number
   magneticField: boolean
+  infiniteCanvas: boolean
   blackHoleEnabled: boolean
 }>()
 const emit = defineEmits<{
@@ -14,6 +15,7 @@ const emit = defineEmits<{
   chainAnimation: [ChainAnimation]; edgeSpeed: [number]
   breathing: [boolean]; breathingStrength: [number]
   magneticField: [boolean]
+  infiniteCanvas: [boolean]
   blackHoleEnabled: [boolean]
 }>()
 const open = ref(false)
@@ -59,6 +61,10 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
           {{ item.label }}
         </button>
       </div>
+      <label class="appearance-toggle">
+        <input type="checkbox" :checked="infiniteCanvas" @change="emit('infiniteCanvas', ($event.currentTarget as HTMLInputElement).checked)">
+        <span>Бесконечный холст</span>
+      </label>
       <div class="appearance-title">Связи графа</div>
       <div class="chain-animation-options" role="group" aria-label="Стиль чейнов">
         <button v-for="item in chainAnimations" :key="item.id" type="button" :aria-pressed="chainAnimation === item.id"
