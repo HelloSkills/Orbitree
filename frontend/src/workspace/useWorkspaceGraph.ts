@@ -811,6 +811,7 @@ export function useWorkspaceGraph(
     const revision = gatherRevision
     const { width, height } = flow.dimensions.value
     const groups = visibleTopics.value
+    const standalone = visibleStandaloneNotes.value
     if (!width || !height || !groups.length || draggingId.value) return
     gathering.value = true
 
@@ -820,12 +821,16 @@ export function useWorkspaceGraph(
       kept.add(topic.id)
       if (expanded.has(topic.id)) topic.notes.forEach(note => kept.add(note.id))
     }
+    standalone.forEach(note => kept.add(note.id))
     edges.value = edges.value.filter(edge => kept.has(edge.target))
     nodes.value = nodes.value.filter(node => kept.has(node.id))
     await nextTick()
     if (revision !== gatherRevision) return
 
-    const roots = groups.map(rootPosition)
+    const roots = [
+      ...groups.map(rootPosition),
+      ...standalone.map(note => flow.findNode(note.id)?.position ?? positions.get(note.id) ?? { x: 300, y: 200 }),
+    ]
     const center = {
       x: (Math.min(...roots.map(point => point.x)) + Math.max(...roots.map(point => point.x))) / 2,
       y: (Math.min(...roots.map(point => point.y)) + Math.max(...roots.map(point => point.y))) / 2,
@@ -839,7 +844,11 @@ export function useWorkspaceGraph(
     // Keep outward-facing child notes beyond the magnetic field of neighboring bundles.
     const gatherSpacing = Math.max(720, maxChildOffset * 2 + 166 + 100)
     const goldenAngle = Math.PI * (3 - Math.sqrt(5))
-    const spiralTargets = groups.map((_, index) => {
+    const items = [
+      ...groups.map(topic => ({ type: 'topic' as const, topic })),
+      ...standalone.map(note => ({ type: 'standalone' as const, note })),
+    ]
+    const spiralTargets = items.map((_, index) => {
       const radius = gatherSpacing * 0.45 * Math.sqrt(index + 1)
       const angle = index * goldenAngle
       return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius }
@@ -849,7 +858,7 @@ export function useWorkspaceGraph(
       y: spiralTargets.reduce((sum, point) => sum + point.y, 0) / spiralTargets.length,
     }
     const moves: GatherNode[] = []
-    groups.forEach((topic, index) => {
+    items.forEach((item, index) => {
       const destination = {
         x: center.x + spiralTargets[index].x - spiralCenter.x,
         y: center.y + spiralTargets[index].y - spiralCenter.y,
@@ -865,11 +874,14 @@ export function useWorkspaceGraph(
           height: node.dimensions.height || (isTopic ? 116 : 60),
         })
       }
-      add(topic.id, destination, true)
-      if (expanded.has(topic.id)) topic.notes.forEach((note, noteIndex) => {
-        const offset = noteOffset(noteIndex)
-        add(note.id, { x: destination.x + offset.x, y: destination.y + offset.y }, false)
-      })
+      if (item.type === 'standalone') add(item.note.id, destination, false)
+      else {
+        add(item.topic.id, destination, true)
+        if (expanded.has(item.topic.id)) item.topic.notes.forEach((note, noteIndex) => {
+          const offset = noteOffset(noteIndex)
+          add(note.id, { x: destination.x + offset.x, y: destination.y + offset.y }, false)
+        })
+      }
     })
     if (!moves.length) {
       cancelGather()
