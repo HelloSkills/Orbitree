@@ -208,6 +208,7 @@
   from { transform: translate(-50%, -50%) rotate(0deg); }
   to { transform: translate(-50%, -50%) rotate(360deg); }
 }
+.graph-camera-moving .node-sheen::before { animation-play-state: paused; }
 .topic-node:is(:hover, :focus-visible, .topic-selected, [aria-expanded="true"]) > .node-sheen,
 .note-node:is(:hover, :focus-visible, .selected) > .node-sheen {
   --node-sheen-content: '';
@@ -374,7 +375,12 @@
 }
 .workspace-graph .topic-node { cursor: pointer; }
 .workspace-graph .note-node-shell { cursor: grab; }
-.workspace-graph .topic-node, .workspace-graph .note-node-shell {
+.workspace-graph:not(.graph-node-dragging) .vue-flow__transformationpane {
+  will-change: transform;
+}
+/* Collisions and springs can move neighbouring cards along with the one being dragged. */
+.workspace-graph.graph-node-dragging .topic-node,
+.workspace-graph.graph-node-dragging .note-node-shell {
   transform: translate3d(0, 0, 0);
   will-change: transform;
 }
@@ -622,8 +628,10 @@
 }
 .appearance-error { color: var(--muted); font-size: 12px; }
 .background-swatch { display: block; height: 38px; border-radius: 5px; }
-.workspace-graph, .background-swatch { background-size: cover; background-position: center; }
-[data-background="space"] {
+.graph-background { position: absolute; pointer-events: none; will-change: transform; }
+.graph-background > svg { display: block; }
+.background-swatch { background-size: cover; background-position: center; }
+.graph-starfield, .background-swatch[data-background="space"] {
   background-color: var(--graph-canvas, #060810);
   background-image:
     url('/demo/starfield.png'),
@@ -632,21 +640,16 @@
   background-position: center;
   background-repeat: no-repeat;
 }
-.workspace-graph[data-background="space"] {
-  background-position:
-    var(--space-x, 0px) var(--space-y, 0px),
-    var(--nebula-x, -2600px) var(--nebula-y, -2000px);
-  background-size:
-    var(--space-width, 1600px) var(--space-height, 960px),
-    var(--nebula-width, 6400px) var(--nebula-height, 4600px);
+.graph-starfield {
+  width: 100%; height: 100%;
   background-repeat: repeat, no-repeat;
 }
-.workspace[data-wormhole="true"] .workspace-graph[data-background="space"] {
+.workspace[data-wormhole="true"] .graph-starfield {
   background-color: #020307;
   --nebula-core: #110c21;
   --nebula-mid: #080613;
 }
-.workspace[data-wormhole="true"] .workspace-graph::before {
+.workspace[data-wormhole="true"] .graph-background::after {
   content: ''; position: absolute; inset: 0; background: #01020635; pointer-events: none;
 }
 .workspace[data-wormhole="true"] .topic-completion-ring { display: none; }

@@ -8,6 +8,7 @@ const props = defineProps<{
   nodeOffset: (id: string) => XYPosition | undefined
   animation: ChainAnimation
   duration: number
+  cameraMoving: boolean
   unlinking: ReadonlySet<string>
   theme: AppearanceTheme
   palette: AppearancePalette
@@ -165,9 +166,13 @@ const entering = new Map<number, { path: Path2D; pulses: Curve[] }>()
 let leaving: Curve[] = []
 let nextTransitionEnd = Infinity
 let paintedMotion = false
+let panAnchor: XYPosition | undefined
+let frozenAt: number | undefined
+let baseMargin = 0
 
-function prepare(ctx: CanvasRenderingContext2D) {
-  const { width, height } = dimensions.value
+function prepare(ctx: CanvasRenderingContext2D, margin = 0) {
+  const width = dimensions.value.width + 2 * margin
+  const height = dimensions.value.height + 2 * margin
   const pixelWidth = Math.round(width * pixelRatio.value)
   const pixelHeight = Math.round(height * pixelRatio.value)
   if (ctx.canvas.width !== pixelWidth) ctx.canvas.width = pixelWidth
@@ -175,9 +180,25 @@ function prepare(ctx: CanvasRenderingContext2D) {
   const scaleX = pixelWidth / width
   const scaleY = pixelHeight / height
   const camera = viewport.value
-  ctx.setTransform(scaleX * camera.zoom, 0, 0, scaleY * camera.zoom, scaleX * camera.x, scaleY * camera.y)
+  ctx.setTransform(scaleX * camera.zoom, 0, 0, scaleY * camera.zoom, scaleX * (camera.x + margin), scaleY * (camera.y + margin))
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
+}
+function translateBase(x: number, y: number) {
+  base!.canvas.style.transform = `translate3d(${x}px, ${y}px, 0)`
+}
+
+function positionBase(margin: number) {
+  const style = base!.canvas.style
+  if (margin !== baseMargin) {
+    // Both dimensions grow by the same CSS distance, including on high-DPI screens.
+    const size = margin ? `calc(100% + ${2 * margin}px)` : ''
+    style.width = size
+    style.height = size
+    baseMargin = margin
+  }
+  if (margin) translateBase(-margin, -margin)
+  else if (style.transform) style.removeProperty('transform')
 }
 function clear(ctx: CanvasRenderingContext2D) {
   ctx.save()
@@ -237,40 +258,45 @@ function needsMotionLayer() {
   return entering.size > 0 || leaving.length > 0 || (hasSteady && props.animation !== 'standard')
 }
 
-function drawMotion(now: number) {
-  if (!active() || !motion) return
-  if (paintedMotion) clear(motion)
-  paintedMotion = needsMotionLayer()
+function paintMotion(ctx: CanvasRenderingContext2D, now: number) {
   const cycles = (now - animationStart) / (Math.max(props.duration, 0.01) * 1000)
   const phase = reduced.value ? 0.5 : cycles % 1
   const sheen = reduced.value ? 0 : (1 - Math.cos(cycles / 1.6 * Math.PI * 2)) / 2
   const energyAlpha = 0.72 - 0.16 * Math.cos(phase * Math.PI * 2)
 
   if (props.animation === 'pulse') {
-    for (const curve of animated) pulse(motion, curve, phase, energyAlpha)
+    for (const curve of animated) pulse(ctx, curve, phase, energyAlpha)
   } else if (props.animation === 'dashed' && hasSteady) {
-    dashed(motion, steady, phase, sheen, 1)
+    dashed(ctx, steady, phase, sheen, 1)
   }
   for (const [end, batch] of entering) {
     const progress = Math.max(0, Math.min(1, 1 - (end - now) / fadeInMs))
     const opacity = 1 - (1 - progress) ** 3
     if (props.animation === 'dashed') {
-      dashed(motion, batch.path, phase, sheen, opacity)
+      dashed(ctx, batch.path, phase, sheen, opacity)
     } else {
-      paintTrack(motion, batch.path, props.animation === 'pulse' ? opacity * 0.6 : opacity)
-      for (const curve of batch.pulses) pulse(motion, curve, phase, opacity * energyAlpha)
+      paintTrack(ctx, batch.path, props.animation === 'pulse' ? opacity * 0.6 : opacity)
+      for (const curve of batch.pulses) pulse(ctx, curve, phase, opacity * energyAlpha)
     }
   }
   for (const curve of leaving) {
     const progress = Math.max(0, Math.min(1, (now - unlinkStartedAt.get(curve.target)!) / unlinkMs))
-    motion.setLineDash([5 - 4 * progress, 2 + 10 * progress])
-    motion.lineDashOffset = -76 * progress
+    ctx.setLineDash([5 - 4 * progress, 2 + 10 * progress])
+    ctx.lineDashOffset = -76 * progress
     const width = 2.2 + Math.sin(progress * Math.PI) - 1.4 * progress
-    stroke(motion, singlePath(curve), highlight, width, 1 - progress * progress)
+    stroke(ctx, singlePath(curve), highlight, width, 1 - progress * progress)
   }
-  motion.setLineDash([])
-  motion.lineDashOffset = 0
-  if (paintedMotion && !reduced.value && !request) request = requestAnimationFrame(tick)
+  ctx.setLineDash([])
+  ctx.lineDashOffset = 0
+}
+
+function drawMotion(now: number) {
+  if (!active() || !motion) return
+  if (paintedMotion) clear(motion)
+  paintedMotion = needsMotionLayer()
+  if (!paintedMotion) return
+  paintMotion(motion, now)
+  if (!reduced.value && !request) request = requestAnimationFrame(tick)
 }
 
 function tick(now: number) {
@@ -279,7 +305,8 @@ function tick(now: number) {
   else drawMotion(now)
 }
 
-function repaint(now = performance.now()) {
+function repaint(now = performance.now(), margin = 0) {
+  panAnchor = undefined
   if (!active() || !base || !motion) {
     cancelAnimationFrame(request)
     request = 0
@@ -294,10 +321,10 @@ function repaint(now = performance.now()) {
   nextTransitionEnd = Infinity
   const { x, y, zoom } = viewport.value
   const { width, height } = dimensions.value
-  const left = -x / zoom - 12
-  const top = -y / zoom - 12
-  const right = (width - x) / zoom + 12
-  const bottom = (height - y) / zoom + 12
+  const left = (-x - margin) / zoom - 12
+  const top = (-y - margin) / zoom - 12
+  const right = (width - x + margin) / zoom + 12
+  const bottom = (height - y + margin) / zoom + 12
   for (const curve of graphCurves.value) {
     if (Math.max(curve.sourceX, curve.controlX, curve.targetX) < left ||
         Math.min(curve.sourceX, curve.controlX, curve.targetX) > right ||
@@ -329,33 +356,78 @@ function repaint(now = performance.now()) {
     if (props.animation === 'pulse') animated.push(curve)
   }
 
-  if (hasSteady && props.animation !== 'dashed') {
-    prepare(base)
+  // Capture tracks and their current pulse/dash phase in one movable bitmap.
+  // Structural transitions still paint live so expanding or unlinking finishes on time.
+  const snapshot = margin > 0 && nextTransitionEnd === Infinity
+  if (snapshot) {
+    frozenAt ??= now
+    panAnchor = { x, y }
+  } else if (frozenAt !== undefined) {
+    animationStart += now - frozenAt
+    frozenAt = undefined
+  }
+  positionBase(margin)
+  if (hasSteady && (snapshot || props.animation !== 'dashed')) {
+    prepare(base, margin)
     clear(base)
-    paintTrack(base, steady, props.animation === 'pulse' ? 0.6 : 1)
+    if (props.animation !== 'dashed') paintTrack(base, steady, props.animation === 'pulse' ? 0.6 : 1)
+    if (snapshot && needsMotionLayer()) paintMotion(base, frozenAt ?? now)
   } else {
     releaseBuffer(base)
   }
-  if (needsMotionLayer()) {
+  if (!snapshot && needsMotionLayer()) {
     prepare(motion)
+    drawMotion(now)
   } else {
+    cancelAnimationFrame(request)
+    request = 0
     releaseBuffer(motion)
     paintedMotion = false
   }
-  drawMotion(now)
 }
+
+function pan(x: number, y: number) {
+  if (!active() || nextTransitionEnd !== Infinity || !graphCurves.value.length) return false
+  if (panAnchor) {
+    const dx = x - panAnchor.x
+    const dy = y - panAnchor.y
+    // Leave one CSS pixel for filtering when the composited bitmap moves by a fractional pixel.
+    if (Math.max(Math.abs(dx), Math.abs(dy)) <= baseMargin - 1) {
+      translateBase(dx - baseMargin, dy - baseMargin)
+      return true
+    }
+  }
+  // Only a gesture allocates overscan: at most 128 device pixels per side, less on small screens.
+  const { width, height } = dimensions.value
+  const margin = Math.floor(Math.min(width / 8, height / 8, 128 / pixelRatio.value))
+  repaint(performance.now(), margin)
+  return true
+}
+
+const drawingInputs = computed(() => ({
+  curves: graphCurves.value,
+  width: dimensions.value.width,
+  height: dimensions.value.height,
+  ratio: pixelRatio.value,
+  reduced: reduced.value,
+  animation: props.animation,
+  duration: props.duration,
+  unlinking: Array.from(props.unlinking),
+  theme: props.theme,
+  palette: props.palette,
+  background: props.background,
+}))
 
 // Post-flush paints include Vue Flow's handle measurements and run before the browser paints
 // the corresponding node positions. A second RAF here would leave lines behind during drag.
-watch([graphCurves, viewport, dimensions, pixelRatio, reduced, () => props.animation, () => props.duration,
-  () => Array.from(props.unlinking)], () => {
-  syncTimes(unlinkStartedAt, props.unlinking)
-  repaint()
-}, { flush: 'post' })
-watch([() => props.theme, () => props.palette, () => props.background], () => {
-  readColors()
-  repaint()
-}, { flush: 'post' })
+watch([drawingInputs, () => viewport.value.x, () => viewport.value.y, () => viewport.value.zoom, () => props.cameraMoving],
+  ([inputs, x, y, zoom, moving], [previous, previousX, previousY, previousZoom]) => {
+    if (moving && inputs === previous && zoom === previousZoom && pan(x, y)) return
+    if (!panAnchor && inputs === previous && x === previousX && y === previousY && zoom === previousZoom) return
+    if (inputs.theme !== previous.theme || inputs.palette !== previous.palette || inputs.background !== previous.background) readColors()
+    if (inputs !== previous) syncTimes(unlinkStartedAt, inputs.unlinking)
+    repaint()
+  }, { flush: 'post' })
 
 function updateRatio() {
   ratioQuery?.removeEventListener('change', updateRatio)
@@ -394,6 +466,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  panAnchor = undefined
   cancelAnimationFrame(request)
   observer?.disconnect()
   ratioQuery?.removeEventListener('change', updateRatio)
