@@ -72,6 +72,9 @@
   opacity: 1; visibility: visible; pointer-events: auto; transform: translateX(0); transition-delay: 0s;
 }
 .workspace-graph { position: relative; flex: 1; min-width: 0; background-color: var(--graph-canvas, var(--canvas)); }
+.graph-create-dimming-overlay { position: fixed; z-index: 19; inset: 0; background: #08081266; pointer-events: none; }
+.draft-dimming-enter-active, .draft-dimming-leave-active { transition: opacity 300ms ease; }
+.draft-dimming-enter-from, .draft-dimming-leave-to { opacity: 0; }
 .panel-title { margin-bottom: 14px; line-height: 18px; text-align: center; }
 .tree-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
 .tree-panel-heading .panel-title { margin: 0; text-align: start; }

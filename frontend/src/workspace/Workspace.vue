@@ -846,7 +846,8 @@ function handleKeyboard(event: KeyboardEvent) {
     return
   }
   const target = event.target
-  if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, [role="dialog"]'))) return
+  if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, button, a, [role="button"], [role="menuitem"], [role="dialog"], .workspace-tree, .workspace-detail'))) return
+  if (event.key === 'Enter') { event.preventDefault(); beginCreateNote(); return }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
     const action = event.shiftKey ? redoDelete : undoDelete
     const stack = event.shiftKey ? redoStack : undoStack
@@ -1050,6 +1051,9 @@ function toggleDesktop(panel: 'tree' | 'detail') {
 
 <template>
   <div class="workspace" :class="{ 'cleanup-running': cleanupRunning }" :data-mobile-panel="mobilePanel" :data-tree-open="treeVisible" :data-detail-open="detailVisible" :data-theme="theme" :data-palette="palette" :data-wormhole="wormholeOpen">
+    <Transition name="draft-dimming">
+      <div v-if="draft" class="graph-create-dimming-overlay" aria-hidden="true"></div>
+    </Transition>
     <div class="workspace-bar">
       <div class="workspace-brand"><span class="brand-name">Orbitree</span><span v-if="wormholeOpen || userName" class="workspace-demo">{{ wormholeOpen ? 'Архив' : `@${userName}` }}</span></div>
       <div class="workspace-tools">
