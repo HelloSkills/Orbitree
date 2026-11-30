@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { gsap } from 'gsap'
 import { Handle, Position, VueFlow, type CoordinateExtent, type FlowEvents, type TransitionOptions, type ViewportTransform, type XYPosition } from '@vue-flow/core'
 import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
 import { useWorkspaceData } from './useWorkspaceData'
@@ -14,6 +13,7 @@ import { useTreeOrder } from './useTreeOrder'
 import { useAppearance } from './useAppearance'
 import { useGraphBreathing } from './useGraphBreathing'
 import { useBlackHole } from './useBlackHole'
+import { prepareCleanupDust } from './cleanupDust'
 import { useWormhole } from './useWormhole'
 import { nodeBox } from './graphCollision'
 import { frameGather } from './graphGather'
@@ -92,12 +92,7 @@ const cleanupRunning = ref(false)
 const cleanupMode = ref<'archive' | 'delete' | 'purge-archive'>('archive')
 const deleteAllDialog = ref<HTMLDialogElement>()
 const deleteScope = ref<'board' | 'archive'>('board')
-const cleanupWaveVisible = ref(false)
-const cleanupWaveX = ref(0)
 const cleanupDissolvingIds = ref(new Set<string>())
-type CleanupParticle = { id: string; x: number; y: number; dx: number; dy: number; size: number; duration: number; color: string }
-const cleanupParticles = ref<CleanupParticle[]>([])
-let cleanupTween: gsap.core.Tween | undefined
 let pasteShortcutExpiresAt = 0
 const selectedTopicId = ref('')
 const createMenuOpen = ref(false)
@@ -106,6 +101,8 @@ const topicRenameSurface = ref<'tree' | 'detail'>('tree')
 const topicTitleDraft = ref('')
 const draft = ref<{ kind: 'topic' | 'note'; topicId?: string; title: string; screen: XYPosition; position: XYPosition }>()
 const draftImage = ref<string>()
+const draftNoteOption = ref<HTMLButtonElement>()
+const draftTopicOption = ref<HTMLButtonElement>()
 let pendingTopicPointer: { id: string; pointerId: number; x: number; y: number } | undefined
 let pendingNotePointer: { note: DemoNote; pointerId: number; x: number; y: number; moved: boolean; dismissDetail: boolean } | undefined
 const noteLinkDrag = ref<{
@@ -423,7 +420,6 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
   createMenuOpen.value = false
   noteLinkDrag.value = undefined
   pendingNotePointer = undefined
-  cleanupParticles.value = []
   cleanupDissolvingIds.value = new Set()
 
   try {
@@ -439,63 +435,16 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
         const elements = new Map(Array.from(graph.querySelectorAll<HTMLElement>('[data-cleanup-node-id]'))
           .map(element => [element.dataset.cleanupNodeId ?? '', element]))
         const members = [...targets.flatMap(topic => [topic.id, ...topic.notes.map(note => note.id)]), ...standaloneTargets.map(note => note.id)]
-        const sweep = members.flatMap(id => {
+        const dust = prepareCleanupDust(members.flatMap(id => {
           const element = elements.get(id)
-          if (!element) return []
-          const rect = element.getBoundingClientRect()
-          return [{ id, element, x: rect.left - graphRect.left + rect.width / 2, y: rect.top - graphRect.top + rect.height / 2, width: rect.width, height: rect.height }]
-        }).sort((a, b) => a.x - b.x)
+          return element ? [{ id, element }] : []
+        }), graph)
 
-        if (sweep.length) {
-          const from = Math.min(0, ...sweep.map(item => item.x - item.width / 2)) - 90
-          const to = Math.max(graphRect.width, ...sweep.map(item => item.x + item.width / 2)) + 90
-          const span = Math.max(1, to - from)
-          const duration = Math.max(1.5, Math.min(3.2, span / 600))
-          const progress = { value: 0 }
-          let nextMember = 0
-          cleanupWaveX.value = from
-          cleanupWaveVisible.value = true
-
-          const dissolve = (member: typeof sweep[number]) => {
-            cleanupDissolvingIds.value = new Set([...cleanupDissolvingIds.value, member.id])
-            // Удаляем связь в тот же кадр, когда волна касается первого её узла.
-            edges.value = edges.value.filter(edge => edge.source !== member.id && edge.target !== member.id)
-            const colors = mode === 'delete' ? ['#ef5868', '#ff8792', '#ffd1d5'] : ['#58c594', '#8de2b4', '#d4ffe6']
-            let seed = Array.from(member.id).reduce((value, letter) => (value * 31 + letter.charCodeAt(0)) >>> 0, 7)
-            const particles = Array.from({ length: 16 }, (_, index) => {
-              seed = (seed * 1664525 + 1013904223) >>> 0
-              const angle = (index / 16) * Math.PI * 2 + (seed / 0xffffffff) * 0.34
-              const distance = 20 + ((seed >>> 9) % 52)
-              const localX = Math.cos(angle) * distance
-              const localY = Math.sin(angle) * distance
-              return {
-                id: `${member.id}-${index}`,
-                x: member.x + (seed % Math.max(1, Math.floor(member.width * 0.34))) - member.width * 0.17,
-                y: member.y + ((seed >>> 8) % Math.max(1, Math.floor(member.height * 0.34))) - member.height * 0.17,
-                dx: localX,
-                dy: localY,
-                size: 2 + ((seed >>> 16) % 4),
-                duration: 720 + ((seed >>> 19) % 360),
-                color: colors[index % colors.length],
-              }
-            })
-            cleanupParticles.value = [...cleanupParticles.value, ...particles]
-          }
-
-          await new Promise<void>(resolve => {
-            cleanupTween = gsap.to(progress, {
-              value: 1, duration, ease: 'none',
-              onUpdate: () => {
-                cleanupWaveX.value = from + span * progress.value
-                while (nextMember < sweep.length && (sweep[nextMember].x - from) / span <= progress.value) {
-                  dissolve(sweep[nextMember])
-                  nextMember++
-                }
-              },
-              onComplete: resolve,
-            })
-          })
-          await new Promise(resolve => window.setTimeout(resolve, 760))
+        if (dust) {
+          cleanupDissolvingIds.value = dust.ids
+          edges.value = edges.value.filter(edge => !dust.ids.has(edge.source) && !dust.ids.has(edge.target))
+          await nextTick()
+          await dust.play()
         }
       }
     }
@@ -512,10 +461,6 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
     }
     if (!shownTopics.value.some(topic => topic.id === selectedTopicId.value)) selectedTopicId.value = ''
   } finally {
-    cleanupTween?.kill()
-    cleanupTween = undefined
-    cleanupWaveVisible.value = false
-    cleanupParticles.value = []
     cleanupDissolvingIds.value = new Set()
     cleanupRunning.value = false
   }
@@ -625,15 +570,44 @@ async function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: Mou
   draft.value = { kind, topicId, title: '', screen, position: flow.screenToFlowCoordinate({ x: point.x + (graphBox?.left ?? 0), y: point.y + (graphBox?.top ?? 0) }) }
   createMenuOpen.value = false
   await nextTick()
-  draftInput.value?.focus()
+  ;(kind === 'note' ? draftNoteOption.value : draftTopicOption.value)?.focus()
+}
+
+function selectDraftKind(kind: 'topic' | 'note') {
+  if (!draft.value) return
+  draft.value.kind = kind
+  if (kind === 'topic') draftImage.value = undefined
+}
+
+function handleDraftKindKeydown(event: KeyboardEvent) {
+  if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
+  if (event.key.length === 1 && draft.value && draftInput.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    const input = draftInput.value
+    draft.value.title = (draft.value.title + event.key).slice(0, input.maxLength)
+    input.value = draft.value.title
+    input.focus()
+    input.setSelectionRange(input.value.length, input.value.length)
+    return
+  }
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+  event.preventDefault()
+  const kind = event.key === 'Home' || event.key === 'ArrowLeft' ? 'note' : 'topic'
+  selectDraftKind(kind)
+  void nextTick(() => (kind === 'note' ? draftNoteOption.value : draftTopicOption.value)?.focus())
 }
 
 async function setDraftKind(kind: 'topic' | 'note') {
   if (!draft.value) return
-  draft.value.kind = kind
-  if (kind === 'topic') draftImage.value = undefined
+  selectDraftKind(kind)
   await nextTick()
   draftInput.value?.focus()
+}
+
+function confirmDraftKind(kind: 'topic' | 'note') {
+  selectDraftKind(kind)
+  commitDraft()
 }
 
 function beginCreateNote(topicId?: string, event?: MouseEvent) {
@@ -1288,21 +1262,16 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <div v-if="blackHoleCenter" class="black-hole-layer">
           <BlackHole :center="blackHoleCenter.screen" :strength="blackHolePull" />
         </div>
-        <div v-if="cleanupWaveVisible" class="cleanup-effects" :style="{ '--cleanup-color': cleanupMode === 'delete' ? '#ef5868' : '#58c594' }" aria-hidden="true">
-          <div class="cleanup-wave" :style="{ left: `${cleanupWaveX}px` }"></div>
-          <i v-for="particle in cleanupParticles" :key="particle.id" class="cleanup-particle"
-            :style="{ left: `${particle.x}px`, top: `${particle.y}px`, width: `${particle.size}px`, height: `${particle.size}px`, color: particle.color, background: particle.color, '--particle-x': `${particle.dx}px`, '--particle-y': `${particle.dy}px`, '--particle-duration': `${particle.duration}ms` }"></i>
-        </div>
         <div v-if="!shownTopics.length && !shownStandaloneNotes.length && !blackHoleActive" class="graph-empty">
           {{ wormholeOpen ? 'Здесь появятся завершённые группы и заметки' : 'Дважды нажмите на поле, чтобы создать заметку' }}
         </div>
         <form v-if="draft" class="graph-create-draft" :style="{ left: `${draft.screen.x}px`, top: `${draft.screen.y}px` }"
           @submit.prevent="commitDraft" @keydown.esc.stop.prevent="draft = undefined; draftImage = undefined">
-          <div class="draft-kind-switch" role="group" aria-label="Что создать">
-            <button type="button" class="draft-kind-option" :class="{ active: draft.kind === 'note' }"
-              :aria-pressed="draft.kind === 'note'" @click="setDraftKind('note')">Заметка</button>
-            <button type="button" class="draft-kind-option" :class="{ active: draft.kind === 'topic' }"
-              :aria-pressed="draft.kind === 'topic'" @click="setDraftKind('topic')">Группа</button>
+          <div class="draft-kind-switch" role="group" aria-label="Что создать" @keydown="handleDraftKindKeydown">
+            <button ref="draftNoteOption" type="button" class="draft-kind-option" :class="{ active: draft.kind === 'note' }"
+              :aria-pressed="draft.kind === 'note'" @keydown.enter.stop.prevent="confirmDraftKind('note')" @click="setDraftKind('note')">Заметка</button>
+            <button ref="draftTopicOption" type="button" class="draft-kind-option" :class="{ active: draft.kind === 'topic' }"
+              :aria-pressed="draft.kind === 'topic'" @keydown.enter.stop.prevent="confirmDraftKind('topic')" @click="setDraftKind('topic')">Группа</button>
           </div>
           <div v-if="draft.kind === 'note' && draftImage" class="draft-image-preview">
             <img :src="draftImage" alt="Предпросмотр добавленного скриншота">
@@ -1340,7 +1309,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
               :aria-describedby="!clearableTopics.length && !clearableStandaloneNotes.length ? 'cleanup-tooltip' : undefined">
               <button class="fit-button cleanup-button" :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering || (!clearableTopics.length && !clearableStandaloneNotes.length)"
                 @click="sweepWorkspace('archive')" aria-label="Очистить: отправить завершённые группы в архив">
-                {{ cleanupRunning && cleanupMode === 'archive' ? 'Волна…' : 'Очистить' }}
+                {{ cleanupRunning && cleanupMode === 'archive' ? 'Распад…' : 'Очистить' }}
               </button>
               <span v-if="!clearableTopics.length && !clearableStandaloneNotes.length" id="cleanup-tooltip" class="cleanup-tooltip" role="tooltip">
                 <span>Очищаются только завершённые заметки.</span>
@@ -1350,7 +1319,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             <button v-if="wormholeOpen && archivedCount" class="fit-button cleanup-button archive-cleanup-button" type="button"
               :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering || !archivedCount"
               @click="openDeleteAllConfirmation('archive')" aria-label="Очистить архив безвозвратно">
-              {{ cleanupRunning && cleanupMode === 'purge-archive' ? 'Волна…' : 'Очистить' }}
+              {{ cleanupRunning && cleanupMode === 'purge-archive' ? 'Распад…' : 'Очистить' }}
             </button>
           </div>
         </div>
