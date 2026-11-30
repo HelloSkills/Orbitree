@@ -1,0 +1,136 @@
+import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
+import { setImmediate } from 'node:timers/promises'
+import test from 'node:test'
+import { computed, createSSRApp, ref } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import { gsap } from 'gsap'
+
+// Match Vite's extensionless relative TypeScript imports when running under Node 24.
+const hooks = registerHooks({ resolve(specifier, context, next) {
+  if (context.parentURL?.endsWith('.ts') && /^\.\/[^.]+$/.test(specifier)) return next(specifier + '.ts', context)
+  return next(specifier, context)
+} })
+const { useWorkspaceGraph } = await import('../src/workspace/useWorkspaceGraph.ts')
+const { topics } = await import('../src/workspace/demo.ts')
+hooks.deregister()
+
+test('branch motion stays between its endpoints and skips stationary nodes', async t => {
+  const previous = [...topics]
+  const previousWindow = globalThis.window
+  t.after(() => {
+    topics.splice(0, topics.length, ...previous)
+    if (previousWindow === undefined) delete globalThis.window
+    else globalThis.window = previousWindow
+  })
+  globalThis.window = { matchMedia: () => ({ matches: false }) }
+  let tween
+  t.mock.method(gsap, 'to', (clock, options) => {
+    tween = { clock, options }
+    return { kill() { options.onInterrupt() } }
+  })
+
+  for (const size of [1, 8, 19, 20, 26, 27, 40]) {
+    const notes = Array.from({ length: size }, (_, i) => ({ id: 'n' + i, title: '', text: '' }))
+    topics.splice(0, topics.length, { id: 'group', title: 'Group', notes })
+    let graph
+    await renderToString(createSSRApp({ setup() {
+      graph = useWorkspaceGraph(ref(false), computed(() => topics), ref({}), ref(false))
+      return () => null
+    } }))
+    const { flow } = graph
+    const findNode = id => graph.nodes.value.find(node => node.id === id)
+    flow.findNode = findNode
+    let writes = new Map()
+    const styled = new Set()
+    flow.updateNode = (id, patch) => {
+      const node = findNode(id)
+      if (node) {
+        Object.assign(node, patch)
+        writes.set(id, { position: { ...node.position }, opacity: node.style?.opacity })
+        if (patch.style) styled.add(id)
+      }
+    }
+
+    async function toggle() {
+      tween = undefined
+      graph.toggleTopic('group')
+      await setImmediate()
+      assert.ok(tween, 'the branch created a tween for ' + size + ' notes')
+    }
+    function sample(progress) {
+      writes = new Map()
+      tween.clock.value = progress
+      tween.options.onUpdate()
+      return notes.map(({ id }) => {
+        const node = findNode(id)
+        return { position: { ...node.position }, opacity: node.style.opacity }
+      })
+    }
+
+    await toggle()
+    const opening = [0, .1, .3, .6, .9, 1].map(p => {
+      const frame = sample(p)
+      if (p === .1) assert.equal(writes.size, 0, 'all opening notes are still waiting')
+      sample(p)
+      assert.equal(writes.size, 0, 'replaying a frame should not update nodes')
+      return frame
+    })
+    const root = findNode('group').position
+    const home = { x: root.x - 25, y: root.y + 28 }
+    for (const [i, note] of notes.entries()) {
+      const final = opening.at(-1)[i]
+      assert.deepEqual(opening[0][i], { position: home, opacity: 0 })
+      assert.notDeepEqual(final.position, home)
+      assert.equal(final.opacity, 1)
+      assert.equal(findNode(note.id).draggable, true)
+      for (let k = 1; k < opening.length; k++) {
+        const { position, opacity } = opening[k][i]
+        assert.ok(opacity >= opening[k - 1][i].opacity && opacity <= 1)
+        for (const axis of ['x', 'y']) {
+          assert.ok(Math.abs(position[axis] - (home[axis] + (final.position[axis] - home[axis]) * opacity)) < 1e-8)
+        }
+      }
+    }
+    assert.deepEqual(opening.at(-1)[0].position, { x: root.x - 230, y: root.y - 230 })
+    tween.options.onComplete()
+    assert.equal(writes.size, 0, 'onComplete should not repaint the final frame')
+    await setImmediate()
+    assert.equal(graph.edges.value.length, size)
+
+    if (size === 40) {
+      // Initial nodes may inherit both their opacity and drag flag from Vue Flow.
+      findNode('n1').style = undefined
+      findNode('n1').draggable = undefined
+      Object.assign(findNode('n39'), { style: { opacity: .4, pointerEvents: 'none' }, draggable: false })
+      styled.clear()
+      graph.startDrag({ node: findNode('n0') })
+      graph.stopPhysics()
+      assert.deepEqual([...styled], ['n39'])
+      assert.equal(findNode('n39').draggable, true)
+      assert.equal(findNode('n39').style.opacity, 1)
+      styled.clear()
+      graph.startDrag({ node: findNode('n0') })
+      graph.stopPhysics()
+      assert.equal(styled.size, 0)
+    }
+
+    await toggle()
+    const closing = [0, .2, .5, .8, 1].map(p => sample(p))
+    for (const [i] of notes.entries()) {
+      assert.deepEqual(closing[0][i], opening.at(-1)[i])
+      assert.deepEqual(closing.at(-1)[i], { position: home, opacity: 0 })
+      for (let k = 1; k < closing.length; k++) {
+        const { position, opacity } = closing[k][i]
+        assert.ok(opacity >= 0 && opacity <= closing[k - 1][i].opacity)
+        for (const axis of ['x', 'y']) {
+          assert.ok(Math.abs(position[axis] - (home[axis] + (closing[0][i].position[axis] - home[axis]) * opacity)) < 1e-8)
+        }
+      }
+    }
+    tween.options.onComplete()
+    await setImmediate()
+    assert.equal(graph.nodes.value.length, 1)
+    assert.equal(graph.edges.value.length, 0)
+  }
+})

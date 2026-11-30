@@ -1,4 +1,4 @@
-import { onMounted, onUnmounted, shallowRef, watch, type Ref } from 'vue'
+import { computed, onMounted, onUnmounted, shallowRef, watch, type Ref } from 'vue'
 import type { XYPosition } from '@vue-flow/core'
 import type { GraphBox } from './graphCollision'
 
@@ -6,33 +6,54 @@ const baseAmplitude = 1.7
 const breathingClearance = 1
 type BreathingBox = GraphBox & { breathing?: boolean }
 
-function overlaps(a: GraphBox, b: GraphBox, gap: number) {
-  return a.x < b.x + b.width + gap && a.x + a.width + gap > b.x
-    && a.y < b.y + b.height + gap && a.y + a.height + gap > b.y
+function overlaps(a: GraphBox, b: GraphBox, ax = a.x, ay = a.y, bx = b.x, by = b.y) {
+  return ax < bx + b.width + breathingClearance && ax + a.width + breathingClearance > bx
+    && ay < by + b.height + breathingClearance && ay + a.height + breathingClearance > by
 }
 
 function isParentChild(a: GraphBox, b: GraphBox) {
   return a.group && a.group === b.group && (a.id === a.group || b.id === b.group)
 }
 
-function breathingScale(moving: BreathingBox[], fixed: BreathingBox[], deltas: XYPosition[]) {
-  const gap = breathingClearance
-  const collidesAt = (scale: number) => {
-    for (let i = 0; i < moving.length; i++) {
-      const a = moving[i]
-      const movedA = { ...a, x: a.x + deltas[i].x * scale, y: a.y + deltas[i].y * scale }
-      for (let j = i + 1; j < moving.length; j++) {
-        const b = moving[j]
-        if (isParentChild(a, b) || overlaps(a, b, gap)) continue
-        if (overlaps(movedA, { ...b, x: b.x + deltas[j].x * scale, y: b.y + deltas[j].y * scale }, gap)) return true
-      }
-      for (const obstacle of fixed) {
-        if (isParentChild(a, obstacle) || overlaps(a, obstacle, gap)) continue
-        if (overlaps(movedA, obstacle, gap)) return true
-      }
-    }
-    return false
+function sweptBounds(box: BreathingBox, delta?: XYPosition) {
+  const dx = delta?.x ?? 0
+  const dy = delta?.y ?? 0
+  return {
+    box, dx, dy,
+    left: Math.min(box.x, box.x + dx),
+    right: Math.max(box.x, box.x + dx) + box.width + breathingClearance,
+    top: Math.min(box.y, box.y + dy),
+    bottom: Math.max(box.y, box.y + dy) + box.height + breathingClearance,
   }
+}
+
+function breathingScale(moving: BreathingBox[], fixed: BreathingBox[], deltas: XYPosition[]) {
+  if (!moving.length || moving.length + fixed.length < 2) return 1
+  const bounds = moving.map((box, index) => sweptBounds(box, deltas[index]))
+  for (const box of fixed) bounds.push(sweptBounds(box))
+  bounds.sort((a, b) => a.left - b.left)
+
+  // Over the entire scale interval [0, 1], each box stays inside its swept bounds.
+  type SweptBox = ReturnType<typeof sweptBounds>
+  const candidates: Array<[SweptBox, SweptBox]> = []
+  for (let i = 0; i < bounds.length; i++) {
+    const a = bounds[i]
+    for (let j = i + 1; j < bounds.length; j++) {
+      const b = bounds[j]
+      if (b.left >= a.right) break
+      if (a.top >= b.bottom || b.top >= a.bottom) continue
+      if (!a.dx && !a.dy && !b.dx && !b.dy) continue
+      if (isParentChild(a.box, b.box) || overlaps(a.box, b.box)) continue
+      candidates.push([a, b])
+    }
+  }
+  if (!candidates.length) return 1
+
+  const collidesAt = (scale: number) => candidates.some(([a, b]) => overlaps(
+    a.box, b.box,
+    a.box.x + a.dx * scale, a.box.y + a.dy * scale,
+    b.box.x + b.dx * scale, b.box.y + b.dy * scale,
+  ))
 
   let safe = 0
   for (let step = 1; step <= 12; step++) {
@@ -57,6 +78,9 @@ export function useGraphBreathing(
   paused: Readonly<Ref<boolean>>,
   getBoxes: () => BreathingBox[],
 ) {
+  const boxes = computed(getBoxes)
+  const movingBoxes = computed(() => boxes.value.filter(box => box.breathing !== false))
+  const frozenBoxes = computed(() => boxes.value.filter(box => box.breathing === false))
   const motion = shallowRef({ time: 0, amplitude: 0, variation: 0 })
   const offsets = shallowRef(new Map<string, XYPosition>())
   let request = 0
@@ -121,10 +145,9 @@ export function useGraphBreathing(
       offsets.value = result
       return
     }
-    const allBoxes = getBoxes()
-    const rest = allBoxes.filter(box => box.breathing !== false)
+    const rest = movingBoxes.value
     const deltas = rest.map(box => driftOffset(box.id, current))
-    const fixed = allBoxes.filter(box => box.breathing === false).map(box => {
+    const fixed = frozenBoxes.value.map(box => {
       const offset = offsets.value.get(box.id)
       return offset ? { ...box, x: box.x + offset.x, y: box.y + offset.y } : box
     })
@@ -138,7 +161,7 @@ export function useGraphBreathing(
         y: prior.y + (target.y - prior.y) * follow,
       })
     })
-    allBoxes.filter(box => box.breathing === false).forEach(box => {
+    frozenBoxes.value.forEach(box => {
       const frozen = offsets.value.get(box.id)
       if (frozen) result.set(box.id, frozen)
     })

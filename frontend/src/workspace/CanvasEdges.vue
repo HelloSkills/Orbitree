@@ -61,14 +61,8 @@ function singlePath(curve: Curve) {
   return curve.path
 }
 
-const visibleCurves = computed(() => {
-  const { x, y, zoom } = viewport.value
-  const { width, height } = dimensions.value
-  const padding = 12 * zoom
-  const left = (-x - padding) / zoom
-  const top = (-y - padding) / zoom
-  const right = (width - x + padding) / zoom
-  const bottom = (height - y + padding) / zoom
+// A pan or zoom moves the camera, while the curves keep their world coordinates.
+const graphCurves = computed(() => {
   const cache = { source: new Map<string, XYPosition>(), target: new Map<string, XYPosition>() }
   const getEndpoint = (id: string, side: 'source' | 'target', handleId?: string | null) => {
     const cached = !handleId && cache[side].get(id)
@@ -91,8 +85,6 @@ const visibleCurves = computed(() => {
     const bend = (edge.data?.direction ?? 1) * 0.23 / (1 + Math.hypot(dx, dy) / 370)
     const controlX = source.x + dx * 0.52 - dy * bend
     const controlY = source.y + dy * 0.52 + dx * bend
-    if (Math.max(source.x, controlX, target.x) < left || Math.min(source.x, controlX, target.x) > right ||
-      Math.max(source.y, controlY, target.y) < top || Math.min(source.y, controlY, target.y) > bottom) continue
     curves.push({
       id: edge.id,
       target: edge.target,
@@ -168,7 +160,8 @@ let animationStart = 0
 let steady = new Path2D()
 let hasSteady = false
 let animated: Curve[] = []
-let entering: Curve[] = []
+// Connections added by the same graph edit fade in together.
+const entering = new Map<number, { path: Path2D; pulses: Curve[] }>()
 let leaving: Curve[] = []
 let nextTransitionEnd = Infinity
 let paintedMotion = false
@@ -241,7 +234,7 @@ function active() {
 }
 
 function needsMotionLayer() {
-  return entering.length > 0 || leaving.length > 0 || (hasSteady && props.animation !== 'standard')
+  return entering.size > 0 || leaving.length > 0 || (hasSteady && props.animation !== 'standard')
 }
 
 function drawMotion(now: number) {
@@ -258,17 +251,14 @@ function drawMotion(now: number) {
   } else if (props.animation === 'dashed' && hasSteady) {
     dashed(motion, steady, phase, sheen, 1)
   }
-  for (const curve of entering) {
-    const progress = Math.max(0, Math.min(1, (now - appearedAt.get(curve.id)!) / fadeInMs))
+  for (const [end, batch] of entering) {
+    const progress = Math.max(0, Math.min(1, 1 - (end - now) / fadeInMs))
     const opacity = 1 - (1 - progress) ** 3
-    const path = singlePath(curve)
     if (props.animation === 'dashed') {
-      dashed(motion, path, phase, sheen, opacity)
-    } else if (props.animation === 'pulse') {
-      paintTrack(motion, path, opacity * 0.6)
-      pulse(motion, curve, phase, opacity * energyAlpha)
+      dashed(motion, batch.path, phase, sheen, opacity)
     } else {
-      paintTrack(motion, path, opacity)
+      paintTrack(motion, batch.path, props.animation === 'pulse' ? opacity * 0.6 : opacity)
+      for (const curve of batch.pulses) pulse(motion, curve, phase, opacity * energyAlpha)
     }
   }
   for (const curve of leaving) {
@@ -299,10 +289,20 @@ function repaint(now = performance.now()) {
   steady = new Path2D()
   hasSteady = false
   animated = []
-  entering = []
+  entering.clear()
   leaving = []
   nextTransitionEnd = Infinity
-  for (const curve of visibleCurves.value) {
+  const { x, y, zoom } = viewport.value
+  const { width, height } = dimensions.value
+  const left = -x / zoom - 12
+  const top = -y / zoom - 12
+  const right = (width - x) / zoom + 12
+  const bottom = (height - y) / zoom + 12
+  for (const curve of graphCurves.value) {
+    if (Math.max(curve.sourceX, curve.controlX, curve.targetX) < left ||
+        Math.min(curve.sourceX, curve.controlX, curve.targetX) > right ||
+        Math.max(curve.sourceY, curve.controlY, curve.targetY) < top ||
+        Math.min(curve.sourceY, curve.controlY, curve.targetY) > bottom) continue
     const unlinkTime = unlinkStartedAt.get(curve.target)
     if (unlinkTime !== undefined) {
       const end = unlinkTime + unlinkMs
@@ -314,7 +314,13 @@ function repaint(now = performance.now()) {
     }
     const end = (appearedAt.get(curve.id) ?? -Infinity) + fadeInMs
     if (!reduced.value && now < end) {
-      entering.push(curve)
+      let batch = entering.get(end)
+      if (!batch) {
+        batch = { path: new Path2D(), pulses: [] }
+        entering.set(end, batch)
+      }
+      append(batch.path, curve)
+      if (props.animation === 'pulse') batch.pulses.push(curve)
       nextTransitionEnd = Math.min(nextTransitionEnd, end)
       continue
     }
@@ -341,7 +347,7 @@ function repaint(now = performance.now()) {
 
 // Post-flush paints include Vue Flow's handle measurements and run before the browser paints
 // the corresponding node positions. A second RAF here would leave lines behind during drag.
-watch([visibleCurves, viewport, dimensions, pixelRatio, reduced, () => props.animation, () => props.duration,
+watch([graphCurves, viewport, dimensions, pixelRatio, reduced, () => props.animation, () => props.duration,
   () => Array.from(props.unlinking)], () => {
   syncTimes(unlinkStartedAt, props.unlinking)
   repaint()
