@@ -13,7 +13,7 @@ import { useTreeOrder } from './useTreeOrder'
 import { useAppearance } from './useAppearance'
 import { useGraphBreathing } from './useGraphBreathing'
 import { useBlackHole } from './useBlackHole'
-import { prepareCleanupDust } from './cleanupDust'
+import { prepareCleanupDecorations, prepareCleanupDust } from './cleanupDust'
 import { useWormhole } from './useWormhole'
 import { nodeBox } from './graphCollision'
 import { frameGather } from './graphGather'
@@ -422,6 +422,8 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
   pendingNotePointer = undefined
   cleanupDissolvingIds.value = new Set()
 
+  let dust: ReturnType<typeof prepareCleanupDust>
+  let decorations: ReturnType<typeof prepareCleanupDecorations> | undefined
   try {
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (!reduceMotion) {
@@ -435,14 +437,20 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
         const elements = new Map(Array.from(graph.querySelectorAll<HTMLElement>('[data-cleanup-node-id]'))
           .map(element => [element.dataset.cleanupNodeId ?? '', element]))
         const members = [...targets.flatMap(topic => [topic.id, ...topic.notes.map(note => note.id)]), ...standaloneTargets.map(note => note.id)]
-        const dust = prepareCleanupDust(members.flatMap(id => {
+        const dustTargets = members.flatMap(id => {
           const element = elements.get(id)
           return element ? [{ id, element }] : []
-        }), graph)
+        })
+        // The dust sprite contains the card itself, not its action buttons or
+        // hover glow. Fade those first and hold them hidden during the hand-off.
+        decorations = prepareCleanupDecorations(dustTargets)
+        await decorations.finished
+        dust = prepareCleanupDust(dustTargets, graph)
 
         if (dust) {
-          cleanupDissolvingIds.value = dust.ids
-          edges.value = edges.value.filter(edge => !dust.ids.has(edge.source) && !dust.ids.has(edge.target))
+          const ids = dust.ids
+          cleanupDissolvingIds.value = ids
+          edges.value = edges.value.filter(edge => !ids.has(edge.source) && !ids.has(edge.target))
           await nextTick()
           await dust.play()
         }
@@ -461,6 +469,10 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
     }
     if (!shownTopics.value.some(topic => topic.id === selectedTopicId.value)) selectedTopicId.value = ''
   } finally {
+    // Let Vue Flow remove archived/deleted nodes before restoring their styles.
+    await nextTick()
+    dust?.dispose()
+    decorations?.dispose()
     cleanupDissolvingIds.value = new Set()
     cleanupRunning.value = false
   }

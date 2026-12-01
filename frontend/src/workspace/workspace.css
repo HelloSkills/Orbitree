@@ -195,7 +195,7 @@
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
-  opacity: .18; pointer-events: none;
+  opacity: 0; pointer-events: none;
   transition: opacity 240ms ease, filter 240ms ease;
 }
 .node-sheen::before {
@@ -209,16 +209,25 @@
   to { transform: translate(-50%, -50%) rotate(360deg); }
 }
 .graph-camera-moving .node-sheen::before { animation-play-state: paused; }
-.topic-node:is(:hover, :focus-visible, .topic-selected, [aria-expanded="true"]) > .node-sheen,
-.note-node:is(:hover, :focus-visible, .selected) > .node-sheen {
+.topic-node:focus-visible > .node-sheen,
+.note-node:focus-visible > .node-sheen {
   --node-sheen-content: '';
   background-image: none; opacity: .92; filter: blur(.55px);
 }
+@media (hover: hover) {
+  .topic-node:hover > .node-sheen, .note-node:hover > .node-sheen {
+    --node-sheen-content: '';
+    background-image: none; opacity: .92; filter: blur(.55px);
+  }
+  .topic-node:hover, .note-node:hover { box-shadow: var(--node-hover-shadow); }
+}
+.topic-node:focus-visible, .note-node:focus-visible { box-shadow: var(--node-hover-shadow); }
 .topic-node-shell { position: relative; display: block; flex: 0 0 116px; box-sizing: border-box; width: 116px; height: 116px; }
 .topic-node-actions { position: absolute; inset: 0; width: 116px; height: 116px; pointer-events: none; }
 .workspace-graph .vue-flow__node-topic { z-index: 4 !important; }
 .topic-node { position: relative; width: 116px; height: 116px; flex-direction: column; gap: 5px; padding: 12px; border-radius: 50%; background: var(--topic); }
-.topic-node.topic-selected { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent), 0 0 20px color-mix(in srgb, var(--accent) 24%, transparent); }
+.topic-node { --node-hover-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent), 0 0 20px color-mix(in srgb, var(--accent) 24%, transparent); }
+.topic-node.topic-selected { border-color: var(--accent); }
 .topic-node[aria-expanded="true"] { border-color: var(--topic-open-border, var(--accent)); background: var(--topic-open, color-mix(in srgb, var(--accent) 32%, var(--surface))); }
 .topic-node::before {
   content: ''; position: absolute; inset: 1px; border-radius: inherit; pointer-events: none;
@@ -388,13 +397,14 @@
 .workspace-graph .vue-flow__node.dragging .note-completion-action { pointer-events: none; }
 .graph-is-dragging .note-node .node-tooltip { display: none; }
 .note-node.attachment { background: var(--attachment); border-color: var(--attachment-border, color-mix(in srgb, var(--edge) 65%, var(--surface))); border-radius: 13px; }
-.note-node.selected { border-color: var(--selection-border, var(--accent)); box-shadow: 0 0 0 3px var(--selection-glow, color-mix(in srgb, var(--accent) 20%, transparent)), 0 0 18px color-mix(in srgb, var(--accent) 22%, transparent); }
+.note-node { --node-hover-shadow: 0 0 0 3px var(--selection-glow, color-mix(in srgb, var(--accent) 20%, transparent)), 0 0 18px color-mix(in srgb, var(--accent) 22%, transparent); }
+.note-node.selected { border-color: var(--selection-border, var(--accent)); }
 .note-node.completed {
   border-color: var(--success);
   background: color-mix(in srgb, var(--success) 16%, var(--surface));
 }
 .tree-note .note-symbol.is-completed { color: var(--success); }
-.note-node.completed.selected { box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 20%, transparent); }
+.note-node.completed { --node-hover-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 20%, transparent); }
 .note-text { display: grid; place-items: center; width: 100%; height: 38px; min-width: 0; line-height: 19px; }
 .note-text:has(> .note-symbol) { grid-template-columns: 14px minmax(0, 1fr) 14px; column-gap: 4px; }
 .note-text:has(> .note-symbol)::after { content: ''; width: 14px; }
@@ -409,6 +419,9 @@
 @media (hover: hover) { .note-node:hover .node-tooltip { display: grid; gap: 5px; } }
 @media (hover: none), (max-width: 1020px) {
   .workspace button.tree-rename-topic, .workspace button.tree-delete-topic { opacity: 1; transform: none; }
+}
+/* A narrow desktop panel still has a mouse; show graph actions on hover there. */
+@media (hover: none) {
   .workspace button.note-completion-action { font-size: 11px; opacity: 1; pointer-events: auto; }
   .workspace button.node-delete-action { opacity: 1; pointer-events: auto; }
 }
@@ -533,7 +546,7 @@
 .delete-all-dialog-actions .delete-all-confirm:hover { background: #ca3549; }
 .cleanup-running .workspace-bar, .cleanup-running .workspace-grid { pointer-events: none; }
 .cleanup-dust-canvas { position: absolute; z-index: 14; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
-.cleanup-dissolving { visibility: hidden !important; }
+.cleanup-dissolving { opacity: var(--cleanup-source-opacity, 1) !important; pointer-events: none; }
 .workspace-detail { text-align: center; }
 .detail-title { font-size: 19px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .detail-text { margin: 9px 0 15px; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }

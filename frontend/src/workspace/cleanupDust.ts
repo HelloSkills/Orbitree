@@ -33,9 +33,37 @@ type DustParticle = {
 export type CleanupDustAnimation = {
   ids: Set<string>
   play: () => Promise<void>
+  dispose: () => void
 }
 
 const random = (min: number, max: number) => min + Math.random() * (max - min)
+
+export function prepareCleanupDecorations(targets: CleanupDustTarget[]) {
+  const animations: Animation[] = []
+  const decorations = '.node-delete-action, .note-link-action, .topic-add-note, .topic-completion-ring, .topic-link-success-ring, .node-sheen'
+  for (const { element } of targets) {
+    for (const decoration of Array.from(element.querySelectorAll<HTMLElement>(decorations))) {
+      const opacity = getComputedStyle(decoration).opacity
+      if (Number(opacity) <= 0) continue
+      animations.push(decoration.animate([{ opacity }, { opacity: '0' }], {
+        duration: 180, easing: 'ease-out', fill: 'forwards',
+      }))
+    }
+    const card = element.querySelector<HTMLElement>('.note-node, .topic-node')
+    if (!card) continue
+    const boxShadow = getComputedStyle(card).boxShadow
+    if (boxShadow && boxShadow !== 'none') {
+      animations.push(card.animate([{ boxShadow }, { boxShadow: 'none' }], {
+        duration: 180, easing: 'ease-out', fill: 'forwards',
+      }))
+    }
+  }
+  return {
+    finished: Promise.all(animations.map(animation => animation.finished.catch(() => {}))).then(() => {}),
+    // Keep the final appearance until the corresponding nodes leave Vue Flow.
+    dispose: () => animations.forEach(animation => animation.cancel()),
+  }
+}
 
 function paintText(ctx: CanvasRenderingContext2D, element: Element, card: DOMRect, scale: number) {
   const textNode = element.firstChild
@@ -87,13 +115,26 @@ function captureSprite(target: CleanupDustTarget, graphRect: DOMRect, density: n
 
   const style = getComputedStyle(element)
   const scale = box.width / (element.offsetWidth || box.width)
+  const badges = Array.from(target.element.querySelectorAll<HTMLElement>('.note-completion-action, .topic-completion-badge, .note-completion-badge'))
+    .map(element => ({ element, box: element.getBoundingClientRect(), style: getComputedStyle(element) }))
+    .filter(badge => badge.box.width && badge.box.height && Number(badge.style.opacity) > 0
+      && badge.style.visibility !== 'hidden' && badge.style.display !== 'none')
+  // Completion circles extend outside the card. Include their full bounds in
+  // the sprite so they travel and dissolve with the same particles.
+  const left = Math.min(box.left, ...badges.map(badge => badge.box.left))
+  const top = Math.min(box.top, ...badges.map(badge => badge.box.top))
+  const right = Math.max(box.right, ...badges.map(badge => badge.box.right))
+  const bottom = Math.max(box.bottom, ...badges.map(badge => badge.box.bottom))
+  const spriteWidth = right - left
+  const spriteHeight = bottom - top
   const sprite = document.createElement('canvas')
-  sprite.width = Math.max(1, Math.round(box.width * density))
-  sprite.height = Math.max(1, Math.round(box.height * density))
+  sprite.width = Math.max(1, Math.round(spriteWidth * density))
+  sprite.height = Math.max(1, Math.round(spriteHeight * density))
   const ctx = sprite.getContext('2d', { willReadFrequently: true })
   if (!ctx) return
 
-  ctx.scale(sprite.width / box.width, sprite.height / box.height)
+  ctx.scale(sprite.width / spriteWidth, sprite.height / spriteHeight)
+  ctx.translate(box.left - left, box.top - top)
   const border = Math.min(parseFloat(style.borderTopWidth) * scale || 0, box.width / 2, box.height / 2)
   const radiusValue = style.borderTopLeftRadius
   const radius = radiusValue.includes('%')
@@ -119,13 +160,48 @@ function captureSprite(target: CleanupDustTarget, graphRect: DOMRect, density: n
     paintText(ctx, label, box, scale)
   }
 
+  for (const badge of badges) {
+    ctx.save()
+    ctx.globalAlpha = Number(badge.style.opacity)
+    const x = badge.box.left - box.left
+    const y = badge.box.top - box.top
+    const w = badge.box.width
+    const h = badge.box.height
+    const stroke = parseFloat(badge.style.borderTopWidth) * scale || 0
+    ctx.beginPath()
+    ctx.ellipse(x + w / 2, y + h / 2, (w - stroke) / 2, (h - stroke) / 2, 0, 0, Math.PI * 2)
+    ctx.fillStyle = badge.style.backgroundColor
+    ctx.fill()
+    ctx.lineWidth = stroke
+    ctx.strokeStyle = badge.style.borderTopColor
+    if (stroke) ctx.stroke()
+    if (badge.element.querySelector('svg')) {
+      // The note button uses the same 24-unit check path as Workspace.vue.
+      const size = 12 * scale
+      ctx.translate(x + (w - size) / 2, y + (h - size) / 2)
+      ctx.scale(size / 24, size / 24)
+      ctx.beginPath()
+      ctx.moveTo(5, 12.5); ctx.lineTo(9.5, 17); ctx.lineTo(19, 7)
+      ctx.lineWidth = 2.25
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round'
+      ctx.strokeStyle = badge.style.color
+      ctx.stroke()
+    } else {
+      ctx.fillStyle = badge.style.color
+      ctx.font = `${badge.style.fontWeight} ${parseFloat(badge.style.fontSize) * scale}px ${badge.style.fontFamily}`
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+      ctx.fillText('✓', x + w / 2, y + h / 2)
+    }
+    ctx.restore()
+  }
+
   return {
     id: target.id,
     image: sprite,
-    x: box.left - graphRect.left,
-    y: box.top - graphRect.top,
-    width: box.width,
-    height: box.height,
+    x: left - graphRect.left,
+    y: top - graphRect.top,
+    width: spriteWidth,
+    height: spriteHeight,
   }
 }
 
@@ -150,13 +226,22 @@ export function prepareCleanupDust(targets: CleanupDustTarget[], graph: HTMLElem
 
   const ids = new Set(sprites.map(sprite => sprite.id))
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const sources = targets.filter(target => ids.has(target.id)).map(target => target.element)
+  let canvas: HTMLCanvasElement | undefined
+  let frame = 0
+  const dispose = () => {
+    cancelAnimationFrame(frame)
+    canvas?.remove()
+    sources.forEach(element => element.style.removeProperty('--cleanup-source-opacity'))
+  }
 
   return {
     ids,
+    dispose,
     play: () => new Promise<void>(resolve => {
       const width = Math.max(1, graph.clientWidth)
       const height = Math.max(1, graph.clientHeight)
-      const canvas = document.createElement('canvas')
+      canvas = document.createElement('canvas')
       canvas.className = 'cleanup-dust-canvas'
       canvas.setAttribute('aria-hidden', 'true')
       canvas.width = Math.max(1, Math.round(width * density))
@@ -164,11 +249,9 @@ export function prepareCleanupDust(targets: CleanupDustTarget[], graph: HTMLElem
       const ctx = canvas.getContext('2d')
       if (!ctx) { resolve(); return }
       ctx.scale(canvas.width / width, canvas.height / height)
-      graph.append(canvas)
 
       const limit = 3200
       const budget = Math.max(1, Math.floor(limit / sprites.length))
-      const start = performance.now()
       const particles: DustParticle[] = []
       for (const sprite of sprites) {
         const columns = Math.min(sprite.image.width, budget, Math.max(1, Math.round(Math.min(sprite.width / 4, Math.sqrt(budget * sprite.width / sprite.height)))))
@@ -196,7 +279,7 @@ export function prepareCleanupDust(targets: CleanupDustTarget[], graph: HTMLElem
               y: sprite.y + sy * sprite.height / sprite.image.height,
               width: sw * sprite.width / sprite.image.width,
               height: sh * sprite.height / sprite.image.height,
-              start: start + release * (reducedMotion ? 0.1 : 1),
+              start: release * (reducedMotion ? 0.1 : 1),
               life: reducedMotion ? random(170, 250) : random(890, 1550),
               dx: reducedMotion ? -random(2, 7) : -random(115, 260),
               dy: reducedMotion ? random(-4, 1) : -40 + patch * 35 + random(-38, 22),
@@ -210,8 +293,21 @@ export function prepareCleanupDust(targets: CleanupDustTarget[], graph: HTMLElem
         }
       }
 
-      let frame = 0
+      const start = performance.now()
+      particles.forEach(particle => { particle.start += start })
+      let lastReveal = -1
       const draw = (now: number) => {
+        // Keep the live rendering until the dust is ready, then blend away
+        // differences in text, shadows and decorations instead of flashing.
+        const reveal = Math.min(1, Math.max(0, (now - start) / 140))
+        if (reveal !== lastReveal) {
+          lastReveal = reveal
+          // Keep one opaque layer throughout the hand-off. Fading both layers
+          // at once reduces their combined coverage to 75% halfway through.
+          canvas!.style.opacity = String(Math.min(1, reveal * 2))
+          const sourceOpacity = Math.min(1, (1 - reveal) * 2)
+          sources.forEach(element => element.style.setProperty('--cleanup-source-opacity', String(sourceOpacity)))
+        }
         ctx.clearRect(0, 0, width, height)
         let live = 0
         for (const particle of particles) {
@@ -245,11 +341,12 @@ export function prepareCleanupDust(targets: CleanupDustTarget[], graph: HTMLElem
         particles.length = live
         if (live) frame = requestAnimationFrame(draw)
         else {
-          canvas.remove()
           resolve()
         }
       }
-      frame = requestAnimationFrame(draw)
+      // Paint before attaching the canvas: no empty frame between DOM and dust.
+      draw(start)
+      graph.append(canvas)
     }),
   }
 }
