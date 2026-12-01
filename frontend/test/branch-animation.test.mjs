@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import { setImmediate } from 'node:timers/promises'
 import test from 'node:test'
-import { computed, createSSRApp, ref } from 'vue'
+import { computed, createRenderer, createSSRApp, nextTick, ref, watch } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { gsap } from 'gsap'
 
@@ -14,6 +14,68 @@ const hooks = registerHooks({ resolve(specifier, context, next) {
 const { useWorkspaceGraph } = await import('../src/workspace/useWorkspaceGraph.ts')
 const { topics } = await import('../src/workspace/demo.ts')
 hooks.deregister()
+
+test('adding to a collapsed group never shows its children before the queued animation', async t => {
+  const previous = [...topics]
+  const previousWindow = globalThis.window
+  globalThis.window = { matchMedia: () => ({ matches: false }) }
+  topics.splice(0, topics.length,
+    { id: 'busy', title: 'Busy', notes: [{ id: 'busy-note', title: '', text: '' }] },
+    { id: 'new-group', title: 'New', notes: [] },
+  )
+  const tweens = []
+  t.mock.method(gsap, 'to', (clock, options) => {
+    tweens.push({ clock, options })
+    return { kill() { options.onInterrupt() } }
+  })
+  // Mount the composable so its data watcher runs (SSR disables that watcher).
+  const renderer = createRenderer({
+    createComment: () => ({}), insert() {}, remove() {}, parentNode: () => null,
+    nextSibling: () => null,
+  })
+  let graph
+  const app = renderer.createApp({ setup() {
+    graph = useWorkspaceGraph(ref(false), computed(() => topics), ref({}), ref(false))
+    return () => null
+  } })
+  app.mount({})
+  const findNode = id => graph.nodes.value.find(node => node.id === id)
+  graph.flow.findNode = findNode
+  graph.flow.updateNode = (id, patch) => { const node = findNode(id); if (node) Object.assign(node, patch) }
+  t.after(() => {
+    app.unmount()
+    topics.splice(0, topics.length, ...previous)
+    if (previousWindow === undefined) delete globalThis.window
+    else globalThis.window = previousWindow
+  })
+  const visibleFrames = []
+  const stop = watch(graph.nodes, nodes => {
+    const note = nodes.find(node => node.id === 'new-note')
+    if (note) visibleFrames.push(note.style?.opacity ?? 1)
+  }, { flush: 'sync' })
+  t.after(stop)
+
+  graph.toggleTopic('busy')
+  await setImmediate()
+  topics[1].notes.push({ id: 'new-note', title: 'New note', text: '' })
+  graph.toggleTopic('new-group')
+  await nextTick()
+  assert.equal(findNode('new-note'), undefined, 'queued children must not be rendered at their final positions')
+  assert.deepEqual(visibleFrames, [])
+
+  tweens[0].options.onComplete()
+  await setImmediate()
+  assert.equal(tweens.length, 2)
+  assert.equal(findNode('new-note').style.opacity, 0)
+  assert.deepEqual(visibleFrames, [0], 'the first rendered frame must be hidden')
+  tweens[1].clock.value = .6
+  tweens[1].options.onUpdate()
+  assert.ok(findNode('new-note').style.opacity > 0 && findNode('new-note').style.opacity < 1)
+  tweens[1].options.onComplete()
+  await setImmediate()
+  assert.equal(findNode('new-note').style.opacity, 1)
+  assert.equal(findNode('new-note').draggable, true)
+})
 
 test('branch motion stays between its endpoints and skips stationary nodes', async t => {
   const previous = [...topics]

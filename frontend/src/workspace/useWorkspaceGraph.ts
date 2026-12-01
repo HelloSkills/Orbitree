@@ -198,7 +198,7 @@ export function useWorkspaceGraph(
     if (!targetNodes.some(node => node.id === topic.id)) {
       targetNodes.push({ id: topic.id, type: 'topic', position: { ...rootPosition(topic) }, data: topic })
     }
-    if (expanded.has(topic.id)) {
+    if (expanded.has(topic.id) && !pendingBranchTopics.has(topic.id)) {
       const nodeIds = new Set(targetNodes.map(node => node.id))
       for (const [index, note] of topic.notes.entries()) {
         if (!nodeIds.has(note.id)) {
@@ -294,7 +294,9 @@ export function useWorkspaceGraph(
     const existing = new Set(nextNodes.map(node => node.id))
     for (const topic of current) {
       if (!existing.has(topic.id)) { addTopic(topic, nextNodes, nextEdges); continue }
-      if (!expanded.has(topic.id)) continue
+      // The queued animation creates its children hidden at the group centre.
+      // Rendering them here first exposes a frame at their final positions.
+      if (!expanded.has(topic.id) || (pendingBranchTopics.has(topic.id) && !transitioningTopics.has(topic.id))) continue
       topic.notes.forEach((note, index) => {
         if (!existing.has(note.id)) nextNodes.push(noteNode(note, notePosition(topic, note, index)))
       })
@@ -305,7 +307,7 @@ export function useWorkspaceGraph(
     let relaidOut = false
     if (!preserveLayout) {
       for (const topic of current) {
-        if (!expanded.has(topic.id) || !topicHasOverlappingNodes(topic, nextNodes)) continue
+        if (!expanded.has(topic.id) || pendingBranchTopics.has(topic.id) || !topicHasOverlappingNodes(topic, nextNodes)) continue
         reflowTopic(topic, nextNodes)
         relaidOut = true
       }
@@ -346,14 +348,14 @@ export function useWorkspaceGraph(
     const collapsedNotes = enabled
       ? new Set(topics.filter(topic => !expanded.has(topic.id)).flatMap(topic => topic.notes.map(note => note.id)))
       : undefined
-    let updated: Node[] | undefined
-    nodes.value.forEach((node, index) => {
+    nodes.value.forEach(node => {
       const draggable = enabled && !collapsedNotes?.has(node.id)
-      if ((node.draggable ?? true) === draggable) return
-      updated ??= nodes.value.slice()
-      updated[index] = { ...node, draggable }
+      // Vue Flow may already have newer animation positions and styles than
+      // the v-model snapshot. Replacing that snapshot restores opacity: 0.
+      node.draggable = draggable
+      const current = flow.findNode(node.id)
+      if (current && current.draggable !== draggable) flow.updateNode(node.id, { draggable })
     })
-    if (updated) nodes.value = updated
   }
 
   function restoreGraphDraggingWhenIdle() {
