@@ -75,6 +75,40 @@ test('adding to a collapsed group never shows its children before the queued ani
   await setImmediate()
   assert.equal(findNode('new-note').style.opacity, 1)
   assert.equal(findNode('new-note').draggable, true)
+
+  // Further additions animate independently, including additions made mid-flight.
+  const firstPosition = { ...findNode('new-note').position }
+  topics[1].notes.push({ id: 'second-note', title: 'Second', text: '' })
+  graph.animateNewNote('new-group', 'second-note')
+  await setImmediate()
+  assert.equal(tweens.length, 3)
+  assert.equal(findNode('second-note').style.opacity, 0)
+  assert.equal(findNode('new-note').style.opacity, 1)
+  assert.deepEqual(findNode('new-note').position, firstPosition)
+  topics[1].notes.push({ id: 'third-note', title: 'Third', text: '' })
+  graph.animateNewNote('new-group', 'third-note')
+  await nextTick()
+  assert.equal(findNode('third-note'), undefined, 'rapid additions also wait hidden for their animation')
+  tweens[2].clock.value = .6
+  tweens[2].options.onUpdate()
+  assert.ok(findNode('second-note').style.opacity > 0 && findNode('second-note').style.opacity < 1)
+  assert.deepEqual(findNode('new-note').position, firstPosition)
+  tweens[2].options.onComplete()
+  await setImmediate()
+  const secondPosition = { ...findNode('second-note').position }
+  assert.equal(tweens.length, 4)
+  assert.equal(findNode('third-note').style.opacity, 0)
+  assert.equal(findNode('second-note').style.opacity, 1)
+  assert.equal(graph.branchAnimating.value, true)
+  tweens[3].options.onComplete()
+  await setImmediate()
+  assert.equal(graph.branchAnimating.value, false)
+  assert.deepEqual(findNode('new-note').position, firstPosition)
+  assert.deepEqual(findNode('second-note').position, secondPosition)
+  for (const id of ['new-note', 'second-note', 'third-note']) {
+    assert.equal(findNode(id).style.opacity, 1)
+    assert.equal(findNode(id).draggable, true)
+  }
 })
 
 test('branch motion stays between its endpoints and skips stationary nodes', async t => {

@@ -8,6 +8,7 @@ import { hasMagneticContact } from './graphMagneticField'
 import { frameGather, gatherEase, gatherMix, mixGatherCamera, type GatherNode } from './graphGather'
 
 type Topic = DemoTopic
+type BranchOptions = { fitCamera?: boolean; duration?: number; noteIds?: readonly string[] }
 const noteSpacing = 230
 const firstRingOffsets = [
   { x: -1, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 },
@@ -49,6 +50,8 @@ export function useWorkspaceGraph(
   const branchReservations = new Map<string, Map<string, XYPosition>>()
   const pendingBranchTransitions = ref(0)
   const pendingBranchTopics = reactive(new Set<string>())
+  const pendingBranchCounts = new Map<string, number>()
+  const pendingNewNotes = new Set<string>()
   const branchAnimating = computed(() => transitioningTopics.size > 0 || pendingBranchTransitions.value > 0)
   const generations = new Map<string, number>()
   const opacities = new Map<string, number>()
@@ -144,7 +147,8 @@ export function useWorkspaceGraph(
 
   function appendBranchEdges(topic: Topic) {
     const edgeIds = new Set(edges.value.map(edge => edge.id))
-    const additions = branchEdges(topic).filter(edge => !edgeIds.has(edge.id))
+    const nodeIds = new Set(nodes.value.map(node => node.id))
+    const additions = branchEdges(topic).filter(edge => !edgeIds.has(edge.id) && nodeIds.has(edge.target))
     if (additions.length) edges.value = [...edges.value, ...additions]
   }
 
@@ -298,7 +302,7 @@ export function useWorkspaceGraph(
       // Rendering them here first exposes a frame at their final positions.
       if (!expanded.has(topic.id) || (pendingBranchTopics.has(topic.id) && !transitioningTopics.has(topic.id))) continue
       topic.notes.forEach((note, index) => {
-        if (!existing.has(note.id)) nextNodes.push(noteNode(note, notePosition(topic, note, index)))
+        if (!existing.has(note.id) && !pendingNewNotes.has(note.id)) nextNodes.push(noteNode(note, notePosition(topic, note, index)))
       })
     }
     for (const note of visibleStandaloneNotes.value) {
@@ -572,38 +576,43 @@ export function useWorkspaceGraph(
     return { cameraStart, cameraEnd, width, height }
   }
 
-  async function animateBranch(topic: Topic, open: boolean, options: { fitCamera?: boolean; duration?: number } = {}) {
+  async function animateBranch(topic: Topic, open: boolean, options: BranchOptions = {}) {
     if (!visibleTopics.value.includes(topic)) return
+    const requestedIds = options.noteIds && new Set(options.noteIds)
+    const notes = topic.notes.filter(note => requestedIds ? requestedIds.has(note.id) : !pendingNewNotes.has(note.id))
+    if (requestedIds && !notes.length) return
     cancelGather()
     stopPhysics()
     const generation = cancelBranch(topic)
     transitioningTopics.add(topic.id)
     setGraphDraggable(false)
-    if (open) topic.notes.forEach(note => positions.delete(note.id))
-    const noteIds = topic.notes.map(note => note.id)
+    if (open) notes.forEach(note => positions.delete(note.id))
+    const noteIds = notes.map(note => note.id)
     const ids = new Set(noteIds)
     const home = rootCenterForNote(topic)
-    const starts = topic.notes.map(note => open ? { ...home } : { ...(flow.findNode(note.id)?.position ?? home) })
-    const startOpacities = topic.notes.map(note => open ? 0 : flow.findNode(note.id) ? opacities.get(note.id) ?? 1 : 0)
-    const targets = open ? topic.notes.map((_, index) => defaultNotePosition(topic, index)) : []
-    const spaceMoves = open ? planExpansionSpace(topic, targets) : []
-    const cameraPlan = open && options.fitCamera !== false ? expansionViewport(topic, targets, spaceMoves) : undefined
+    const starts = notes.map(note => open ? { ...home } : { ...(flow.findNode(note.id)?.position ?? home) })
+    const startOpacities = notes.map(note => open ? 0 : flow.findNode(note.id) ? opacities.get(note.id) ?? 1 : 0)
+    const allTargets = open ? topic.notes.map((note, index) => ids.has(note.id)
+      ? defaultNotePosition(topic, index) : notePosition(topic, note, index)) : []
+    const targets = notes.map(note => allTargets[topic.notes.indexOf(note)])
+    const spaceMoves = open ? planExpansionSpace(topic, allTargets) : []
+    const cameraPlan = open && options.fitCamera !== false ? expansionViewport(topic, allTargets, spaceMoves) : undefined
     let reservation: Map<string, XYPosition> | undefined
     if (open) {
-      reservation = new Map(topic.notes.map((note, index) => [note.id, targets[index]]))
+      reservation = new Map(notes.map((note, index) => [note.id, targets[index]]))
       for (const item of spaceMoves) reservation.set(item.id, { x: item.start.x + item.delta.x, y: item.start.y + item.delta.y })
       branchReservations.set(topic.id, reservation)
       expansionReservations.value = new Map([...expansionReservations.value, ...reservation])
     }
     if (open) {
       const shown = new Set(nodes.value.map(node => node.id))
-      const appearing = topic.notes.filter(note => !shown.has(note.id))
+      const appearing = notes.filter(note => !shown.has(note.id))
         .map(note => ({ ...noteNode(note, home, 0), style: { opacity: 0, pointerEvents: 'none' as const }, draggable: false }))
       const resetChildren = nodes.value.map(node => ids.has(node.id)
         ? { ...node, position: { ...home }, style: { ...node.style, opacity: 0, pointerEvents: 'none' as const }, draggable: false }
         : node)
       nodes.value = [...resetChildren, ...appearing]
-      topic.notes.forEach(note => opacities.set(note.id, 0))
+      notes.forEach(note => opacities.set(note.id, 0))
       appendBranchEdges(topic)
     } else {
       noteIds.forEach((id, index) => {
@@ -753,32 +762,41 @@ export function useWorkspaceGraph(
     const open = !expanded.has(id)
     if (open) expanded.add(id)
     else expanded.delete(id)
+    queueBranch(topic, open)
+  }
+
+  function queueBranch(topic: Topic, open: boolean, options: BranchOptions = {}) {
+    const id = topic.id
     pendingBranchTopics.add(id)
+    pendingBranchCounts.set(id, (pendingBranchCounts.get(id) ?? 0) + 1)
     pendingBranchTransitions.value++
     if (pendingBranchTransitions.value === 1) setGraphDraggable(false)
-    branchQueue = branchQueue.then(() => animateBranch(topic, open)).catch(error => {
+    branchQueue = branchQueue.then(() => animateBranch(topic, open, options)).catch(error => {
       console.error('Не удалось анимировать раскрытие группы', error)
     }).finally(() => {
-      pendingBranchTopics.delete(id)
+      const remaining = (pendingBranchCounts.get(id) ?? 1) - 1
+      if (remaining) pendingBranchCounts.set(id, remaining)
+      else { pendingBranchCounts.delete(id); pendingBranchTopics.delete(id) }
+      options.noteIds?.forEach(noteId => pendingNewNotes.delete(noteId))
       pendingBranchTransitions.value = Math.max(0, pendingBranchTransitions.value - 1)
       restoreGraphDraggingWhenIdle()
     })
+  }
+
+  function animateNewNote(topicId: string, noteId: string) {
+    const topic = topics.find(item => item.id === topicId)
+    if (!topic) return
+    if (!expanded.has(topicId)) { toggleTopic(topicId); return }
+    // Reserve the new child before the data watcher can render it at full opacity.
+    pendingNewNotes.add(noteId)
+    queueBranch(topic, true, { noteIds: [noteId] })
   }
 
   function prepareTopicsForCleanup(targets: Topic[]) {
     for (const topic of targets) {
       if (expanded.has(topic.id) || pendingBranchTopics.has(topic.id)) continue
       expanded.add(topic.id)
-      pendingBranchTopics.add(topic.id)
-      pendingBranchTransitions.value++
-      if (pendingBranchTransitions.value === 1) setGraphDraggable(false)
-      branchQueue = branchQueue.then(() => animateBranch(topic, true, { fitCamera: false, duration: 0.42 })).catch(error => {
-        console.error('Не удалось подготовить группу к очистке', error)
-      }).finally(() => {
-        pendingBranchTopics.delete(topic.id)
-        pendingBranchTransitions.value = Math.max(0, pendingBranchTransitions.value - 1)
-        restoreGraphDraggingWhenIdle()
-      })
+      queueBranch(topic, true, { fitCamera: false, duration: 0.42 })
     }
     return branchQueue
   }
@@ -930,7 +948,7 @@ export function useWorkspaceGraph(
 
   return {
     flow, nodes, edges, expanded, draggingId, gathering, branchAnimating, transitioningTopics, expansionReservations, gatherTopics, cancelGather, stopPhysics,
-    toggleTopic, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag,
+    toggleTopic, animateNewNote, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag,
     setNewTopicPosition: (id: string, position: XYPosition) => positions.set(id, position), savePositions, forgetNodePositions, moveGraphCenterTo,
     canClickNode,
   }
