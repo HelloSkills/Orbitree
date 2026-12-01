@@ -542,6 +542,12 @@
 .image-overlay { position: fixed; z-index: 30; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 16px; background: #10101cee; }
 .image-overlay img { max-width: 90vw; max-height: 78dvh; border-radius: 10px; }
 @media (max-width: 1020px) {
+  .graph-create-draft {
+    position: fixed; z-index: 22; left: 50% !important; top: 50% !important;
+    box-sizing: border-box; width: min(271px, calc(100vw - 24px));
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px);
+    overflow: auto; transform: translate(-50%, -50%);
+  }
   .desktop-actions { display: none; }
   .mobile-actions { display: flex; }
   .workspace-tree, .workspace-detail { width: min(340px, calc(100vw - 48px)); }

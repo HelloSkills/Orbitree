@@ -673,6 +673,12 @@ function cancelDraft() {
   draftImage.value = undefined
 }
 
+function handleDraftOutsidePointer(event: PointerEvent) {
+  if (!draft.value || !isMobileWorkspace() || !(event.target instanceof Element)) return
+  if (event.target.closest('.graph-create-draft')) return
+  cancelDraft()
+}
+
 function applyDelete(entry: DeletedEntry) {
   if (entry.kind === 'topic') {
     const index = topics.findIndex(item => item.id === entry.topic.id)
@@ -880,6 +886,7 @@ async function handlePaste(event: ClipboardEvent) {
 }
 
 window.addEventListener('keydown', handleKeyboard, true)
+window.addEventListener('pointerdown', handleDraftOutsidePointer, true)
 window.addEventListener('paste', handlePaste)
 onMounted(() => {
   window.addEventListener('blur', finishCameraMove)
@@ -890,6 +897,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('blur', finishCameraMove)
   window.removeEventListener('keydown', handleKeyboard, true)
+  window.removeEventListener('pointerdown', handleDraftOutsidePointer, true)
   window.removeEventListener('paste', handlePaste)
   window.removeEventListener('pointermove', updateNoteLinkDrag, true)
   window.removeEventListener('pointerup', handleGraphPointerUp, true)
