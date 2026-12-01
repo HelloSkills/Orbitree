@@ -544,6 +544,9 @@ function nodeOffset(id: string) {
 function nodeMotionStyle(id: string) {
   const point = nodeOffset(id)
   if (!point) return
+  if (!blackHoleActive.value) {
+    return { transform: `translate3d(${point.x}px, ${point.y}px, 0)` }
+  }
   const pull = blackHolePull.value
   const absorption = point.absorption
   const stretch = Math.sin(Math.min(1, point.contact * 2) * Math.PI) * 0.055

@@ -384,14 +384,17 @@
 }
 .workspace-graph .topic-node { cursor: pointer; }
 .workspace-graph .note-node-shell { cursor: grab; }
-.workspace-graph:not(.graph-node-dragging) .vue-flow__transformationpane {
+.workspace-graph .vue-flow__transformationpane {
   will-change: transform;
 }
-/* Collisions and springs can move neighbouring cards along with the one being dragged. */
-.workspace-graph.graph-node-dragging .topic-node,
-.workspace-graph.graph-node-dragging .note-node-shell {
+/* Composite each entire card, including its text and controls, as one stable
+   layer. Toggling layers on drag or repainting fractional breathing offsets
+   makes glyphs snap independently of their card. */
+.workspace-graph .topic-node-shell,
+.workspace-graph .note-node-shell {
   transform: translate3d(0, 0, 0);
   will-change: transform;
+  backface-visibility: hidden;
 }
 .workspace-graph .vue-flow__node.dragging button { cursor: grabbing; }
 .workspace-graph .vue-flow__node.dragging .note-completion-action { pointer-events: none; }
