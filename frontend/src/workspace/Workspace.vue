@@ -667,6 +667,12 @@ function handleDraftBlur(event: FocusEvent) {
   else { draft.value = undefined; draftImage.value = undefined }
 }
 
+function cancelDraft() {
+  if (!draft.value) return
+  draft.value = undefined
+  draftImage.value = undefined
+}
+
 function applyDelete(entry: DeletedEntry) {
   if (entry.kind === 'topic') {
     const index = topics.findIndex(item => item.id === entry.topic.id)
@@ -808,6 +814,14 @@ function handleGraphDoubleClick(event: MouseEvent) {
 }
 
 function handleKeyboard(event: KeyboardEvent) {
+  // Escape cancels creation even when focus has moved from the title field to
+  // the kind buttons or another part of the workspace.
+  if (event.key === 'Escape' && draft.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    cancelDraft()
+    return
+  }
   if (event.altKey || event.repeat || wormholeOpen.value || cleanupRunning.value || deleteAllDialog.value?.open) return
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') {
     pasteShortcutExpiresAt = Date.now() + 1000
@@ -865,7 +879,7 @@ async function handlePaste(event: ClipboardEvent) {
   } catch { /* The clipboard remains untouched if the image cannot be read. */ }
 }
 
-window.addEventListener('keydown', handleKeyboard)
+window.addEventListener('keydown', handleKeyboard, true)
 window.addEventListener('paste', handlePaste)
 onMounted(() => {
   window.addEventListener('blur', finishCameraMove)
@@ -875,7 +889,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   window.removeEventListener('blur', finishCameraMove)
-  window.removeEventListener('keydown', handleKeyboard)
+  window.removeEventListener('keydown', handleKeyboard, true)
   window.removeEventListener('paste', handlePaste)
   window.removeEventListener('pointermove', updateNoteLinkDrag, true)
   window.removeEventListener('pointerup', handleGraphPointerUp, true)
@@ -1266,7 +1280,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           {{ wormholeOpen ? 'Здесь появятся завершённые группы и заметки' : 'Дважды нажмите на поле, чтобы создать заметку' }}
         </div>
         <form v-if="draft" class="graph-create-draft" :style="{ left: `${draft.screen.x}px`, top: `${draft.screen.y}px` }"
-          @submit.prevent="commitDraft" @keydown.esc.stop.prevent="draft = undefined; draftImage = undefined">
+          @submit.prevent="commitDraft">
           <div class="draft-kind-switch" role="group" aria-label="Что создать" @keydown="handleDraftKindKeydown">
             <button ref="draftNoteOption" type="button" class="draft-kind-option" :class="{ active: draft.kind === 'note' }"
               :aria-pressed="draft.kind === 'note'" @keydown.enter.stop.prevent="confirmDraftKind('note')" @click="setDraftKind('note')">Заметка</button>
