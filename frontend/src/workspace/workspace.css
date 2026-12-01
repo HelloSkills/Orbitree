@@ -403,6 +403,7 @@
   min-width: 0; max-height: 38px; line-height: 19px; overflow: hidden; overflow-wrap: anywhere; text-align: center;
 }
 .node-tooltip { display: none; position: absolute; z-index: 2; bottom: calc(100% + 7px); left: 50%; transform: translateX(-50%); width: 224px; max-width: 66vw; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 5px 20px #0007; pointer-events: none; }
+.node-tooltip strong, .node-tooltip span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .node-tooltip span { color: var(--muted); }
 .note-node:focus-visible .node-tooltip { display: grid; gap: 5px; }
 @media (hover: hover) { .note-node:hover .node-tooltip { display: grid; gap: 5px; } }
