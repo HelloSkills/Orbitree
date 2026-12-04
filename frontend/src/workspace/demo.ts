@@ -13,8 +13,11 @@ export interface DemoTopic {
   notes: DemoNote[]
 }
 
-export const topics = reactive<DemoTopic[]>([
-  { id: 'new-group', title: 'Новая группа', notes: [] },
-])
+export function createBoardState() {
+  return {
+    topics: reactive<DemoTopic[]>([{ id: 'new-group', title: 'Новая группа', notes: [] }]),
+    standaloneNotes: reactive<DemoNote[]>([]),
+  }
+}
 
-export const standaloneNotes = reactive<DemoNote[]>([])
+export type BoardState = ReturnType<typeof createBoardState>

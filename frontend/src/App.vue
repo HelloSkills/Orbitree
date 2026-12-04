@@ -1,14 +1,17 @@
 <script setup lang="ts">
+import { defineAsyncComponent } from 'vue'
 import { useTelegramWebApp } from './WebApp'
 import { useTelegramLogin } from './WebApp/useTelegramLogin'
 import Workspace from './workspace/Workspace.vue'
 
+const BrowserWorkspace = defineAsyncComponent(() => import('./web-workspace/BrowserWorkspace.vue'))
 const { initData } = useTelegramWebApp()
 const { profile, status, errorMessage, login } = useTelegramLogin(initData)
 </script>
 
 <template>
-  <Workspace v-if="status === 'ready' || status === 'outside'" :key="profile?.user.id ?? 'browser'"
+  <BrowserWorkspace v-if="status === 'outside'" />
+  <Workspace v-else-if="status === 'ready'" :key="profile?.user.id"
     :user-id="profile?.user.id" :user-name="profile?.user.username" :init-data="initData" />
   <div v-else class="app">
     <div class="app-title">Orbitree</div>

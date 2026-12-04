@@ -12,11 +12,12 @@ const hooks = registerHooks({ resolve(specifier, context, next) {
   return next(specifier, context)
 } })
 const { useWorkspaceGraph } = await import('../src/workspace/useWorkspaceGraph.ts')
-const { topics } = await import('../src/workspace/demo.ts')
+const { createBoardState } = await import('../src/workspace/demo.ts')
 hooks.deregister()
 
 test('adding to a collapsed group never shows its children before the queued animation', async t => {
-  const previous = [...topics]
+  const board = createBoardState()
+  const { topics } = board
   const previousWindow = globalThis.window
   globalThis.window = { matchMedia: () => ({ matches: false }) }
   topics.splice(0, topics.length,
@@ -35,7 +36,7 @@ test('adding to a collapsed group never shows its children before the queued ani
   })
   let graph
   const app = renderer.createApp({ setup() {
-    graph = useWorkspaceGraph(ref(false), computed(() => topics), ref({}), ref(false))
+    graph = useWorkspaceGraph(board, ref(false), computed(() => topics), ref({}), ref(false))
     return () => null
   } })
   app.mount({})
@@ -44,7 +45,6 @@ test('adding to a collapsed group never shows its children before the queued ani
   graph.flow.updateNode = (id, patch) => { const node = findNode(id); if (node) Object.assign(node, patch) }
   t.after(() => {
     app.unmount()
-    topics.splice(0, topics.length, ...previous)
     if (previousWindow === undefined) delete globalThis.window
     else globalThis.window = previousWindow
   })
@@ -112,10 +112,10 @@ test('adding to a collapsed group never shows its children before the queued ani
 })
 
 test('branch motion stays between its endpoints and skips stationary nodes', async t => {
-  const previous = [...topics]
+  const board = createBoardState()
+  const { topics } = board
   const previousWindow = globalThis.window
   t.after(() => {
-    topics.splice(0, topics.length, ...previous)
     if (previousWindow === undefined) delete globalThis.window
     else globalThis.window = previousWindow
   })
@@ -131,7 +131,7 @@ test('branch motion stays between its endpoints and skips stationary nodes', asy
     topics.splice(0, topics.length, { id: 'group', title: 'Group', notes })
     let graph
     await renderToString(createSSRApp({ setup() {
-      graph = useWorkspaceGraph(ref(false), computed(() => topics), ref({}), ref(false))
+      graph = useWorkspaceGraph(board, ref(false), computed(() => topics), ref({}), ref(false))
       return () => null
     } }))
     const { flow } = graph

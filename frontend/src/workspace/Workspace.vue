@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { Handle, Position, VueFlow, type CoordinateExtent, type FlowEvents, type TransitionOptions, type ViewportTransform, type XYPosition } from '@vue-flow/core'
-import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
+import { createBoardState, type DemoNote, type DemoTopic } from './demo'
 import { useWorkspaceData } from './useWorkspaceData'
+import type { WorkspaceStorage } from '../web-workspace/storage'
 import AppearanceSettings from './AppearanceSettings.vue'
 import CanvasEdges from './CanvasEdges.vue'
 import GraphBackground from './GraphBackground.vue'
@@ -22,8 +23,15 @@ import '@vue-flow/core/dist/style.css'
 import './workspace.css'
 import './graph-palettes.css'
 
-const props = defineProps<{ userId?: number; userName?: string; initData?: string }>()
-const { visibleTopics, archivedTopics, visibleStandaloneNotes, archivedStandaloneNotes, archivedCount, archiveCompleted, forgetArchivedItems, storedLocally } = useWormhole(props.userId)
+const props = defineProps<{ userId?: number; userName?: string; initData?: string; storageAdapter?: WorkspaceStorage }>()
+const board = createBoardState()
+const { topics, standaloneNotes } = board
+const flowId = `orbitree-workspace-${useId()}`
+const { completed, savedPositions, saveError, loaded, treePreferences, archived, getSnapshot, replaceSnapshot } =
+  useWorkspaceData(board, props.userId, props.initData, props.storageAdapter)
+const { visibleTopics, archivedTopics, visibleStandaloneNotes, archivedStandaloneNotes, archivedCount, archiveCompleted, forgetArchivedItems, storedLocally } =
+  useWormhole(board, props.userId, props.storageAdapter ? archived : undefined)
+defineExpose({ getSnapshot, replaceSnapshot, loaded })
 const {
   theme, palette, background, error, chainAnimation, edgeSpeed, breathing, breathingStrength,
   magneticField, infiniteCanvas, setInfiniteCanvas, setTheme, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
@@ -43,7 +51,6 @@ const gridColor = computed(() => {
   } as const)[palette.value]
 })
 
-const { completed, savedPositions, saveError, loaded, treePreferences } = useWorkspaceData(props.userId, props.initData)
 const parentByNote = computed(() => {
   const parents = new Map<string, DemoTopic>()
   for (const topic of topics) {
@@ -120,7 +127,7 @@ const graphElement = ref<HTMLElement>()
 const {
   flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics,
   toggleTopic, animateNewNote, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, forgetNodePositions, moveGraphCenterTo,
-} = useWorkspaceGraph(magneticField, shownTopics, savedPositions, loaded, shownStandaloneNotes)
+} = useWorkspaceGraph(board, magneticField, shownTopics, savedPositions, loaded, shownStandaloneNotes, flowId)
 const allShownTopicsExpanded = computed(() => shownTopics.value.length > 0 && shownTopics.value.every(topic => expanded.has(topic.id)))
 const allShownTopicsCollapsed = computed(() => shownTopics.value.every(topic => !expanded.has(topic.id)))
 const { dimensions, findNode, fitView, setCenter, viewport } = flow
@@ -690,7 +697,7 @@ function cancelDraft() {
 
 function handleDraftOutsidePointer(event: PointerEvent) {
   if (!draft.value || !isMobileWorkspace() || !(event.target instanceof Element)) return
-  if (event.target.closest('.graph-create-draft')) return
+  if (event.target.closest('.graph-create-draft, dialog[open]')) return
   cancelDraft()
 }
 
@@ -835,6 +842,8 @@ function handleGraphDoubleClick(event: MouseEvent) {
 }
 
 function handleKeyboard(event: KeyboardEvent) {
+  const target = event.target
+  if (target instanceof Element && target.closest('dialog[open]')) return
   // Escape cancels creation even when focus has moved from the title field to
   // the kind buttons or another part of the workspace.
   if (event.key === 'Escape' && draft.value) {
@@ -848,7 +857,6 @@ function handleKeyboard(event: KeyboardEvent) {
     pasteShortcutExpiresAt = Date.now() + 1000
     return
   }
-  const target = event.target
   if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, button, a, [role="button"], [role="menuitem"], [role="dialog"], .workspace-tree, .workspace-detail'))) return
   if (event.key === 'Enter') { event.preventDefault(); beginCreateNote(); return }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
@@ -876,6 +884,7 @@ function readImage(file: File): Promise<string> {
 async function handlePaste(event: ClipboardEvent) {
   if (wormholeOpen.value || cleanupRunning.value || Date.now() > pasteShortcutExpiresAt) return
   pasteShortcutExpiresAt = 0
+  if (event.target instanceof Element && event.target.closest('dialog[open]')) return
   const creatingNote = draft.value?.kind === 'note' ? draft.value : undefined
   const file = Array.from(event.clipboardData?.items ?? []).find(item => item.type.startsWith('image/'))?.getAsFile()
   if (!file) return
@@ -1064,6 +1073,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
     <div class="workspace-bar">
       <div class="workspace-brand"><span class="brand-name">Orbitree</span><span v-if="wormholeOpen || userName" class="workspace-demo">{{ wormholeOpen ? 'Архив' : `@${userName}` }}</span></div>
       <div class="workspace-tools">
+      <slot name="board-tools" :loaded="loaded" />
       <div class="workspace-actions">
         <button type="button" class="wormhole-tab" :aria-pressed="wormholeOpen"
           :disabled="blackHoleActive || (!wormholeOpen && archivedCount === 0)" @click="toggleWormhole">
@@ -1203,7 +1213,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           'graph-black-hole': blackHoleActive, 'cleanup-active': cleanupRunning }"
         @pointerdown.capture="handleGraphPointer"
         @wheel.capture="handleGraphWheel" @auxclick.capture="blockAuxClick" @dblclick="handleGraphDoubleClick">
-        <VueFlow id="orbitree-workspace" v-model:nodes="nodes"
+        <VueFlow :id="flowId" v-model:nodes="nodes"
           :min-zoom="zoomControlMin" :max-zoom="zoomControlMax" :zoom-on-scroll="false"
           :translate-extent="infiniteCanvas ? infiniteGraphExtent : graphExtent"
           :node-extent="infiniteCanvas ? infiniteGraphExtent : graphExtent"

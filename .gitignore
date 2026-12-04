@@ -4,3 +4,4 @@ dist/
 .env
 .cloudflare-url
 backend/data/
+web-data/

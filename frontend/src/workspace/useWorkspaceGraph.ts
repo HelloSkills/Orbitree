@@ -1,7 +1,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch, type Ref } from 'vue'
 import { useVueFlow, type Edge, type Node, type ViewportTransform, type XYPosition } from '@vue-flow/core'
 import { gsap } from 'gsap'
-import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
+import type { BoardState, DemoNote, DemoTopic } from './demo'
 import { createDragPhysics } from './graphDragPhysics'
 import { nodeBox } from './graphCollision'
 import { hasMagneticContact } from './graphMagneticField'
@@ -33,14 +33,15 @@ function noteOffset(index: number) {
   const point = perimeter[slot]
   return { x: point.x * noteSpacing, y: point.y * noteSpacing }
 }
-const nodeGroup = (id: string) => topics.find(topic => topic.id === id || topic.notes.some(note => note.id === id))?.id ?? id
-
 export function useWorkspaceGraph(
+  { topics, standaloneNotes }: BoardState,
   magneticField: Readonly<Ref<boolean>>, visibleTopics: Readonly<Ref<Topic[]>>,
   savedPositions: Ref<Record<string, XYPosition>>, loaded: Readonly<Ref<boolean>>,
   visibleStandaloneNotes: Readonly<Ref<DemoNote[]>> = computed(() => standaloneNotes),
+  flowId = 'orbitree-workspace',
 ) {
-  const flow = useVueFlow('orbitree-workspace')
+  const flow = useVueFlow(flowId)
+  const nodeGroup = (id: string) => topics.find(topic => topic.id === id || topic.notes.some(note => note.id === id))?.id ?? id
   const expanded = reactive(new Set(['cards']))
   const positions = new Map<string, XYPosition>()
   const tweens = new Map<string, gsap.core.Tween>()
