@@ -469,22 +469,12 @@ export function useWorkspaceGraph(
       && Math.abs((a.y + dy + a.height / 2) - (b.y + b.height / 2)) < (a.height + b.height) / 2 + clearance
     const occupied = [...openingBoxes]
     const moves: { id: string; start: XYPosition; delta: XYPosition }[] = []
-    const { x: cameraX, y: cameraY, zoom } = flow.getViewport()
-    const { width: viewWidth, height: viewHeight } = flow.dimensions.value
 
     for (const bundle of orderedBundles) {
       const fits = (delta: XYPosition) => bundle.boxes.every(box =>
         occupied.every(obstacle => !overlaps(box, obstacle, delta.x, delta.y)))
-      const overflow = (delta: XYPosition) => bundle.boxes.reduce((sum, box) => {
-        const left = (box.x + delta.x) * zoom + cameraX
-        const top = (box.y + delta.y) * zoom + cameraY
-        const right = (box.x + box.width + delta.x) * zoom + cameraX
-        const bottom = (box.y + box.height + delta.y) * zoom + cameraY
-        return sum + Math.max(0, 16 - left) + Math.max(0, right - viewWidth + 16)
-          + Math.max(0, 16 - top) + Math.max(0, bottom - viewHeight + 74)
-      }, 0)
       const origin = { x: 0, y: 0 }
-      if (overflow(origin) === 0 && fits(origin)) {
+      if (fits(origin)) {
         occupied.push(...bundle.boxes)
         continue
       }
@@ -504,7 +494,7 @@ export function useWorkspaceGraph(
         if (distance >= bestScore) return
         const delta = { x, y }
         if (!fits(delta)) return
-        const score = distance + overflow(delta) * 3
+        const score = distance
         if (score < bestScore) {
           bestScore = score
           selected = delta
