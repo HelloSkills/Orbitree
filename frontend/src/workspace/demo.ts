@@ -5,6 +5,7 @@ export interface DemoNote {
   title: string
   text: string
   image?: string
+  links?: string[]
 }
 
 export interface DemoTopic {

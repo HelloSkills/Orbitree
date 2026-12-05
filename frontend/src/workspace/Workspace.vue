@@ -8,6 +8,7 @@ import DrawerPanel from './DrawerPanel.vue'
 import CanvasEdges from './CanvasEdges.vue'
 import GraphBackground from './GraphBackground.vue'
 import AutoGrowTextarea from './AutoGrowTextarea.vue'
+import NoteLinks from './NoteLinks.vue'
 import BlackHole from './BlackHole.vue'
 import TreeNoteRow from './TreeNoteRow.vue'
 import TreePin from './TreePin.vue'
@@ -1396,6 +1397,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
 
       <DrawerPanel :open="Boolean(activeNote) && (isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible)" side="right" class="workspace-detail">
         <template v-if="activeNote">
+        <div class="detail-panel-content">
         <div v-if="activeTopic && renamingTopicId === activeTopic.id && topicRenameSurface === 'detail'" class="panel-title detail-topic-field">
           <input v-model="topicTitleDraft" class="detail-topic-rename-input" :aria-label="`Название группы ${activeTopic.title}`"
             maxlength="180" @keydown.enter.stop.prevent="saveTopicRename(activeTopic)"
@@ -1409,11 +1411,16 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <div v-else class="detail-title">{{ activeNote.title }}</div>
         <AutoGrowTextarea v-if="!wormholeOpen" v-model="activeNote.text" :note-id="activeNote.id" class="detail-text detail-editor" placeholder="Текст заметки" aria-label="Текст заметки" />
         <div v-else class="detail-text">{{ activeNote.text }}</div>
+        <NoteLinks :key="activeNote.id" v-model="activeNote.links" :readonly="wormholeOpen"
+          :active="detailVisible || mobilePanel === 'detail'" />
         <button v-if="activeNote.image" class="image-preview" aria-label="Увеличить скриншот" @click="imageOpen = true">
           <img :src="activeNote.image" alt="Демонстрационный скриншот заметки">
         </button>
-        <button v-if="!wormholeOpen" class="complete-button" @click="toggleComplete">{{ completed.has(activeNote.id) ? 'Вернуть в работу' : 'Завершить' }}</button>
-        <button v-if="!wormholeOpen" class="detail-remove" type="button" @click="removeActiveNote">Удалить заметку</button>
+        </div>
+        <div v-if="!wormholeOpen" class="detail-panel-footer">
+          <button class="complete-button" @click="toggleComplete">{{ completed.has(activeNote.id) ? 'Вернуть в работу' : 'Завершить' }}</button>
+          <button class="detail-remove" type="button" @click="removeActiveNote">Удалить заметку</button>
+        </div>
         </template>
       </DrawerPanel>
     </div>
