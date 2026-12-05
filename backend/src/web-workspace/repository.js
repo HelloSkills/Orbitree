@@ -52,14 +52,6 @@ const migrations = [`
     PRIMARY KEY (email_key, source_key)
   );
   CREATE INDEX blocks_expiry ON blocks(expires_at);
-`, `
-  ALTER TABLE accounts RENAME COLUMN email_key TO login_key;
-  CREATE TABLE telegram_login_attempts (
-    state_hash TEXT PRIMARY KEY NOT NULL,
-    browser_hash TEXT NOT NULL,
-    expires_at INTEGER NOT NULL
-  );
-  CREATE INDEX telegram_login_expiry ON telegram_login_attempts(expires_at);
 `]
 
 export function createWebWorkspaceRepository(path) {
@@ -94,7 +86,7 @@ export function createWebWorkspaceRepository(path) {
   }
 
   const readSession = db.prepare(`
-    SELECT sessions.account_id, accounts.login_key
+    SELECT sessions.account_id, accounts.email_key
     FROM sessions JOIN accounts ON accounts.id = sessions.account_id
     WHERE sessions.token_hash = ? AND sessions.expires_at > ?
   `)
@@ -106,11 +98,9 @@ export function createWebWorkspaceRepository(path) {
   const writeBoard = db.prepare(`
     UPDATE boards SET snapshot = ?, updated_at = ?, revision = revision + 1 WHERE account_id = ? AND revision = ?
   `)
-  const addAccount = db.prepare('INSERT INTO accounts (id, login_key) VALUES (?, ?) ON CONFLICT(login_key) DO NOTHING')
-  const findAccount = db.prepare('SELECT id FROM accounts WHERE login_key = ?')
+  const addAccount = db.prepare('INSERT INTO accounts (id, email_key) VALUES (?, ?) ON CONFLICT(email_key) DO NOTHING')
+  const findAccount = db.prepare('SELECT id FROM accounts WHERE email_key = ?')
   const addBoard = db.prepare('INSERT INTO boards (account_id) VALUES (?) ON CONFLICT(account_id) DO NOTHING')
-  const addTelegramAttempt = db.prepare('INSERT INTO telegram_login_attempts VALUES (?, ?, ?)')
-  const deleteTelegramAttempt = db.prepare('DELETE FROM telegram_login_attempts WHERE state_hash = ? AND browser_hash = ? AND expires_at > ?')
   const readChallenge = db.prepare('SELECT * FROM challenges WHERE id = ? AND browser_hash = ? AND retain_until > ?')
   const writeChallenge = db.prepare(`
     INSERT INTO challenges (id, email_key, browser_hash, code_hash, status, expires_at, retain_until)
@@ -134,7 +124,6 @@ export function createWebWorkspaceRepository(path) {
     INSERT INTO blocks VALUES (?, ?, ?) ON CONFLICT(email_key, source_key) DO UPDATE SET expires_at = excluded.expires_at
   `)
   const cleanup = [
-    db.prepare('DELETE FROM telegram_login_attempts WHERE expires_at <= ?'),
     db.prepare('DELETE FROM challenges WHERE retain_until <= ?'),
     db.prepare('DELETE FROM limits WHERE expires_at <= ?'),
     db.prepare('DELETE FROM blocks WHERE expires_at <= ?'),
@@ -153,9 +142,9 @@ export function createWebWorkspaceRepository(path) {
     },
     getSession: (token, now) => token && readSession.get(token, now),
     extendSession: (token, expiry) => extendSession.run(expiry, token),
-    openSession(loginKey, accountId, token, expiry, previousToken) {
-      addAccount.run(accountId, loginKey)
-      const { id } = findAccount.get(loginKey)
+    openSession(email, accountId, token, expiry, previousToken) {
+      addAccount.run(accountId, email)
+      const { id } = findAccount.get(email)
       addBoard.run(id)
       addSession.run(token, id, expiry)
       if (previousToken) revokeSession.run(previousToken)
@@ -163,8 +152,6 @@ export function createWebWorkspaceRepository(path) {
     },
     revoke: (token) => revokeSession.run(token),
     revokeOthers: (accountId, token) => revokeOthers.run(accountId, token),
-    prepareTelegramLogin: (state, browser, expiry) => addTelegramAttempt.run(state, browser, expiry),
-    consumeTelegramLogin: (state, browser, time) => deleteTelegramAttempt.run(state, browser, time).changes === 1,
     getBoard(accountId) {
       const { revision, snapshot } = readBoard.get(accountId)
       return { revision, data: snapshot === null ? null : JSON.parse(snapshot) }

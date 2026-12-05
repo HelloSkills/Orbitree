@@ -6,8 +6,8 @@ import { useWebProfile } from './useWebProfile'
 
 const profile = useWebProfile()
 const {
-  enabled, board, panel, busy, error, notice, guestNotesUnknown,
-  show, signIn, enterGuest, begin, continueSignIn, manageSession,
+  enabled, board, panel, email, accountEmail, code, busy, error, notice, guestNotesUnknown, resendSeconds,
+  show, signIn, enterGuest, begin, continueSignIn, resend, verify, manageSession,
 } = profile
 const adapter = shallowRef<ReturnType<typeof createWebWorkspaceStorage>>()
 const workspace = ref<InstanceType<typeof Workspace>>()
@@ -17,7 +17,7 @@ const pendingImport = shallowRef<ReturnType<typeof parseBoardExport>>()
 const boardAction = ref(false)
 const boardGeneration = ref(0)
 const target = computed(() => board.value?.kind === 'account'
-  ? 'доска текущего аккаунта'
+  ? accountEmail.value ? `доска аккаунта ${accountEmail.value}` : 'доска текущего аккаунта'
   : enabled.value ? 'гостевая доска' : 'локальная доска')
 
 watch(board, selected => {
@@ -49,6 +49,7 @@ const title = computed(() => {
   switch (panel.value) {
     case 'guest': return 'Гостевой режим'
     case 'guest-notes': return 'Заметки гостевой доски'
+    case 'code': return 'Подтвердите почту'
     case 'profile': return enabled.value ? 'Профиль' : 'Перенос доски'
     case 'import': return 'Импорт доски'
     default: return 'Войти в Orbitree'
@@ -74,7 +75,7 @@ const profileLabel = computed(() => enabled.value ? 'Профиль' : 'Пере
 
 function closePanel() {
   if (busy.value || boardAction.value) return
-  if (panel.value === 'guest' || panel.value === 'guest-notes') {
+  if (panel.value === 'guest' || panel.value === 'guest-notes' || panel.value === 'code') {
     signIn()
   } else if (panel.value === 'import') {
     pendingImport.value = undefined
@@ -175,11 +176,14 @@ async function acceptServerBoard() {
   <dialog ref="dialog" class="web-profile-dialog" aria-labelledby="web-profile-heading" @cancel.prevent="closePanel">
     <h1 id="web-profile-heading">{{ title }}</h1>
 
-    <div v-if="panel === 'login'" class="web-profile-content">
-      <button type="button" class="web-profile-primary" data-focus :disabled="busy" @click="begin">Войти через Telegram</button>
+    <form v-if="panel === 'email'" class="web-profile-content" @submit.prevent="begin">
+      <label for="web-profile-email">Почта</label>
+      <input id="web-profile-email" v-model="email" type="email" autocomplete="email" maxlength="254"
+        required data-focus :disabled="busy">
+      <button type="submit" class="web-profile-primary" :disabled="busy">Войти</button>
       <button type="button" class="web-profile-link" :disabled="busy" @click="show('guest')">Использовать гостевой режим</button>
       <button v-if="board" type="button" class="web-profile-link" :disabled="busy" @click="show()">К доске</button>
-    </div>
+    </form>
 
     <div v-else-if="panel === 'guest'" class="web-profile-content">
       <p>Гостевые заметки сохраняются на этом устройстве и доступны в этом браузере по текущему адресу сайта. При очистке данных сайта заметки могут пропасть.</p>
@@ -196,6 +200,20 @@ async function acceptServerBoard() {
       <button type="button" data-focus :disabled="busy" @click="enterGuest">Вернуться к гостевой доске</button>
     </div>
 
+    <form v-else-if="panel === 'code'" class="web-profile-content" @submit.prevent="verify">
+      <p>Мы отправили код на <strong>{{ email.trim() }}</strong>. Он действует 10 минут.</p>
+      <label for="web-profile-code">Код из письма</label>
+      <input id="web-profile-code" v-model="code" type="text" inputmode="numeric" autocomplete="one-time-code"
+        maxlength="6" pattern="[0-9]{6}" required data-focus :disabled="busy">
+      <button type="submit" class="web-profile-primary" :disabled="busy">Подтвердить</button>
+      <div class="web-profile-actions">
+        <button type="button" class="web-profile-link" :disabled="busy" @click="signIn">Изменить почту</button>
+        <button type="button" class="web-profile-link" :disabled="busy || resendSeconds > 0" @click="resend">
+          Отправить снова<span v-if="resendSeconds"> ({{ resendSeconds }} с)</span>
+        </button>
+      </div>
+    </form>
+
     <div v-else-if="panel === 'profile'" class="web-profile-content">
       <p class="web-profile-target">{{ target }}</p>
       <p role="status">{{ syncLabel }}</p>
@@ -205,7 +223,7 @@ async function acceptServerBoard() {
         <button type="button" :disabled="busy || boardAction" @click="manageSession(false)">Выйти на остальных устройствах</button>
         <button type="button" :disabled="busy || boardAction" @click="manageSession(true)">Выйти</button>
       </div>
-      <button v-else-if="enabled" type="button" class="web-profile-primary" @click="signIn">Войти через Telegram</button>
+      <button v-else-if="enabled" type="button" class="web-profile-primary" @click="signIn">Войти по почте</button>
       <div class="web-profile-actions">
         <button type="button" :disabled="busy || boardAction || !boardLoaded" @click="download()">Экспорт JSON</button>
         <button type="button" :disabled="busy || boardAction || !boardLoaded" @click="importFile?.click()">Импорт JSON</button>
@@ -254,7 +272,8 @@ async function acceptServerBoard() {
 .web-profile-dialog p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
 .web-profile-content { display: grid; gap: 12px; }
 .web-profile-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.web-profile-dialog button {
+.web-profile-dialog button,
+.web-profile-dialog input:not([hidden]) {
   box-sizing: border-box;
   min-height: 42px;
   padding: 8px 12px;
@@ -267,7 +286,7 @@ async function acceptServerBoard() {
 .web-profile-dialog button:hover:enabled { background: light-dark(#ece4fc, #33294d); }
 .web-profile-dialog button { cursor: pointer; }
 .web-profile-dialog button:disabled { opacity: .58; cursor: default; }
-.web-profile-dialog button:focus-visible {
+.web-profile-dialog :is(button, input):focus-visible {
   outline: 2px solid light-dark(#6945ba, #b8a5fc);
   outline-offset: 3px;
 }

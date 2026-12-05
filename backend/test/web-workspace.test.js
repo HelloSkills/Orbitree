@@ -146,7 +146,7 @@ test('only a bound, valid code creates a unique account and concurrent verificat
   assert.equal(inspect('SELECT count(*) AS count FROM accounts').count, 1)
   assert.equal(inspect('SELECT count(*) AS count FROM boards').count, 1)
   assert.equal(inspect('SELECT count(*) AS count FROM sessions').count, 2)
-  assert.match(inspect('SELECT login_key FROM accounts').login_key, /^[a-f0-9]{64}$/)
+  assert.match(inspect('SELECT email_key FROM accounts').email_key, /^[a-f0-9]{64}$/)
   assert.match(inspect('SELECT token_hash FROM sessions').token_hash, /^[a-f0-9]{64}$/)
   assert.notEqual(first.cookies.get(authCookie), second.cookies.get(authCookie))
   const initialCookie = started.headers['set-cookie'].split(';')[0].split('=')
