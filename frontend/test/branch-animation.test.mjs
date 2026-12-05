@@ -148,7 +148,12 @@ test('merging notes flies into the target and commits once after the morph, incl
     const commits = []
     graph.animateNoteMerge('source', 'source', position => commits.push(position))
     assert.equal(commits.length, 0, 'self linking does nothing')
-    graph.animateNoteMerge('source', 'target', position => commits.push(position))
+    let finishMorph
+    const morphFinished = new Promise(resolve => { finishMorph = resolve })
+    graph.animateNoteMerge('source', 'target', async position => {
+      await morphFinished
+      commits.push(position)
+    })
     if (!reduced) {
       assert.equal(graph.branchAnimating.value, true)
       tween.clock.value = .5
@@ -159,6 +164,11 @@ test('merging notes flies into the target and commits once after the morph, incl
       assert.equal(commits.length, 0, 'data stays intact until the morph finishes')
       tween.options.onComplete()
     }
+    assert.equal(commits.length, 0, 'GSAP completion must wait for the real CSS morph')
+    assert.equal(graph.branchAnimating.value, true, 'dragging stays locked throughout the hand-off')
+    if (!reduced) assert.equal(graph.flow.findNode('source').style.opacity, 0, 'the source must not flash back while CSS finishes')
+    finishMorph()
+    await setImmediate()
     assert.deepEqual(commits, [{ x: 425, y: 272 }], 'group keeps the target card centre')
     assert.equal(graph.branchAnimating.value, false)
     assert.deepEqual([...graph.expanded], expandedBefore, 'merge does not expand any new group')

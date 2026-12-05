@@ -334,13 +334,20 @@ function handleGraphPointerUp(event: PointerEvent) {
       if (!other || source.id === other.id) return
       mergingGroupTitle.value = nextGroupTitle(topics)
       mergingTargetId.value = other.id
-      animateNoteMerge(source.id, other.id, position => {
+      animateNoteMerge(source.id, other.id, async position => {
+        // CSS morphing starts after Vue renders the class, later than the GSAP
+        // clock. Wait for its actual final frame before replacing the card.
+        await nextTick()
+        const card = graphElement.value?.querySelector<HTMLElement>(`[data-cleanup-node-id="${CSS.escape(other.id)}"] .note-node`)
+        const morphs = card?.getAnimations().filter(animation => (animation as CSSAnimation).animationName === 'note-to-topic') ?? []
+        await Promise.allSettled(morphs.map(animation => animation.finished))
         const sourceIndex = standaloneNotes.findIndex(note => note.id === source.id)
         const targetIndex = standaloneNotes.findIndex(note => note.id === other.id)
         mergingTargetId.value = ''
         if (sourceIndex < 0 || targetIndex < 0) return
         const group: DemoTopic = { id: crypto.randomUUID(), title: nextGroupTitle(topics), notes: [other, source] }
-        setNewTopicPosition(group.id, position)
+        const drift = breathingOffset(other.id)
+        setNewTopicPosition(group.id, { x: position.x + (drift?.x ?? 0), y: position.y + (drift?.y ?? 0) })
         standaloneNotes.splice(Math.max(sourceIndex, targetIndex), 1)
         standaloneNotes.splice(Math.min(sourceIndex, targetIndex), 1)
         topics.push(group)
@@ -1030,8 +1037,17 @@ function togglePanel(panel: 'tree' | 'detail') {
 }
 
 function togglePanelPin(panel: 'tree' | 'detail') {
-  if (panel === 'tree') treePinned.value = !treePinned.value
-  else detailPinned.value = !detailPinned.value
+  if (panel === 'tree') {
+    treePinned.value = !treePinned.value
+    if (!treePinned.value) return
+    treeVisible.value = true
+  } else {
+    detailPinned.value = !detailPinned.value
+    if (!detailPinned.value) return
+    if (!activeNote.value) activeNote.value = shownTopics.value.flatMap(topic => topic.notes)[0] ?? shownStandaloneNotes.value[0]
+    detailVisible.value = true
+  }
+  if (isMobileWorkspace()) mobilePanel.value = panel
 }
 
 function handleWorkspaceGridPointer(event: PointerEvent) {
@@ -1280,6 +1296,12 @@ function toggleDesktop(panel: 'tree' | 'detail') {
                 <span class="note-text">
                   <span v-if="data.image && !noteIsComplete(data.id)" class="note-symbol">▧</span>
                   <span class="node-label">{{ data.title }}</span>
+                </span>
+                <span v-if="mergingTargetId === data.id" class="merge-topic-content" aria-hidden="true">
+                  <span class="topic-text">
+                    <span class="topic-label" :style="topicTitleStyle(mergingGroupTitle)">{{ mergingGroupTitle }}</span>
+                    <small>{{ noteCount(2) }}</small>
+                  </span>
                 </span>
                 <span class="node-tooltip" role="tooltip"><strong>{{ data.title }}</strong><span>{{ data.text }}</span></span>
               </button>

@@ -200,7 +200,7 @@ export function useWorkspaceGraph(
     }))
   }
 
-  function animateNoteMerge(sourceId: string, targetId: string, onComplete: (position: XYPosition) => void) {
+  function animateNoteMerge(sourceId: string, targetId: string, onComplete: (position: XYPosition) => void | Promise<void>) {
     const source = flow.findNode(sourceId)
     const target = flow.findNode(targetId)
     if (!source || !target || sourceId === targetId || branchAnimating.value) return
@@ -219,16 +219,19 @@ export function useWorkspaceGraph(
         style: { opacity: 1 - t, pointerEvents: 'none' }, draggable: false,
       })
     }
-    const finish = () => {
+    const finish = async () => {
       linkTweens.delete(sourceId)
       preservePositionsOnNextRefresh()
-      // If the caller can no longer commit (e.g. a tree deletion), leave
-      // the surviving source usable. A successful commit removes it this tick.
-      if (flow.findNode(sourceId)) flow.updateNode(sourceId, {
-        position: start, style: { opacity: 1, pointerEvents: 'auto' },
-      })
-      try { onComplete(groupPosition) }
+      try {
+        await onComplete(groupPosition)
+        await nextTick()
+      }
       finally {
+        // Restore only an aborted merge. During a successful hand-off the source
+        // must stay invisible until Vue Flow has removed its old node.
+        if (visibleStandaloneNotes.value.some(note => note.id === sourceId) && flow.findNode(sourceId)) {
+          flow.updateNode(sourceId, { position: start, style: { opacity: 1, pointerEvents: 'auto' } })
+        }
         mergingNotes.value = false
         restoreGraphDraggingWhenIdle()
       }

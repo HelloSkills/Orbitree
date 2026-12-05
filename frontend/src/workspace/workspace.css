@@ -268,7 +268,7 @@
   justify-self: center; overflow: hidden; white-space: normal; overflow-wrap: normal; word-break: normal;
   line-height: 1.3; text-align: center;
 }
-.topic-node small { color: var(--topic-meta, var(--muted)); line-height: 16px; }
+.topic-node small, .merge-topic-content small { color: var(--topic-meta, var(--muted)); line-height: 16px; }
 .topic-node.topic-completed {
   border-color: var(--success);
 }
@@ -392,10 +392,9 @@
 .note-node-shell.merging-into-topic > button:not(.note-node),
 .note-node-shell.merging-into-topic .node-tooltip { visibility: hidden; }
 .note-node-shell.merging-into-topic .note-text { animation: merge-title-out 840ms both; }
-.note-node-shell.merging-into-topic::after {
-  content: attr(data-merge-title); white-space: pre-line;
-  position: absolute; left: 25px; top: -28px; width: 116px; height: 116px;
-  display: grid; place-content: center; text-align: center; font-size: 12px; line-height: 20px;
+.merge-topic-content {
+  position: absolute; inset: 0; box-sizing: border-box; padding: 12px;
+  display: flex; align-items: center; justify-content: center; text-align: center;
   color: var(--text); pointer-events: none; animation: merge-title-in 840ms both;
 }
 @keyframes note-to-topic {
@@ -407,7 +406,7 @@
 @media (prefers-reduced-motion: reduce) {
   .note-node-shell.merging-into-topic > .note-node,
   .note-node-shell.merging-into-topic .note-text,
-  .note-node-shell.merging-into-topic::after { animation: none; }
+  .merge-topic-content { animation: none; }
 }
 .topic-node.linked-flash { border-color: var(--success); animation: topic-link-land 620ms ease-out both; }
 .topic-link-success-ring {
