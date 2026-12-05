@@ -1,0 +1,82 @@
+export const linkAnimations = [
+  { id: 'dash', label: 'Бегущий пунктир' },
+  { id: 'comet', label: 'Световой бегунок' },
+  { id: 'wave', label: 'Живая нить' },
+  { id: 'arrows', label: 'Направляющие стрелки' },
+  { id: 'chain', label: 'Звенья цепи' },
+] as const
+export type LinkAnimationKind = typeof linkAnimations[number]['id']
+type Point = { x: number; y: number }
+export function linkAnimationRate(speed: number) {
+  return 0.3 + Math.max(1, Math.min(100, Number.isFinite(speed) ? speed : 30)) / 100 * 2.7
+}
+export function linkCurve(from: Point, to: Point) {
+  const dx = to.x - from.x, dy = to.y - from.y
+  const bend = 0.18 / (1 + Math.hypot(dx, dy) / 360)
+  const control = { x: from.x + dx * .52 - dy * bend, y: from.y + dy * .52 + dx * bend }
+  return {
+    point(t: number): Point {
+      const u = 1 - t
+      return { x: u * u * from.x + 2 * u * t * control.x + t * t * to.x, y: u * u * from.y + 2 * u * t * control.y + t * t * to.y }
+    },
+    angle(t: number) { return Math.atan2(2 * (1 - t) * (control.y - from.y) + 2 * t * (to.y - control.y), 2 * (1 - t) * (control.x - from.x) + 2 * t * (to.x - control.x)) },
+    control,
+  }
+}
+
+export function linkPaintBounds(from: Point, to: Point) {
+  const control = linkCurve(from, to).control
+  const left = Math.floor(Math.min(from.x, to.x, control.x) - 12)
+  const top = Math.floor(Math.min(from.y, to.y, control.y) - 12)
+  return {
+    x: left, y: top,
+    width: Math.ceil(Math.max(from.x, to.x, control.x) + 12) - left,
+    height: Math.ceil(Math.max(from.y, to.y, control.y) + 12) - top,
+  }
+}
+
+export function paintLinkAnimation(ctx: CanvasRenderingContext2D, from: Point, to: Point, kind: LinkAnimationKind, time: number, color: string, miniature = false) {
+  const curve = linkCurve(from, to)
+  const path = () => { ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.quadraticCurveTo(curve.control.x, curve.control.y, to.x, to.y) }
+  ctx.save()
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = color; ctx.lineWidth = kind === 'comet' ? 2.4 : 1; ctx.globalAlpha = .25
+  path(); ctx.stroke(); ctx.globalAlpha = 1
+  if (kind === 'dash') {
+    ctx.lineWidth = 2.4; ctx.setLineDash([6, 9]); ctx.lineDashOffset = -time * 38; path(); ctx.stroke(); ctx.setLineDash([])
+  } else if (kind === 'comet') {
+    const head = time * .43 % 1
+    for (let i = 11; i >= 0; i--) {
+      const t = (head - i * .009 + 1) % 1, a = curve.point(t), b = curve.point(Math.min(1, t + .012))
+      ctx.globalAlpha = (1 - i / 12) * .9; ctx.strokeStyle = i === 0 ? '#ffffff' : color; ctx.lineWidth = 4.8 * (1 - i / 17)
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke()
+    }
+  } else if (kind === 'wave') {
+    ctx.lineWidth = 2.4; ctx.beginPath()
+    for (let i = 0; i <= 36; i++) {
+      const t = i / 36, a = curve.point(t), angle = curve.angle(t)
+      const wave = Math.sin(t * Math.PI) * Math.sin(t * 12 - time * 4) * (miniature ? 2 : 4.5)
+      const x = a.x - Math.sin(angle) * wave, y = a.y + Math.cos(angle) * wave
+      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y)
+    }
+    ctx.stroke()
+  } else if (kind === 'chain') {
+    const count = Math.max(3, Math.min(18, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / 16)))
+    ctx.lineWidth = 1.5
+    for (let i = 0; i < count; i++) {
+      const t = ((i + time * 1.6) % count) / count, a = curve.point(t)
+      ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(curve.angle(t)); ctx.globalAlpha = .25 + .65 * Math.sin(Math.PI * t)
+      ctx.beginPath(); ctx.ellipse(0, 0, 5.2, i % 2 ? 2 : 3.1, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore()
+    }
+  } else {
+    const count = Math.max(3, Math.min(12, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / 35)))
+    ctx.lineWidth = 2.4
+    for (let i = 0; i < count; i++) {
+      const t = ((i + time * 1.45) % count) / count, a = curve.point(t)
+      ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(curve.angle(t)); ctx.globalAlpha = .25 + .75 * Math.sin(Math.PI * t)
+      ctx.beginPath(); ctx.moveTo(-4, -3.5); ctx.lineTo(1, 0); ctx.lineTo(-4, 3.5); ctx.stroke(); ctx.restore()
+    }
+  }
+  ctx.globalAlpha = 1; ctx.fillStyle = color
+  for (const point of [from, to]) { ctx.beginPath(); ctx.arc(point.x, point.y, miniature ? 2 : 4, 0, Math.PI * 2); ctx.fill() }
+  ctx.restore()
+}

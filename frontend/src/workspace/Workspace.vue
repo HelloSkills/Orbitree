@@ -9,6 +9,7 @@ import CanvasEdges from './CanvasEdges.vue'
 import GraphBackground from './GraphBackground.vue'
 import AutoGrowTextarea from './AutoGrowTextarea.vue'
 import NoteLinks from './NoteLinks.vue'
+import LinkAnimation from './LinkAnimation.vue'
 import BlackHole from './BlackHole.vue'
 import TreeNoteRow from './TreeNoteRow.vue'
 import TreePin from './TreePin.vue'
@@ -29,7 +30,7 @@ import './graph-palettes.css'
 const props = defineProps<{ userId?: number; userName?: string; initData?: string }>()
 const { visibleTopics, archivedTopics, visibleStandaloneNotes, archivedStandaloneNotes, archivedCount, archiveCompleted, forgetArchivedItems, storedLocally } = useWormhole(props.userId)
 const {
-  theme, palette, background, error, chainAnimation, edgeSpeed, breathing, breathingStrength,
+  theme, palette, background, error, chainAnimation, edgeSpeed, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed, breathing, breathingStrength,
   magneticField, infiniteCanvas, setInfiniteCanvas, setTheme, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
   setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled, setBlackHoleEnabled,
 } = useAppearance()
@@ -119,6 +120,7 @@ const noteLinkDrag = ref<{
 const recentlyLinkedTopicId = ref('')
 let linkFlashTimer: ReturnType<typeof setTimeout> | undefined
 const unlinkingNoteIds = ref(new Set<string>())
+const fadingEdgeNoteIds = computed(() => new Set([...unlinkingNoteIds.value, ...cleanupDissolvingIds.value]))
 const mergingTargetId = ref('')
 const mergingGroupTitle = ref('')
 const draftInput = ref<HTMLInputElement>()
@@ -270,17 +272,6 @@ function findLinkTarget(clientX: number, clientY: number): { id: string; point: 
     && !visibleStandaloneNotes.value.some(note => note.id === id)) return
   return { id, point: graphPoint(clientX, clientY) }
 }
-
-const noteLinkPreviewPath = computed(() => {
-  const drag = noteLinkDrag.value
-  if (!drag) return ''
-  const dx = drag.point.x - drag.from.x
-  const dy = drag.point.y - drag.from.y
-  const bend = 0.18 / (1 + Math.hypot(dx, dy) / 360)
-  const controlX = drag.from.x + dx * 0.52 - dy * bend
-  const controlY = drag.from.y + dy * 0.52 + dx * bend
-  return `M ${drag.from.x} ${drag.from.y} Q ${controlX} ${controlY} ${drag.point.x} ${drag.point.y}`
-})
 
 function startNoteLink(event: PointerEvent, note: DemoNote) {
   if (wormholeOpen.value || blackHoleActive.value || gathering.value || branchAnimating.value) return
@@ -1136,6 +1127,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
       <AppearanceSettings :over-detail="Boolean(activeNote) && (isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible)"
         :theme="theme" :palette="palette" :background="background" :error="error"
         :chain-animation="chainAnimation" :edge-speed="edgeSpeed" :breathing="breathing" :breathing-strength="breathingStrength"
+        :link-animation="linkAnimation" :link-speed="linkSpeed" @link-animation="setLinkAnimation" @link-speed="setLinkSpeed"
         :magnetic-field="magneticField" @magnetic-field="setMagneticField"
         :infinite-canvas="infiniteCanvas" @infinite-canvas="setInfiniteCanvas"
         :black-hole-enabled="blackHoleEnabled" @black-hole-enabled="setBlackHoleEnabled"
@@ -1244,7 +1236,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           @node-drag-start="startDrag" @node-drag="dragNode" @node-drag-stop="endDrag">
           <GraphBackground :background="shownBackground" :grid-color="gridColor" />
           <CanvasEdges :edges="edges" :node-offset="nodeOffset" :animation="chainAnimation" :duration="edgeAnimationDuration" :camera-moving="cameraMoving"
-            :unlinking="new Set([...unlinkingNoteIds, ...cleanupDissolvingIds])" :theme="theme" :palette="palette" :background="shownBackground" />
+            :unlinking="fadingEdgeNoteIds" :theme="theme" :palette="palette" :background="shownBackground" />
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />
             <div class="topic-node-shell" :class="{ 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
@@ -1322,11 +1314,8 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             </div>
           </template>
         </VueFlow>
-        <svg v-if="noteLinkDrag" class="note-link-preview-layer" aria-hidden="true">
-          <path :d="noteLinkPreviewPath" :class="{ 'is-targeted': noteLinkDrag.targetId }" />
-          <circle :cx="noteLinkDrag.point.x" :cy="noteLinkDrag.point.y" r="5"
-            :class="{ 'is-targeted': noteLinkDrag.targetId }" />
-        </svg>
+        <LinkAnimation v-if="noteLinkDrag" class="note-link-preview-layer" :from="noteLinkDrag.from" :to="noteLinkDrag.point"
+          :animation="linkAnimation" :speed="linkSpeed" :targeted="Boolean(noteLinkDrag.targetId)" :color-key="theme + palette" />
         <div v-if="blackHoleCenter" class="black-hole-layer">
           <BlackHole :center="blackHoleCenter.screen" :strength="blackHolePull" />
         </div>

@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 import DrawerPanel from './DrawerPanel.vue'
+import LinkAnimation from './LinkAnimation.vue'
+import { linkAnimations, type LinkAnimationKind } from './linkAnimation'
 import { backgrounds, chainAnimations, palettes, type AppearanceBackground, type AppearancePalette, type AppearanceTheme, type ChainAnimation } from './useAppearance'
 
 defineProps<{
   overDetail: boolean
   theme: AppearanceTheme; palette: AppearancePalette; background: AppearanceBackground; error: string
   chainAnimation: ChainAnimation; edgeSpeed: number
+  linkAnimation: LinkAnimationKind; linkSpeed: number
   breathing: boolean; breathingStrength: number
   magneticField: boolean
   infiniteCanvas: boolean
@@ -15,6 +18,7 @@ defineProps<{
 const emit = defineEmits<{
   theme: [AppearanceTheme]; palette: [AppearancePalette]; background: [AppearanceBackground]
   chainAnimation: [ChainAnimation]; edgeSpeed: [number]
+  linkAnimation: [LinkAnimationKind]; linkSpeed: [number]
   breathing: [boolean]; breathingStrength: [number]
   magneticField: [boolean]
   infiniteCanvas: [boolean]
@@ -83,6 +87,17 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOutside, true
         <span>Скорость <span>{{ edgeSpeed }}%</span></span>
         <input type="range" min="1" max="100" step="1" :value="edgeSpeed" :aria-valuetext="`${edgeSpeed}%`"
           @input="emit('edgeSpeed', ($event.currentTarget as HTMLInputElement).valueAsNumber)">
+      </label>
+      <div class="appearance-title">Анимация связок</div>
+      <div class="chain-animation-options link-animation-options" role="group" aria-label="Анимация перетаскиваемой связки">
+        <button v-for="item in linkAnimations" :key="item.id" type="button" :aria-pressed="linkAnimation === item.id" @click="emit('linkAnimation', item.id)">
+          <span class="link-animation-miniature"><LinkAnimation :animation="item.id" :speed="linkSpeed" :active="open" miniature :color-key="theme + palette" /></span>
+          {{ item.label }}
+        </button>
+      </div>
+      <label class="appearance-speed">
+        <span>Скорость связок <span>{{ linkSpeed }}%</span></span>
+        <input type="range" min="1" max="100" step="1" :value="linkSpeed" :aria-valuetext="`${linkSpeed}%`" @input="emit('linkSpeed', ($event.currentTarget as HTMLInputElement).valueAsNumber)">
       </label>
       <div class="appearance-title">Движение узлов</div>
       <label class="appearance-toggle">

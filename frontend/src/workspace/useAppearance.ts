@@ -1,5 +1,6 @@
 import { onMounted, ref } from 'vue'
 import { themeScheme, type ThemeScheme } from './ThemeScheme'
+import { linkAnimations, type LinkAnimationKind } from './linkAnimation'
 
 type Theme = 'dark' | 'light'
 export const backgrounds = [
@@ -32,6 +33,8 @@ export function useAppearance() {
   const error = ref('')
   const chainAnimation = ref<ChainAnimation>('pulse')
   const edgeSpeed = ref(defaultEdgeSpeed)
+  const linkAnimation = ref<LinkAnimationKind>('comet')
+  const linkSpeed = ref(30)
   const breathing = ref(true)
   const breathingStrength = ref(defaultBreathingStrength)
   const magneticField = ref(true)
@@ -45,6 +48,7 @@ export function useAppearance() {
       localStorage.setItem(settingsKey, JSON.stringify({
         theme: theme.value, palette: palette.value, background: background.value,
         chainAnimation: chainAnimation.value, edgeSpeed: edgeSpeed.value,
+        linkAnimation: linkAnimation.value, linkSpeed: linkSpeed.value,
         breathing: breathing.value, breathingStrength: breathingStrength.value, magneticField: magneticField.value,
         infiniteCanvas: infiniteCanvas.value,
         blackHoleEnabled: savedBlackHole,
@@ -83,6 +87,8 @@ export function useAppearance() {
     edgeSpeed.value = normalizeEdgeSpeed(value)
     save()
   }
+  function setLinkAnimation(value: LinkAnimationKind) { error.value = ''; linkAnimation.value = value; save() }
+  function setLinkSpeed(value: number) { error.value = ''; linkSpeed.value = normalizeEdgeSpeed(value); save() }
 
   function setBreathing(value: boolean) {
     error.value = ''
@@ -120,7 +126,7 @@ export function useAppearance() {
     try {
       const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Partial<{
         theme: Theme; palette: AppearancePalette; background: Background; chainAnimation: ChainAnimation
-        animatedEdges: boolean; edgeSpeed: number
+        animatedEdges: boolean; edgeSpeed: number; linkAnimation: LinkAnimationKind; linkSpeed: number
         breathing: boolean; breathingStrength: number; magneticField: boolean; infiniteCanvas: boolean; blackHoleEnabled: boolean
       }>
       if (saved.theme === 'light' || saved.theme === 'dark') theme.value = saved.theme
@@ -132,6 +138,9 @@ export function useAppearance() {
       if (savedChainAnimation) chainAnimation.value = savedChainAnimation.id
       else if (typeof saved.animatedEdges === 'boolean') chainAnimation.value = saved.animatedEdges ? 'dashed' : 'standard'
       if (typeof saved.edgeSpeed === 'number') edgeSpeed.value = normalizeEdgeSpeed(saved.edgeSpeed)
+      const savedLink = linkAnimations.find(item => item.id === saved.linkAnimation)
+      if (savedLink) linkAnimation.value = savedLink.id
+      if (typeof saved.linkSpeed === 'number') linkSpeed.value = normalizeEdgeSpeed(saved.linkSpeed)
       if (typeof saved.breathing === 'boolean') breathing.value = saved.breathing
       if (typeof saved.magneticField === 'boolean') magneticField.value = saved.magneticField
       if (typeof saved.infiniteCanvas === 'boolean') infiniteCanvas.value = saved.infiniteCanvas
@@ -148,7 +157,7 @@ export function useAppearance() {
   })
 
   return {
-    theme, palette, background, error, chainAnimation, edgeSpeed, breathing, breathingStrength,
+    theme, palette, background, error, chainAnimation, edgeSpeed, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed, breathing, breathingStrength,
     magneticField, infiniteCanvas, setInfiniteCanvas, setTheme, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
     setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled, setBlackHoleEnabled,
   }
