@@ -13,7 +13,7 @@ export function frameGather(nodes: GatherNode[], at: 'start' | 'end', width: num
   const top = Math.min(...nodes.map(node => node[at].y))
   const right = Math.max(...nodes.map(node => node[at].x + node.width))
   const bottom = Math.max(...nodes.map(node => node[at].y + node.height))
-  const zoom = Math.min(maxZoom, width * 0.75 / Math.max(1, right - left), height * 0.72 / Math.max(1, bottom - top))
+  const zoom = Math.max(0.45, Math.min(maxZoom, width * 0.75 / Math.max(1, right - left), height * 0.72 / Math.max(1, bottom - top)))
   return { x: width / 2 - ((left + right) / 2) * zoom, y: height / 2 - ((top + bottom) / 2) * zoom, zoom }
 }
 

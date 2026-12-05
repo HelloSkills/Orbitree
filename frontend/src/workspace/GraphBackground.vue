@@ -29,8 +29,10 @@ const spaceStyle = computed(() => {
   // Below the former camera minimum, shrinking the repeating raster makes
   // subpixel stars alias into a regular pattern. Keep its density bounded.
   const starZoom = Math.max(0.45, zoom)
-  const nebulaWidth = Math.min(Math.max(dimensions.value.width, 1) * 2.5, 6400 * zoom)
-  const nebulaHeight = Math.min(Math.max(dimensions.value.height, 1) * 2.5, 4600 * zoom)
+  // Fixed world dimensions: camera zoom scales the entire glow consistently.
+  // Viewport-dependent caps would change its shape and shift its bright center.
+  const nebulaWidth = 8000 * zoom
+  const nebulaHeight = 5750 * zoom
   return {
     backgroundPosition: `${margin.value + x}px ${margin.value + y}px, ${margin.value + x - nebulaWidth / 2}px ${margin.value + y - nebulaHeight / 2}px`,
     backgroundSize: `${1600 * starZoom}px ${960 * starZoom}px, ${nebulaWidth}px ${nebulaHeight}px`,

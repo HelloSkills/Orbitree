@@ -137,7 +137,7 @@ function handleCameraMove({ event }: FlowEvents['move']) {
 function finishCameraMove() {
   cameraMoving.value = false
 }
-const zoomControlMin = 0.05
+const zoomControlMin = 0.45
 const zoomControlMax = 1.62
 const graphContentBounds = ref<{ left: number; top: number; right: number; bottom: number }>()
 function refreshGraphContentBounds() {
