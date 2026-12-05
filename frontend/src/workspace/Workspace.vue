@@ -125,7 +125,7 @@ const draftInput = ref<HTMLInputElement>()
 const graphElement = ref<HTMLElement>()
 const {
   flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics, animateNoteMerge,
-  toggleTopic, animateNewNote, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, forgetNodePositions, moveGraphCenterTo,
+  toggleTopic, animateNewNote, animateNoteLink, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, forgetNodePositions, moveGraphCenterTo,
 } = useWorkspaceGraph(magneticField, shownTopics, savedPositions, loaded, shownStandaloneNotes,
   computed(() => [...treeTopics.value, ...treeStandaloneNotes.value]
     .map(item => item.id)))
@@ -223,7 +223,7 @@ const { offset: breathingOffset } = useGraphBreathing(
       return { ...box, group, breathing: !closingNotes.has(node.id) }
     })
   },
-  cameraMoving,
+  computed(() => cameraMoving.value || cleanupRunning.value),
 )
 
 function handleGraphPointer(event: PointerEvent) {
@@ -458,7 +458,6 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
   try {
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (!reduceMotion) {
-      await prepareTopicsForCleanup(targets)
       await nextTick()
       await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
 
@@ -475,19 +474,18 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
         // The dust sprite contains the card itself, not its action buttons or
         // hover glow. Fade those first and hold them hidden during the hand-off.
         decorations = prepareCleanupDecorations(dustTargets)
-        await decorations.finished
         dust = prepareCleanupDust(dustTargets, graph)
 
         if (dust) {
           const ids = dust.ids
           cleanupDissolvingIds.value = ids
-          edges.value = edges.value.filter(edge => !ids.has(edge.source) && !ids.has(edge.target))
           await nextTick()
           await dust.play()
         }
       }
     }
 
+    preservePositionsOnNextRefresh()
     if (mode === 'delete' || mode === 'purge-archive') {
       deleteBoardItems(targets, standaloneTargets)
       if (mode === 'purge-archive') forgetArchivedItems(new Set([...targets.map(topic => topic.id), ...standaloneTargets.map(note => note.id)]))
@@ -1246,7 +1244,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           @node-drag-start="startDrag" @node-drag="dragNode" @node-drag-stop="endDrag">
           <GraphBackground :background="shownBackground" :grid-color="gridColor" />
           <CanvasEdges :edges="edges" :node-offset="nodeOffset" :animation="chainAnimation" :duration="edgeAnimationDuration" :camera-moving="cameraMoving"
-            :unlinking="unlinkingNoteIds" :theme="theme" :palette="palette" :background="shownBackground" />
+            :unlinking="new Set([...unlinkingNoteIds, ...cleanupDissolvingIds])" :theme="theme" :palette="palette" :background="shownBackground" />
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />
             <div class="topic-node-shell" :class="{ 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">

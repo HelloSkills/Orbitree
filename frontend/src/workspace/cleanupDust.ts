@@ -37,6 +37,11 @@ export type CleanupDustAnimation = {
 }
 
 const random = (min: number, max: number) => min + Math.random() * (max - min)
+const handoffDuration = 140
+
+export function cleanupTextBaseline(top: number, height: number, ascent: number, descent: number) {
+  return top + height / 2 + (ascent - descent) / 2
+}
 
 export function prepareCleanupDecorations(targets: CleanupDustTarget[]) {
   const animations: Animation[] = []
@@ -78,7 +83,8 @@ function paintText(ctx: CanvasRenderingContext2D, element: Element, card: DOMRec
   ctx.clip()
   ctx.fillStyle = style.color
   ctx.font = `${style.fontStyle} ${style.fontWeight} ${parseFloat(style.fontSize) * scale}px ${style.fontFamily}`
-  ctx.textBaseline = 'middle'
+  ctx.textBaseline = 'alphabetic'
+  if (style.letterSpacing && style.letterSpacing !== 'normal') ctx.letterSpacing = style.letterSpacing
 
   const text = textNode.textContent
   const range = document.createRange()
@@ -101,7 +107,12 @@ function paintText(ctx: CanvasRenderingContext2D, element: Element, card: DOMRec
     range.setEnd(textNode, low)
     const rect = range.getBoundingClientRect()
     const lineText = text.slice(begin, low).trimEnd()
-    if (lineText && rect.width > 0) ctx.fillText(lineText, rect.left - card.left, rect.top + rect.height / 2 - card.top, rect.width)
+    if (lineText && rect.width > 0) {
+      const metrics = ctx.measureText(lineText)
+      const ascent = metrics.fontBoundingBoxAscent ?? metrics.actualBoundingBoxAscent
+      const descent = metrics.fontBoundingBoxDescent ?? metrics.actualBoundingBoxDescent
+      ctx.fillText(lineText, rect.left - card.left, cleanupTextBaseline(rect.top - card.top, rect.height, ascent, descent))
+    }
     begin = low
   }
   ctx.restore()
@@ -154,6 +165,25 @@ function captureSprite(target: CleanupDustTarget, graphRect: DOMRect, density: n
     ctx.lineWidth = border
     ctx.strokeStyle = style.borderTopColor
     ctx.stroke()
+  }
+
+  // Completed groups use a separate green ::before fill. Omitting it makes
+  // their colour flash back to the ordinary group colour during hand-off.
+  if (element.classList?.contains('topic-node')) {
+    const overlay = getComputedStyle(element, '::before')
+    if (Number(overlay.opacity) > 0 && overlay.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+      const offset = border + scale
+      ctx.save()
+      ctx.globalAlpha = Number(overlay.opacity)
+      ctx.beginPath()
+      const w = Math.max(0, box.width - offset * 2)
+      const h = Math.max(0, box.height - offset * 2)
+      if (roundRect) roundRect.call(ctx, offset, offset, w, h, Math.max(0, radius - offset))
+      else ctx.rect(offset, offset, w, h)
+      ctx.fillStyle = overlay.backgroundColor
+      ctx.fill()
+      ctx.restore()
+    }
   }
 
   for (const label of Array.from(element.querySelectorAll('.node-label, .note-symbol, .topic-label, .topic-node small'))) {
@@ -220,7 +250,7 @@ export function prepareCleanupDust(targets: CleanupDustTarget[], graph: HTMLElem
   const stride = Math.max(1, Math.ceil(visible.length / 640))
   const sampled = visible.filter((_, index) => index % stride === 0)
   const area = sampled.reduce((sum, item) => sum + item.box.width * item.box.height, 0)
-  const density = Math.min(1.5, window.devicePixelRatio || 1, Math.sqrt(4_000_000 / Math.max(1, area)))
+  const density = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(4_000_000 / Math.max(1, area)))
   const sprites = sampled.map(({ target }) => captureSprite(target, graphRect, density)).filter((sprite): sprite is DustSprite => !!sprite)
   if (!sprites.length) return
 
@@ -294,12 +324,13 @@ export function prepareCleanupDust(targets: CleanupDustTarget[], graph: HTMLElem
       }
 
       const start = performance.now()
-      particles.forEach(particle => { particle.start += start })
+      const firstRelease = particles.length ? Math.min(...particles.map(particle => particle.start)) : 0
+      particles.forEach(particle => { particle.start += start + handoffDuration - firstRelease })
       let lastReveal = -1
       const draw = (now: number) => {
         // Keep the live rendering until the dust is ready, then blend away
         // differences in text, shadows and decorations instead of flashing.
-        const reveal = Math.min(1, Math.max(0, (now - start) / 140))
+        const reveal = Math.min(1, Math.max(0, (now - start) / handoffDuration))
         if (reveal !== lastReveal) {
           lastReveal = reveal
           // Keep one opaque layer throughout the hand-off. Fading both layers
@@ -323,7 +354,7 @@ export function prepareCleanupDust(targets: CleanupDustTarget[], graph: HTMLElem
           const curl = Math.sin(t * 8 + particle.phase) - Math.sin(particle.phase)
           const x = particle.x + particle.width / 2 + particle.dx * gust
           const y = particle.y + particle.height / 2 + particle.dy * t + curl * particle.curl * t
-          const shrink = 1 - Math.pow(t, 0.7) * 0.91
+          const shrink = 1 - t * t * (3 - 2 * t) * 0.91
           const w = particle.width * shrink
           const h = particle.height * shrink * (0.7 + 0.3 * Math.cos(t * particle.spin))
           ctx.globalAlpha = 1 - t * t
