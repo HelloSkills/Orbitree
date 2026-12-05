@@ -1,4 +1,5 @@
 import { onMounted, ref } from 'vue'
+import { themeScheme, type ThemeScheme } from './ThemeScheme'
 
 type Theme = 'dark' | 'light'
 export const backgrounds = [
@@ -6,15 +7,8 @@ export const backgrounds = [
   { id: 'plain', label: 'Без фона' },
 ] as const
 type Background = typeof backgrounds[number]['id']
-export const palettes = [
-  { id: 'standard', label: 'Стандартная' },
-  { id: 'neon', label: 'Неон' },
-  { id: 'monochrome', label: 'Чёрно-белая' },
-  { id: 'ocean', label: 'Тёмный океан' },
-  { id: 'amethyst', label: 'Аметистовый закат' },
-  { id: 'jade', label: 'Нефрит и янтарь' },
-] as const
-export type AppearancePalette = typeof palettes[number]['id']
+export const palettes = themeScheme
+export type AppearancePalette = ThemeScheme
 export type { Theme as AppearanceTheme, Background as AppearanceBackground }
 export const chainAnimations = [
   { id: 'standard', label: 'Стандарт' },

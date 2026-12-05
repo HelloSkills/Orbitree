@@ -58,17 +58,17 @@
   --graph-selection-border: light-dark(#a44d75, #ffc2a9); --graph-selection-glow: light-dark(#ff829a2b, #ffad9136);
   --graph-nebula-core: #4b263f; --graph-nebula-mid: #21152c;
 }
-.workspace-graph[data-palette="jade"] {
-  --graph-accent: light-dark(#34724d, #a9dfb8); --graph-secondary: light-dark(#9b6a25, #f1c36f);
-  --graph-success: light-dark(#24775b, #8fe1bd); --graph-surface: light-dark(#f7fbf5, #151c18);
-  --graph-canvas: light-dark(#e8f0e8, #0b120e); --graph-border: light-dark(#aac0ad, #405446);
-  --graph-text: light-dark(#24372a, #edf5ee); --graph-muted: light-dark(#637b68, #adbfaf);
-  --graph-edge: light-dark(#728d70, #849b70); --graph-topic: light-dark(#deebdf, #202c24);
-  --graph-topic-open: light-dark(#cfe3d1, #2b3c30); --graph-topic-open-border: light-dark(#34724d, #a9dfb8);
-  --graph-topic-meta: light-dark(#52735a, #c2d5c3); --graph-note-fill: light-dark(#f2f7f0, #202923);
-  --graph-attachment: light-dark(#f4e7c9, #342d1d); --graph-attachment-border: light-dark(#b58a43, #f1c36f);
-  --graph-selection-border: light-dark(#34724d, #b4e9c1); --graph-selection-glow: light-dark(#74be7d2b, #9fe1b236);
-  --graph-nebula-core: #294236; --graph-nebula-mid: #17241c;
+.workspace-graph[data-palette="aqua"] {
+  --graph-accent: light-dark(#08788e, #a6fff4); --graph-secondary: light-dark(#168d9c, #e2fffc);
+  --graph-success: light-dark(#087b39, #6ee843); --graph-surface: light-dark(#f3fcff, #101923);
+  --graph-canvas: light-dark(#e4f2fb, #0b1420); --graph-border: light-dark(#9dc8db, #354d64);
+  --graph-text: light-dark(#153543, #eefaff); --graph-muted: light-dark(#537789, #a9c5d5);
+  --graph-edge: light-dark(#448da5, #5fc8d1); --graph-topic: light-dark(#d2ebf5, #172b3b);
+  --graph-topic-open: light-dark(#bce2ef, #203b50); --graph-topic-open-border: light-dark(#08788e, #a6fff4);
+  --graph-topic-meta: light-dark(#456c7e, #c0dce8); --graph-note-fill: light-dark(#f0f8fc, #1a2939);
+  --graph-attachment: light-dark(#dcecf4, #213449); --graph-attachment-border: light-dark(#16849b, #72dfdf);
+  --graph-selection-border: light-dark(#08788e, #d0fff8); --graph-selection-glow: light-dark(#35aebc26, #a6fff444);
+  --graph-nebula-core: #244e70; --graph-nebula-mid: #10243b;
 }
 .workspace-graph[data-palette] {
   --nebula-core: var(--graph-nebula-core);
@@ -91,4 +91,4 @@
 .palette-swatch[data-palette="monochrome"] { --swatch-one: #f4f4f4; --swatch-two: #858585; --swatch-three: #171717; }
 .palette-swatch[data-palette="ocean"] { --swatch-one: #64e1d0; --swatch-two: #6aabff; --swatch-three: #a8e6b4; }
 .palette-swatch[data-palette="amethyst"] { --swatch-one: #ffad91; --swatch-two: #c2a2ff; --swatch-three: #a8dfb3; }
-.palette-swatch[data-palette="jade"] { --swatch-one: #a9dfb8; --swatch-two: #f1c36f; --swatch-three: #8fe1bd; }
+.palette-swatch[data-palette="aqua"] { --swatch-one: #a6fff4; --swatch-two: #5fc8d1; --swatch-three: #6ee843; }

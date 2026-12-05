@@ -137,6 +137,14 @@ function readColors() {
   glow = color('var(--orbit-edge-glow)')
   highlight = color('color-mix(in srgb, var(--edge) 48%, var(--secondary))')
   const stop = (token: string, percent: number) => color('color-mix(in srgb, ' + token + ' ' + percent + '%, transparent)')
+  if (props.palette === 'aqua') {
+    stops = [
+      [0, stop('var(--edge)', 30)], [0.23, stop('var(--edge)', 40)],
+      [0.29, stop('white', 88)], [0.3333, stop('white', 100)],
+      [0.37, stop('white', 88)], [0.44, stop('var(--edge)', 38)],
+      [1, stop('var(--edge)', 30)],
+    ]
+  } else {
   stops = [
     [0, stop('var(--edge)', 42)],
     [0.24, stop('var(--edge)', 48)],
@@ -146,6 +154,7 @@ function readColors() {
     [0.43, stop('var(--edge)', 46)],
     [1, stop('var(--edge)', 42)],
   ]
+  }
   probe.remove()
 }
 
@@ -238,7 +247,15 @@ function pulse(ctx: CanvasRenderingContext2D, curve: Curve, phase: number, alpha
   const y = curve.sourceY + phase * dy
   const gradient = ctx.createLinearGradient(x - dx, y - dy, x + 2 * dx, y + 2 * dy)
   for (const [at, color] of stops) gradient.addColorStop(at, color)
-  stroke(ctx, singlePath(curve), gradient, 2.6, alpha)
+  if (props.palette === 'aqua') {
+    ctx.save()
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.95)'
+    ctx.shadowBlur = 9
+    stroke(ctx, singlePath(curve), gradient, 2.6, Math.min(1, alpha * 1.2))
+    ctx.restore()
+  } else {
+    stroke(ctx, singlePath(curve), gradient, 2.6, alpha)
+  }
 }
 function dashed(ctx: CanvasRenderingContext2D, path: Path2D, phase: number, sheen: number, alpha: number) {
   ctx.setLineDash([5, 6])
@@ -262,7 +279,9 @@ function paintMotion(ctx: CanvasRenderingContext2D, now: number) {
   const cycles = (now - animationStart) / (Math.max(props.duration, 0.01) * 1000)
   const phase = reduced.value ? 0.5 : cycles % 1
   const sheen = reduced.value ? 0 : (1 - Math.cos(cycles / 1.6 * Math.PI * 2)) / 2
-  const energyAlpha = 0.72 - 0.16 * Math.cos(phase * Math.PI * 2)
+  // Fade the moving highlight at both ends so the phase wrap is invisible.
+  const loopFade = reduced.value ? 1 : Math.sin(phase * Math.PI) ** 0.7
+  const energyAlpha = (0.72 - 0.16 * Math.cos(phase * Math.PI * 2)) * loopFade
 
   if (props.animation === 'pulse') {
     for (const curve of animated) pulse(ctx, curve, phase, energyAlpha)

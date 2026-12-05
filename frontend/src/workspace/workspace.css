@@ -418,7 +418,12 @@
   border-color: var(--success);
   background: color-mix(in srgb, var(--success) 16%, var(--surface));
 }
-.tree-note .note-symbol.is-completed { color: var(--success); }
+.tree-note .note-symbol.is-completed {
+  display: inline-grid; place-items: center; width: 16px; height: 16px;
+  border: 1px solid currentColor; border-radius: 50%;
+  background: color-mix(in srgb, var(--success) 22%, transparent);
+  color: var(--success); font-size: 11px; font-weight: 800; line-height: 1;
+}
 .note-node.completed { --node-hover-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 20%, transparent); }
 .note-text { display: grid; place-items: center; width: 100%; height: 38px; min-width: 0; line-height: 19px; }
 .note-text:has(> .note-symbol) { grid-template-columns: 14px minmax(0, 1fr) 14px; column-gap: 4px; }
@@ -654,8 +659,13 @@
 .appearance-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .appearance-options button { display: grid; gap: 5px; padding: 6px; font-size: 12px; align-content: center; text-align: center; }
 .appearance-menu button[aria-pressed="true"] { border-color: var(--accent); background: var(--active); }
-.appearance-palettes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.appearance-palettes button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px; text-align: center; font-size: 12px; line-height: 16px; }
+.appearance-palettes { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; }
+.appearance-palettes button {
+  display: flex; flex: 1 1 calc(50% - 6px); min-width: 0; box-sizing: border-box;
+  align-items: center; justify-content: flex-start; gap: 10px; padding: 6px 8px;
+  text-align: start; font-size: 12px; line-height: 16px;
+}
+.appearance-palettes button > :last-child { min-width: 0; overflow-wrap: anywhere; }
 .palette-swatch {
   flex: 0 0 23px; height: 15px; border-radius: 5px;
   background: linear-gradient(90deg, var(--swatch-one) 0 33.33%, var(--swatch-two) 33.33% 66.66%, var(--swatch-three) 66.66% 100%);
