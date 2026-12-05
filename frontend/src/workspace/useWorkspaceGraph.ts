@@ -162,9 +162,9 @@ export function useWorkspaceGraph(
     stopPhysics()
     linkTweens.get(noteId)?.kill()
     const start = { ...node.position }
-    const target = expanded.has(topic.id) ? defaultNotePosition(topic, topic.notes.length) : rootCenterForNote(topic)
+    const target = rootCenterForNote(topic)
     const startOpacity = opacities.get(noteId) ?? 1
-    const endOpacity = expanded.has(topic.id) ? startOpacity : 0
+    const endOpacity = 0
     const progress = { value: 0 }
     const update = () => {
       const t = progress.value
@@ -181,12 +181,12 @@ export function useWorkspaceGraph(
       linkTweens.delete(noteId)
       positions.set(noteId, target)
       opacities.set(noteId, endOpacity)
-      const noteRemainsVisible = expanded.has(topic.id)
       flow.updateNode(noteId, {
         position: target,
-        style: { opacity: endOpacity, pointerEvents: noteRemainsVisible ? 'auto' : 'none' },
-        draggable: noteRemainsVisible,
+        style: { opacity: endOpacity, pointerEvents: 'none' },
+        draggable: false,
       })
+      preservePositionsOnNextRefresh()
       onComplete()
     }
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -333,7 +333,12 @@ export function useWorkspaceGraph(
       return true
     }).map(node => {
       const topic = current.find(item => item.id === node.id || item.notes.some(note => note.id === node.id))
-      return { ...node, data: topic?.id === node.id ? topic : topic?.notes.find(note => note.id === node.id) ?? node.data }
+      const live = flow.findNode(node.id)
+      return {
+        ...node, position: { ...(positions.get(node.id) ?? live?.position ?? node.position) },
+        style: live?.style ?? node.style,
+        data: topic?.id === node.id ? topic : topic?.notes.find(note => note.id === node.id) ?? node.data,
+      }
     })
     const nextEdges = edges.value.filter(edge => visible.has(edge.source) && validIds.has(edge.target))
     const existing = new Set(nextNodes.map(node => node.id))
@@ -381,6 +386,17 @@ export function useWorkspaceGraph(
     for (const id of [topic.id, ...topic.notes.map(note => note.id)]) {
       const node = flow.findNode(id)
       if (node) positions.set(id, { ...node.position })
+    }
+  }
+
+  function settledNodeSnapshot(node: Node): Node {
+    const live = flow.findNode(node.id)
+    const opacity = opacities.get(node.id)
+    return {
+      ...node,
+      position: { ...(positions.get(node.id) ?? live?.position ?? node.position) },
+      style: { ...(typeof live?.style === 'object' ? live.style : typeof node.style === 'object' ? node.style : {}),
+        ...(opacity === undefined ? {} : { opacity }) },
     }
   }
 
@@ -625,8 +641,26 @@ export function useWorkspaceGraph(
     const startOpacities = notes.map(note => open ? 0 : flow.findNode(note.id) ? opacities.get(note.id) ?? 1 : 0)
     const allTargets = open ? topic.notes.map((note, index) => ids.has(note.id)
       ? defaultNotePosition(topic, index) : notePosition(topic, note, index)) : []
+    if (open && requestedIds) {
+      // Adding a child must not reset or displace the manually arranged branch.
+      const occupied = nodes.value.filter(node => !ids.has(node.id))
+        .map(node => {
+          const live = flow.findNode(node.id) ?? node
+          return nodeBox({ ...live, position: positions.get(node.id) ?? live.position })
+        })
+      for (const note of notes) {
+        let slot = 0
+        let candidate = defaultNotePosition(topic, slot)
+        const blocked = () => occupied.some(box =>
+          candidate.x < box.x + box.width + 42 && candidate.x + 166 + 42 > box.x
+          && candidate.y < box.y + box.height + 42 && candidate.y + 60 + 42 > box.y)
+        while (blocked()) candidate = defaultNotePosition(topic, ++slot)
+        allTargets[topic.notes.indexOf(note)] = candidate
+        occupied.push({ id: note.id, ...candidate, width: 166, height: 60 })
+      }
+    }
     const targets = notes.map(note => allTargets[topic.notes.indexOf(note)])
-    const spaceMoves = open ? planExpansionSpace(topic, allTargets) : []
+    const spaceMoves = open && !requestedIds ? planExpansionSpace(topic, allTargets) : []
     const cameraPlan = open && options.fitCamera !== false ? expansionViewport(topic, allTargets, spaceMoves) : undefined
     let reservation: Map<string, XYPosition> | undefined
     if (open) {
@@ -641,7 +675,7 @@ export function useWorkspaceGraph(
         .map(note => ({ ...noteNode(note, home, 0), style: { opacity: 0, pointerEvents: 'none' as const }, draggable: false }))
       const resetChildren = nodes.value.map(node => ids.has(node.id)
         ? { ...node, position: { ...home }, style: { ...node.style, opacity: 0, pointerEvents: 'none' as const }, draggable: false }
-        : node)
+        : settledNodeSnapshot(node))
       nodes.value = [...resetChildren, ...appearing]
       notes.forEach(note => opacities.set(note.id, 0))
       appendBranchEdges(topic)
@@ -686,9 +720,11 @@ export function useWorkspaceGraph(
         const end = open ? targets[index] : closeTarget
         const targetOpacity = open ? 1 : 0
         const opacity = settled ? targetOpacity : startOpacities[index] + (targetOpacity - startOpacities[index]) * t
+        const position = settled ? { ...end } : { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t }
+        positions.set(id, position)
         opacities.set(id, opacity)
         flow.updateNode(id, {
-          position: settled ? { ...end } : { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t },
+          position,
           style: { opacity, pointerEvents: settled && open ? 'auto' : 'none' },
           draggable: open && settled,
         })
@@ -703,7 +739,7 @@ export function useWorkspaceGraph(
         move()
         tweens.delete(topic.id)
         if (open) {
-          remember(topic)
+          nodes.value = nodes.value.map(settledNodeSnapshot)
           appendBranchEdges(topic)
         }
         else {
@@ -722,7 +758,7 @@ export function useWorkspaceGraph(
         progress.value = 1
         move()
         if (open) {
-          remember(topic)
+          nodes.value = nodes.value.map(settledNodeSnapshot)
           appendBranchEdges(topic)
         } else {
           edges.value = edges.value.filter(edge => edge.source !== topic.id)

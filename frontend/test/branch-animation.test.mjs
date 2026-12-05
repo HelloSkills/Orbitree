@@ -15,6 +15,111 @@ const { useWorkspaceGraph } = await import('../src/workspace/useWorkspaceGraph.t
 const { topics } = await import('../src/workspace/demo.ts')
 hooks.deregister()
 
+test('linking into an arranged open group enters the root before emerging without moving siblings', async t => {
+  const previous = [...topics]
+  const previousWindow = globalThis.window
+  globalThis.window = { matchMedia: () => ({ matches: false }) }
+  const loose = ref([{ id: 'incoming', title: 'Incoming', text: '' }])
+  topics.splice(0, topics.length, { id: 'arranged', title: 'Group', notes: [
+    { id: 'a', title: 'A', text: '' }, { id: 'b', title: 'B', text: '' },
+  ] })
+  const tweens = []
+  t.mock.method(gsap, 'to', (clock, options) => {
+    tweens.push({ clock, options })
+    return { kill() { options.onInterrupt?.() } }
+  })
+  const renderer = createRenderer({
+    createComment: () => ({}), insert() {}, remove() {}, parentNode: () => null, nextSibling: () => null,
+  })
+  let graph
+  const app = renderer.createApp({ setup() {
+    graph = useWorkspaceGraph(ref(false), computed(() => topics), ref({}), ref(false), loose)
+    return () => null
+  } })
+  app.mount({})
+  const find = id => graph.nodes.value.find(node => node.id === id)
+  graph.flow.findNode = find
+  graph.flow.updateNode = (id, patch) => { if (find(id)) Object.assign(find(id), patch) }
+  t.after(() => {
+    app.unmount()
+    topics.splice(0, topics.length, ...previous)
+    if (previousWindow === undefined) delete globalThis.window
+    else globalThis.window = previousWindow
+  })
+  graph.toggleTopic('arranged')
+  await setImmediate()
+  tweens[0].options.onComplete()
+  await setImmediate()
+  const root = { ...find('arranged').position }
+  graph.setNewNotePosition('a', { x: root.x + 230, y: root.y + 230 })
+  graph.setNewNotePosition('b', { x: root.x - 410, y: root.y + 90 })
+  const before = ['arranged', 'a', 'b'].map(id => ({ ...find(id).position }))
+  graph.animateNoteLink('incoming', 'arranged', () => {
+    const note = loose.value.pop()
+    topics[0].notes.push(note)
+    graph.animateNewNote('arranged', note.id)
+  })
+  tweens[1].clock.value = 1
+  tweens[1].options.onUpdate()
+  assert.deepEqual(find('incoming').position, { x: root.x - 25, y: root.y + 28 })
+  assert.equal(find('incoming').style.opacity, 0)
+  tweens[1].options.onComplete()
+  await setImmediate()
+  assert.equal(tweens.length, 3)
+  for (const progress of [.2, .6, 1]) {
+    tweens[2].clock.value = progress
+    tweens[2].options.onUpdate()
+    assert.deepEqual(['arranged', 'a', 'b'].map(id => ({ ...find(id).position })), before)
+  }
+  tweens[2].options.onComplete()
+  await setImmediate()
+  assert.equal(find('incoming').style.opacity, 1)
+  assert.notDeepEqual(find('incoming').position, before[1], 'occupied slot is skipped')
+
+  // Vue Flow keeps a live store separate from the v-model snapshot. The
+  // snapshot may still contain the first child's hidden starting position.
+  const firstPosition = { ...find('incoming').position }
+  const live = new Map(graph.nodes.value.map(node => [node.id, { ...node, position: { ...node.position } }]))
+  graph.flow.findNode = id => live.get(id)
+  graph.flow.updateNode = (id, patch) => { if (live.has(id)) Object.assign(live.get(id), patch) }
+  graph.nodes.value = graph.nodes.value.map(node => node.id === 'incoming'
+    ? { ...node, position: { x: root.x - 25, y: root.y + 28 }, style: { opacity: 0 } } : node)
+  const stop = watch(graph.nodes, snapshot => {
+    live.clear()
+    snapshot.forEach(node => live.set(node.id, { ...node, position: { ...node.position } }))
+  }, { flush: 'sync' })
+  t.after(stop)
+  loose.value.push({ id: 'incoming-2', title: 'Second', text: '' })
+  await nextTick()
+  assert.deepEqual(live.get('incoming').position, firstPosition, 'refresh keeps the first arrival at its settled position')
+  assert.equal(live.get('incoming').style.opacity, 1)
+  graph.animateNoteLink('incoming-2', 'arranged', () => {
+    const note = loose.value.pop()
+    topics[0].notes.push(note)
+    graph.animateNewNote('arranged', note.id)
+  })
+  tweens[3].clock.value = 1
+  tweens[3].options.onUpdate()
+  tweens[3].options.onComplete()
+  await setImmediate()
+  for (const progress of [.2, .6, 1]) {
+    tweens[4].clock.value = progress
+    tweens[4].options.onUpdate()
+    assert.deepEqual(live.get('incoming').position, firstPosition)
+  }
+  tweens[4].options.onComplete()
+  await setImmediate()
+  const secondPosition = live.get('incoming-2').position
+  assert.deepEqual(find('incoming-2').position, secondPosition, 'v-model snapshot commits the settled position, not the hidden root position')
+  assert.equal(find('incoming-2').style.opacity, 1, 'settled snapshot is visible on the next model refresh')
+  graph.nodes.value = graph.nodes.value.map(node => ({ ...node }))
+  assert.deepEqual(live.get('incoming-2').position, secondPosition, 'a later model echo cannot return the note to the root')
+  assert.deepEqual(live.get('incoming').position, firstPosition)
+  assert.ok(Math.abs(secondPosition.x - firstPosition.x) >= 208
+    || Math.abs(secondPosition.y - firstPosition.y) >= 102, 'successive arrivals have distinct non-overlapping slots')
+  assert.equal(topics[0].notes.length, 4, 'both arrivals remain in the group')
+})
+
 test('merging notes flies into the target and commits once after the morph, including reduced motion', async t => {
   const previousWindow = globalThis.window
   t.after(() => {

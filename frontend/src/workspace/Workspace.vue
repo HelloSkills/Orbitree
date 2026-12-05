@@ -365,8 +365,8 @@ function handleGraphPointerUp(event: PointerEvent) {
         if (currentIndex < 0) return
         standaloneNotes.splice(currentIndex, 1)
         topic.notes.push(note)
+        if (expanded.has(topic.id)) animateNewNote(topic.id, note.id)
         selectedTopicId.value = topic.id
-        selectNote(note, false)
         savePositions()
         recentlyLinkedTopicId.value = topic.id
         if (linkFlashTimer) clearTimeout(linkFlashTimer)
