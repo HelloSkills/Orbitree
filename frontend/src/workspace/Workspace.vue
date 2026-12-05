@@ -7,6 +7,7 @@ import AppearanceSettings from './AppearanceSettings.vue'
 import DrawerPanel from './DrawerPanel.vue'
 import CanvasEdges from './CanvasEdges.vue'
 import GraphBackground from './GraphBackground.vue'
+import AutoGrowTextarea from './AutoGrowTextarea.vue'
 import BlackHole from './BlackHole.vue'
 import TreeNoteRow from './TreeNoteRow.vue'
 import TreePin from './TreePin.vue'
@@ -1406,7 +1407,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <div v-else class="panel-title detail-topic-placeholder">{{ activeTopic?.title ?? 'Без группы' }}</div>
         <input v-if="!wormholeOpen" v-model="activeNote.title" class="detail-title detail-input" maxlength="180" aria-label="Название заметки">
         <div v-else class="detail-title">{{ activeNote.title }}</div>
-        <textarea v-if="!wormholeOpen" v-model="activeNote.text" class="detail-text detail-editor" placeholder="Текст заметки" aria-label="Текст заметки" rows="6"></textarea>
+        <AutoGrowTextarea v-if="!wormholeOpen" v-model="activeNote.text" :note-id="activeNote.id" class="detail-text detail-editor" placeholder="Текст заметки" aria-label="Текст заметки" />
         <div v-else class="detail-text">{{ activeNote.text }}</div>
         <button v-if="activeNote.image" class="image-preview" aria-label="Увеличить скриншот" @click="imageOpen = true">
           <img :src="activeNote.image" alt="Демонстрационный скриншот заметки">

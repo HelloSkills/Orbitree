@@ -563,7 +563,20 @@
 .graph-create-draft .draft-help { min-height: 32px; line-height: 16px; }
 .graph-create-draft input:focus { border-color: var(--accent); outline: none; }
 .detail-input:focus, .detail-editor:focus { border-color: var(--accent); outline: none; }
-.detail-editor { resize: vertical; min-height: 125px; text-align: start; }
+.detail-editor {
+  resize: none; min-height: 125px; max-height: 360px; padding: 12px 14px;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+  text-align: start; transition: height 180ms ease, border-color 160ms ease;
+  --tree-scroll-thumb: color-mix(in srgb, var(--muted) 30%, transparent);
+}
+.detail-editor::-webkit-scrollbar { width: 10px; }
+.detail-editor::-webkit-scrollbar-track { background: transparent; }
+.detail-editor::-webkit-scrollbar-thumb { background: var(--tree-scroll-thumb); border: 2px solid transparent; background-clip: padding-box; border-radius: 999px; }
+.detail-editor::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+@supports not selector(::-webkit-scrollbar) {
+  .detail-editor { scrollbar-width: thin; scrollbar-color: var(--tree-scroll-thumb) transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .detail-editor { transition: none; } }
 .detail-input { text-align: center; }
 .black-hole-layer { position: absolute; z-index: 6; inset: 0; overflow: hidden; pointer-events: none; }
 .graph-black-hole .vue-flow__node { pointer-events: none !important; }
