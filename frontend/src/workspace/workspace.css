@@ -680,7 +680,7 @@
   background-color: var(--graph-canvas, #060810);
   background-image:
     url('/demo/starfield.png'),
-    radial-gradient(ellipse 82% 86% at 50% 48%, transparent 36%, #0000000a 58%, #00000040 100%);
+    radial-gradient(ellipse 43% 40% at 53% 53%, var(--nebula-core, color-mix(in srgb, var(--dark-tint) 75%, black)) 0%, var(--nebula-mid, color-mix(in srgb, var(--dark-tint) 44%, black)) 39%, transparent 100%);
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
@@ -705,7 +705,6 @@
 
 .workspace[data-theme="light"] { color-scheme: light; }
 .workspace[data-theme="light"] .graph-starfield { background-image: url('/demo/starfield.png'); }
-.workspace[data-theme="dark"] .graph-starfield { background-image: url('/demo/starfield.png'), radial-gradient(ellipse 82% 86% at 50% 48%, transparent 36%, #0000000a 58%, #00000040 100%); }
 .workspace[data-palette="standard"] {
   --surface: light-dark(#faf9ff, #191925);
   --canvas: light-dark(#eaeaf4, #12121e);
