@@ -126,8 +126,6 @@ const {
   toggleTopic, animateNewNote, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, forgetNodePositions, moveGraphCenterTo,
 } = useWorkspaceGraph(magneticField, shownTopics, savedPositions, loaded, shownStandaloneNotes,
   computed(() => [...treeTopics.value, ...treeStandaloneNotes.value]
-    .map((item, index) => ({ id: item.id, index, pinned: treeOrder.isPinned(item.id) }))
-    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.index - b.index)
     .map(item => item.id)))
 const allShownTopicsExpanded = computed(() => shownTopics.value.length > 0 && shownTopics.value.every(topic => expanded.has(topic.id)))
 const allShownTopicsCollapsed = computed(() => shownTopics.value.every(topic => !expanded.has(topic.id)))
