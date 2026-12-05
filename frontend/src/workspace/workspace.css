@@ -385,6 +385,31 @@
   border-color: var(--success);
   animation: topic-link-near 1.25s ease-in-out infinite alternate;
 }
+.note-node-shell.link-drop-target > .note-node { border-color: var(--success); box-shadow: 0 0 18px color-mix(in srgb, var(--success) 30%, transparent); }
+.note-node-shell.merging-into-topic { pointer-events: none; }
+.note-node-shell.merging-into-topic > .note-node {
+  animation: note-to-topic 840ms ease-in-out both;
+}
+.note-node-shell.merging-into-topic > button:not(.note-node),
+.note-node-shell.merging-into-topic .node-tooltip { visibility: hidden; }
+.note-node-shell.merging-into-topic .note-text { animation: merge-title-out 840ms both; }
+.note-node-shell.merging-into-topic::after {
+  content: attr(data-merge-title); white-space: pre-line;
+  position: absolute; left: 25px; top: -28px; width: 116px; height: 116px;
+  display: grid; place-content: center; text-align: center; font-size: 12px; line-height: 20px;
+  color: var(--text); pointer-events: none; animation: merge-title-in 840ms both;
+}
+@keyframes note-to-topic {
+  0%, 45% { width: 166px; height: 60px; transform: translate(0, 0); border-radius: 30px; }
+  100% { width: 116px; height: 116px; transform: translate(25px, -28px); border-radius: 50%; background: var(--topic); border-color: var(--accent); }
+}
+@keyframes merge-title-out { 0%, 40% { opacity: 1; } 55%, 100% { opacity: 0; } }
+@keyframes merge-title-in { 0%, 60% { opacity: 0; } 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .note-node-shell.merging-into-topic > .note-node,
+  .note-node-shell.merging-into-topic .note-text,
+  .note-node-shell.merging-into-topic::after { animation: none; }
+}
 .topic-node.linked-flash { border-color: var(--success); animation: topic-link-land 620ms ease-out both; }
 .topic-link-success-ring {
   position: absolute; z-index: 2; inset: -7px; border: 2px solid var(--success); border-radius: 50%;

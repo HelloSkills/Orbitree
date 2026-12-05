@@ -53,7 +53,8 @@ export function useWorkspaceGraph(
   const pendingBranchTopics = reactive(new Set<string>())
   const pendingBranchCounts = new Map<string, number>()
   const pendingNewNotes = new Set<string>()
-  const branchAnimating = computed(() => transitioningTopics.size > 0 || pendingBranchTransitions.value > 0)
+  const mergingNotes = ref(false)
+  const branchAnimating = computed(() => mergingNotes.value || transitioningTopics.size > 0 || pendingBranchTransitions.value > 0)
   const generations = new Map<string, number>()
   const opacities = new Map<string, number>()
   const nodes = ref<Node[]>([])
@@ -196,6 +197,45 @@ export function useWorkspaceGraph(
     }
     linkTweens.set(noteId, gsap.to(progress, {
       value: 1, duration: 0.42, ease: 'power2.inOut', onUpdate: update, onComplete: finish,
+    }))
+  }
+
+  function animateNoteMerge(sourceId: string, targetId: string, onComplete: (position: XYPosition) => void) {
+    const source = flow.findNode(sourceId)
+    const target = flow.findNode(targetId)
+    if (!source || !target || sourceId === targetId || branchAnimating.value) return
+    cancelGather()
+    stopPhysics()
+    mergingNotes.value = true
+    setGraphDraggable(false)
+    const start = { ...source.position }
+    const destination = { ...target.position }
+    const groupPosition = { x: destination.x + 25, y: destination.y - 28 }
+    const progress = { value: 0 }
+    const update = () => {
+      const t = gatherEase(Math.min(1, progress.value * 2))
+      flow.updateNode(sourceId, {
+        position: { x: gatherMix(start.x, destination.x, t), y: gatherMix(start.y, destination.y, t) },
+        style: { opacity: 1 - t, pointerEvents: 'none' }, draggable: false,
+      })
+    }
+    const finish = () => {
+      linkTweens.delete(sourceId)
+      preservePositionsOnNextRefresh()
+      // If the caller can no longer commit (e.g. a tree deletion), leave
+      // the surviving source usable. A successful commit removes it this tick.
+      if (flow.findNode(sourceId)) flow.updateNode(sourceId, {
+        position: start, style: { opacity: 1, pointerEvents: 'auto' },
+      })
+      try { onComplete(groupPosition) }
+      finally {
+        mergingNotes.value = false
+        restoreGraphDraggingWhenIdle()
+      }
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { finish(); return }
+    linkTweens.set(sourceId, gsap.to(progress, {
+      value: 1, duration: 0.84, ease: 'none', onUpdate: update, onComplete: finish,
     }))
   }
 
@@ -952,7 +992,7 @@ export function useWorkspaceGraph(
   })
 
   return {
-    flow, nodes, edges, expanded, draggingId, gathering, branchAnimating, transitioningTopics, expansionReservations, gatherTopics, cancelGather, stopPhysics,
+    flow, nodes, edges, expanded, draggingId, gathering, branchAnimating, transitioningTopics, expansionReservations, gatherTopics, cancelGather, stopPhysics, animateNoteMerge,
     toggleTopic, animateNewNote, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag,
     setNewTopicPosition: (id: string, position: XYPosition) => positions.set(id, position), savePositions, forgetNodePositions, moveGraphCenterTo,
     canClickNode,

@@ -15,6 +15,52 @@ const { useWorkspaceGraph } = await import('../src/workspace/useWorkspaceGraph.t
 const { topics } = await import('../src/workspace/demo.ts')
 hooks.deregister()
 
+test('merging notes flies into the target and commits once after the morph, including reduced motion', async t => {
+  const previousWindow = globalThis.window
+  t.after(() => {
+    if (previousWindow === undefined) delete globalThis.window
+    else globalThis.window = previousWindow
+  })
+  for (const reduced of [false, true]) {
+    globalThis.window = { matchMedia: () => ({ matches: reduced }) }
+    let tween
+    t.mock.method(gsap, 'to', (clock, options) => {
+      tween = { clock, options }
+      return { kill() {} }
+    })
+    let graph
+    await renderToString(createSSRApp({ setup() {
+      graph = useWorkspaceGraph(ref(false), computed(() => []), ref({}), ref(false), computed(() => []))
+      return () => null
+    } }))
+    graph.nodes.value = [
+      { id: 'source', type: 'note', position: { x: 10, y: 20 }, data: {} },
+      { id: 'target', type: 'note', position: { x: 400, y: 300 }, data: {} },
+    ]
+    graph.flow.findNode = id => graph.nodes.value.find(node => node.id === id)
+    graph.flow.updateNode = (id, patch) => Object.assign(graph.flow.findNode(id), patch)
+    const expandedBefore = [...graph.expanded]
+    const commits = []
+    graph.animateNoteMerge('source', 'source', position => commits.push(position))
+    assert.equal(commits.length, 0, 'self linking does nothing')
+    graph.animateNoteMerge('source', 'target', position => commits.push(position))
+    if (!reduced) {
+      assert.equal(graph.branchAnimating.value, true)
+      tween.clock.value = .5
+      tween.options.onUpdate()
+      assert.deepEqual(graph.flow.findNode('source').position, { x: 400, y: 300 })
+      assert.equal(graph.flow.findNode('source').style.opacity, 0)
+      assert.deepEqual(graph.flow.findNode('target').position, { x: 400, y: 300 })
+      assert.equal(commits.length, 0, 'data stays intact until the morph finishes')
+      tween.options.onComplete()
+    }
+    assert.deepEqual(commits, [{ x: 425, y: 272 }], 'group keeps the target card centre')
+    assert.equal(graph.branchAnimating.value, false)
+    assert.deepEqual([...graph.expanded], expandedBefore, 'merge does not expand any new group')
+    t.mock.restoreAll()
+  }
+})
+
 test('adding to a collapsed group never shows its children before the queued animation', async t => {
   const previous = [...topics]
   const previousWindow = globalThis.window

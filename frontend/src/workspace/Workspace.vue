@@ -19,6 +19,7 @@ import { useWormhole } from './useWormhole'
 import { nodeBox } from './graphCollision'
 import { frameGather } from './graphGather'
 import { useWorkspaceGraph } from './useWorkspaceGraph'
+import { nextGroupTitle } from './groupTitle'
 import '@vue-flow/core/dist/style.css'
 import './workspace.css'
 import './graph-palettes.css'
@@ -116,10 +117,12 @@ const noteLinkDrag = ref<{
 const recentlyLinkedTopicId = ref('')
 let linkFlashTimer: ReturnType<typeof setTimeout> | undefined
 const unlinkingNoteIds = ref(new Set<string>())
+const mergingTargetId = ref('')
+const mergingGroupTitle = ref('')
 const draftInput = ref<HTMLInputElement>()
 const graphElement = ref<HTMLElement>()
 const {
-  flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics,
+  flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics, animateNoteMerge,
   toggleTopic, animateNewNote, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, forgetNodePositions, moveGraphCenterTo,
 } = useWorkspaceGraph(magneticField, shownTopics, savedPositions, loaded, shownStandaloneNotes,
   computed(() => [...treeTopics.value, ...treeStandaloneNotes.value]
@@ -260,9 +263,11 @@ function graphPoint(clientX: number, clientY: number): XYPosition {
 }
 
 function findLinkTarget(clientX: number, clientY: number): { id: string; point: XYPosition } | undefined {
-  const node = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('.topic-node')
-  const id = node?.dataset.topicId
-  if (!id || !visibleTopics.value.some(topic => topic.id === id)) return
+  const node = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('.topic-node, .note-node-shell')
+  const id = node?.dataset.topicId ?? node?.dataset.cleanupNodeId
+  if (!id || id === noteLinkDrag.value?.noteId) return
+  if (!visibleTopics.value.some(topic => topic.id === id)
+    && !visibleStandaloneNotes.value.some(note => note.id === id)) return
   return { id, point: graphPoint(clientX, clientY) }
 }
 
@@ -332,6 +337,27 @@ function handleGraphPointerUp(event: PointerEvent) {
     const topic = visibleTopics.value.find(item => item.id === target?.id)
     const noteIndex = standaloneNotes.findIndex(item => item.id === linkDrag.noteId)
     noteLinkDrag.value = undefined
+    if (!topic && target && noteIndex >= 0 && !wormholeOpen.value) {
+      const source = standaloneNotes[noteIndex]
+      const other = visibleStandaloneNotes.value.find(note => note.id === target.id)
+      if (!other || source.id === other.id) return
+      mergingGroupTitle.value = nextGroupTitle(topics)
+      mergingTargetId.value = other.id
+      animateNoteMerge(source.id, other.id, position => {
+        const sourceIndex = standaloneNotes.findIndex(note => note.id === source.id)
+        const targetIndex = standaloneNotes.findIndex(note => note.id === other.id)
+        mergingTargetId.value = ''
+        if (sourceIndex < 0 || targetIndex < 0) return
+        const group: DemoTopic = { id: crypto.randomUUID(), title: nextGroupTitle(topics), notes: [other, source] }
+        setNewTopicPosition(group.id, position)
+        standaloneNotes.splice(Math.max(sourceIndex, targetIndex), 1)
+        standaloneNotes.splice(Math.min(sourceIndex, targetIndex), 1)
+        topics.push(group)
+        selectedTopicId.value = group.id
+        savePositions()
+      })
+      return
+    }
     if (topic && noteIndex >= 0 && !wormholeOpen.value) {
       const note = standaloneNotes[noteIndex]
       animateNoteLink(note.id, topic.id, () => {
@@ -1257,7 +1283,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           </template>
           <template #node-note="{ data }">
             <Handle type="target" :position="Position.Left" class="graph-handle" />
-            <div class="note-node-shell" :class="{ 'link-source-active': noteLinkDrag?.noteId === data.id, 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
+            <div class="note-node-shell" :class="{ 'link-source-active': noteLinkDrag?.noteId === data.id, 'link-drop-target': noteLinkDrag?.targetId === data.id, 'merging-into-topic': mergingTargetId === data.id, 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-merge-title="`${mergingGroupTitle}\n2 заметки`" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
               <button class="note-node" :class="{ attachment: data.image, selected: activeNote?.id === data.id, completed: noteIsComplete(data.id) }"
                 :aria-pressed="activeNote?.id === data.id" @click="handleNoteClick(data, $event)" @dblclick.stop.prevent>
                 <span class="node-sheen" aria-hidden="true"></span>
@@ -1280,8 +1306,8 @@ function toggleDesktop(panel: 'tree' | 'detail') {
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.72M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.72-1.72" /><path d="m5 5 14 14" /></svg>
               </button>
               <button v-else-if="!wormholeOpen && standaloneIds.has(data.id)" type="button"
-                class="note-link-action nodrag nopan" :aria-label="`Связать заметку ${data.title} с группой`"
-                title="Зажмите и перетащите к группе" @pointerdown.stop.prevent="startNoteLink($event, data)" @click.stop.prevent>
+                class="note-link-action nodrag nopan" :aria-label="`Связать заметку ${data.title} с группой или заметкой`"
+                title="Зажмите и перетащите к группе или заметке" @pointerdown.stop.prevent="startNoteLink($event, data)" @click.stop.prevent>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.72M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.72-1.72" /></svg>
               </button>
               <button v-if="!wormholeOpen" type="button" class="node-delete-action note-delete-action nodrag nopan"
