@@ -3,7 +3,8 @@ export const linkAnimations = [
   { id: 'comet', label: 'Световой бегунок' },
   { id: 'wave', label: 'Живая нить' },
   { id: 'arrows', label: 'Направляющие стрелки' },
-  { id: 'chain', label: 'Звенья цепи' },
+  { id: 'scan', label: 'Сканер' },
+  { id: 'helix', label: 'Двойная спираль' },
 ] as const
 export type LinkAnimationKind = typeof linkAnimations[number]['id']
 type Point = { x: number; y: number }
@@ -59,13 +60,31 @@ export function paintLinkAnimation(ctx: CanvasRenderingContext2D, from: Point, t
       if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y)
     }
     ctx.stroke()
-  } else if (kind === 'chain') {
-    const count = Math.max(3, Math.min(18, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / 16)))
-    ctx.lineWidth = 1.5
-    for (let i = 0; i < count; i++) {
-      const t = ((i + time * 1.6) % count) / count, a = curve.point(t)
-      ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(curve.angle(t)); ctx.globalAlpha = .25 + .65 * Math.sin(Math.PI * t)
-      ctx.beginPath(); ctx.ellipse(0, 0, 5.2, i % 2 ? 2 : 3.1, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore()
+  } else if (kind === 'scan') {
+    const head = time * .28 % 1
+    const center = curve.point(head), angle = curve.angle(head)
+    const radius = Math.max(12, Math.hypot(to.x - from.x, to.y - from.y) * .19)
+    const dx = Math.cos(angle) * radius, dy = Math.sin(angle) * radius
+    const gradient = ctx.createLinearGradient(center.x - dx, center.y - dy, center.x + dx, center.y + dy)
+    gradient.addColorStop(0, 'transparent')
+    gradient.addColorStop(.3, color)
+    gradient.addColorStop(.5, '#ffffff')
+    gradient.addColorStop(.7, color)
+    gradient.addColorStop(1, 'transparent')
+    ctx.strokeStyle = gradient
+    ctx.globalAlpha = .9 * Math.min(1, head / .12, (1 - head) / .12)
+    ctx.lineWidth = 2.8
+    path(); ctx.stroke()
+  } else if (kind === 'helix') {
+    for (let side = 0; side < 2; side++) {
+      ctx.beginPath(); ctx.lineWidth = 1.6; ctx.strokeStyle = side ? '#eee8ff' : color; ctx.globalAlpha = side ? .65 : .9
+      for (let i = 0; i <= 48; i++) {
+        const t = i / 48, a = curve.point(t), angle = curve.angle(t)
+        const bend = Math.sin(t * Math.PI) * Math.sin(t * 22 - time * 3.5 + side * Math.PI) * (miniature ? 2 : 4)
+        const x = a.x - Math.sin(angle) * bend, y = a.y + Math.cos(angle) * bend
+        if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y)
+      }
+      ctx.stroke()
     }
   } else {
     const count = Math.max(3, Math.min(12, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / 35)))

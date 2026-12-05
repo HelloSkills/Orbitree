@@ -33,7 +33,7 @@ export function useAppearance() {
   const error = ref('')
   const chainAnimation = ref<ChainAnimation>('pulse')
   const edgeSpeed = ref(defaultEdgeSpeed)
-  const linkAnimation = ref<LinkAnimationKind>('comet')
+  const linkAnimation = ref<LinkAnimationKind>('helix')
   const linkSpeed = ref(30)
   const breathing = ref(true)
   const breathingStrength = ref(defaultBreathingStrength)
