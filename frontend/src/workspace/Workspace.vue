@@ -39,7 +39,7 @@ const gridColor = computed(() => {
   if (background.value === 'plain' && theme.value === 'light') return '#66718b65'
   return ({
     standard: '#e7e1ff45', neon: '#69edff43', monochrome: '#ffffff38',
-    ocean: '#69e2d543', amethyst: '#ffabd23f', aqua: '#68e6e044',
+    ocean: '#69e2d543', amethyst: '#ffabd23f', aqua: '#68e6e044', scarlet: '#ff303843',
   } as const)[palette.value]
 })
 

@@ -144,6 +144,13 @@ function readColors() {
       [0.37, stop('white', 88)], [0.44, stop('var(--edge)', 38)],
       [1, stop('var(--edge)', 30)],
     ]
+  } else if (props.palette === 'scarlet') {
+    stops = [
+      [0, stop('var(--edge)', 30)], [0.23, stop('var(--edge)', 45)],
+      [0.29, stop('var(--accent)', 80)], [0.3333, stop('var(--accent)', 100)],
+      [0.37, stop('var(--accent)', 82)], [0.44, stop('var(--edge)', 40)],
+      [1, stop('var(--edge)', 30)],
+    ]
   } else {
   stops = [
     [0, stop('var(--edge)', 42)],
@@ -247,9 +254,9 @@ function pulse(ctx: CanvasRenderingContext2D, curve: Curve, phase: number, alpha
   const y = curve.sourceY + phase * dy
   const gradient = ctx.createLinearGradient(x - dx, y - dy, x + 2 * dx, y + 2 * dy)
   for (const [at, color] of stops) gradient.addColorStop(at, color)
-  if (props.palette === 'aqua') {
+  if (props.palette === 'aqua' || props.palette === 'scarlet') {
     ctx.save()
-    ctx.shadowColor = 'rgba(255, 255, 255, 0.95)'
+    ctx.shadowColor = props.palette === 'scarlet' ? 'rgba(255, 48, 56, 0.92)' : 'rgba(255, 255, 255, 0.95)'
     ctx.shadowBlur = 9
     stroke(ctx, singlePath(curve), gradient, 2.6, Math.min(1, alpha * 1.2))
     ctx.restore()
