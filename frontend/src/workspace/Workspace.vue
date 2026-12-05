@@ -1317,7 +1317,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             <span>Скриншот добавлен. Введите название</span>
           </div>
           <input ref="draftInput" v-model="draft.title" maxlength="180" placeholder="Название" aria-label="Название" @blur="handleDraftBlur">
-          <span>{{ draft.kind === 'note' ? (draftImage ? 'Enter — создать заметку · Esc — отменить' : 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить') : 'Enter — создать группу · Esc — отменить' }}</span>
+          <span class="draft-help">{{ draft.kind === 'note' ? (draftImage ? 'Enter — создать заметку · Esc — отменить' : 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить') : 'Enter — создать группу · Esc — отменить' }}</span>
         </form>
         <div class="graph-controls">
           <div class="graph-zoom-control">
@@ -1366,7 +1366,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
 
       <DrawerPanel :open="Boolean(activeNote) && (isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible)" side="right" class="workspace-detail">
         <template v-if="activeNote">
-        <div v-if="activeTopic && renamingTopicId === activeTopic.id && topicRenameSurface === 'detail'" class="panel-title">
+        <div v-if="activeTopic && renamingTopicId === activeTopic.id && topicRenameSurface === 'detail'" class="panel-title detail-topic-field">
           <input v-model="topicTitleDraft" class="detail-topic-rename-input" :aria-label="`Название группы ${activeTopic.title}`"
             maxlength="180" @keydown.enter.stop.prevent="saveTopicRename(activeTopic)"
             @keydown.esc.stop.prevent="cancelTopicRename" @blur="saveTopicRename(activeTopic)">
@@ -1374,7 +1374,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <button v-else-if="activeTopic && !wormholeOpen" type="button" class="panel-title detail-topic-title"
           :aria-label="`Переименовать группу ${activeTopic.title}`" title="Нажмите, чтобы переименовать группу"
           @click="startRenameTopic(activeTopic, 'detail')">{{ activeTopic.title }}</button>
-        <div v-else class="panel-title">{{ activeTopic?.title ?? 'Без группы' }}</div>
+        <div v-else class="panel-title detail-topic-placeholder">{{ activeTopic?.title ?? 'Без группы' }}</div>
         <input v-if="!wormholeOpen" v-model="activeNote.title" class="detail-title detail-input" maxlength="180" aria-label="Название заметки">
         <div v-else class="detail-title">{{ activeNote.title }}</div>
         <textarea v-if="!wormholeOpen" v-model="activeNote.text" class="detail-text detail-editor" placeholder="Текст заметки" aria-label="Текст заметки" rows="6"></textarea>
