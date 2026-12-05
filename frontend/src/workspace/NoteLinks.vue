@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { normalizeNoteLink, noteLinkHref } from './noteLinks'
+import NoteHint from './NoteHint.vue'
 
 const props = withDefaults(defineProps<{ modelValue?: string[]; active: boolean; readonly?: boolean }>(), { modelValue: () => [] })
 const emit = defineEmits<{ 'update:modelValue': [value: string[]] }>()
@@ -81,9 +82,11 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
 
 <template>
   <section v-if="!readonly || rows.length" ref="root" class="note-links" aria-label="Ссылки заметки" @keydown.stop>
-    <button v-if="!rows.length && !readonly" type="button" class="note-link-control" aria-label="Добавить ссылку" @click="add">
+    <NoteHint v-if="!rows.length && !readonly" text="Добавить ссылки к заметке">
+    <button type="button" class="note-link-control" aria-label="Добавить ссылку" @click="add">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2" /></svg>
     </button>
+    </NoteHint>
     <div v-for="row in rows" :key="row.id" class="note-link-entry">
       <div class="note-link-row">
         <div v-if="row.url && !row.editing" class="note-link-address">
@@ -98,7 +101,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
           aria-label="Адрес ссылки"
           @paste="paste(row, $event)" @blur="blur(row, $event)"
           @keydown.enter.prevent="commit(row)" @keydown.esc.prevent="cancelEdit(row)">
-        <div v-if="row.url && !readonly" class="note-link-actions">
+        <div v-if="row.url && !row.editing && !readonly" class="note-link-actions">
           <button type="button" class="note-link-control note-link-edit" :aria-label="`Редактировать ссылку ${row.url}`" @click="edit(row)">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5 5 5M4 20l5-1L20 8a2 2 0 0 0-5-5L4 14z" /></svg>
           </button>
@@ -114,9 +117,11 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
         </div>
       </div>
     </div>
-    <button v-if="rows.length && !readonly" type="button" class="note-link-control" aria-label="Добавить ещё ссылку" @click="add">
+    <NoteHint v-if="rows.length && !readonly" text="Добавить ещё ссылку">
+    <button type="button" class="note-link-control" aria-label="Добавить ещё ссылку" @click="add">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
     </button>
+    </NoteHint>
   </section>
 </template>
 

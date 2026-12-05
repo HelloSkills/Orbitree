@@ -1411,8 +1411,8 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <div v-else class="detail-title">{{ activeNote.title }}</div>
         <AutoGrowTextarea v-if="!wormholeOpen" v-model="activeNote.text" :note-id="activeNote.id" class="detail-text detail-editor" placeholder="Текст заметки" aria-label="Текст заметки" />
         <div v-else class="detail-text">{{ activeNote.text }}</div>
-        <NoteLinks :key="activeNote.id" v-model="activeNote.links" :readonly="wormholeOpen"
-          :active="detailVisible || mobilePanel === 'detail'" />
+        <NoteLinks :key="`links-${activeNote.id}`" v-model="activeNote.links" :readonly="wormholeOpen"
+          :active="isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible" />
         <button v-if="activeNote.image" class="image-preview" aria-label="Увеличить скриншот" @click="imageOpen = true">
           <img :src="activeNote.image" alt="Демонстрационный скриншот заметки">
         </button>
