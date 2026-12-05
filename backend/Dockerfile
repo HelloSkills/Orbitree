@@ -4,7 +4,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
-RUN mkdir -p /app/data && chown node:node /app/data
+RUN install -d -o node -g node /app/data /app/web-data
 COPY src ./src
 USER node
 

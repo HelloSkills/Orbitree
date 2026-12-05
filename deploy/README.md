@@ -94,3 +94,11 @@ sudo systemctl enable --now orbitree-watch-tunnel.service
 ```
 
 After that, each push to `main` starts a deployment. The workflow summary shows the current Mini App URL. When the URL changes after a server reboot, deployment, or `cloudflared` restart, the bot's menu button is updated automatically and the new URL is sent to the configured private chat. The profile's **Open App** button (Main Mini App) is a separate BotFather setting; Telegram's public Bot API does not expose a method to change its URL. Update that URL in BotFather manually if you keep using Quick Tunnels.
+
+## Web workspace
+
+The browser profile is disabled by default. To enable it, prepare a Resend API key and a sender on a [verified Resend domain](https://resend.com/docs/dashboard/domains/introduction), set `WEB_WORKSPACE_RESEND_API_KEY` and `WEB_WORKSPACE_MAIL_FROM`, and generate two independent keys for `WEB_WORKSPACE_EMAIL_KEY` and `WEB_WORKSPACE_CODE_KEY`. For example, run `openssl rand -hex 32` once for each key. Keep the keys in the server's environment or secret store and preserve them when restoring the SQLite database. Set `WEB_WORKSPACE_ENABLED=1` and run `docker compose up -d --build backend frontend`.
+
+Serve the profile over HTTPS. The browser retains the HTTP-only session cookie independently of the server's rolling seven-day inactivity deadline. A successful board read or write extends that deadline in SQLite. Before public activation, configure origin IP forwarding and an upstream rate limit. In the bundled setup nginx replaces incoming `X-Forwarded-For` with its immediate peer address and the backend trusts one hop. A tunnel or CDN in front of nginx needs a trusted address configuration at nginx to distinguish visitors. Preserve the public `Host` header so writes can verify the request origin.
+
+Web accounts and boards are in the `web_workspace_data` volume. Use encrypted storage and encrypted backups for this volume before accepting real data. Set `WEB_WORKSPACE_ENABLED=0` and rerun `docker compose up -d backend` to return the browser to the local workspace. Keep the volume and keys to resume synchronization later.
