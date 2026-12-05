@@ -121,7 +121,11 @@ const graphElement = ref<HTMLElement>()
 const {
   flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics,
   toggleTopic, animateNewNote, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, forgetNodePositions, moveGraphCenterTo,
-} = useWorkspaceGraph(magneticField, shownTopics, savedPositions, loaded, shownStandaloneNotes)
+} = useWorkspaceGraph(magneticField, shownTopics, savedPositions, loaded, shownStandaloneNotes,
+  computed(() => [...treeTopics.value, ...treeStandaloneNotes.value]
+    .map((item, index) => ({ id: item.id, index, pinned: treeOrder.isPinned(item.id) }))
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.index - b.index)
+    .map(item => item.id)))
 const allShownTopicsExpanded = computed(() => shownTopics.value.length > 0 && shownTopics.value.every(topic => expanded.has(topic.id)))
 const allShownTopicsCollapsed = computed(() => shownTopics.value.every(topic => !expanded.has(topic.id)))
 const { dimensions, findNode, fitView, setCenter, viewport } = flow
@@ -133,7 +137,7 @@ function handleCameraMove({ event }: FlowEvents['move']) {
 function finishCameraMove() {
   cameraMoving.value = false
 }
-const zoomControlMin = 0.45
+const zoomControlMin = 0.05
 const zoomControlMax = 1.62
 const graphContentBounds = ref<{ left: number; top: number; right: number; bottom: number }>()
 function refreshGraphContentBounds() {
@@ -972,8 +976,9 @@ function cameraTransition(duration: number): TransitionOptions {
 }
 
 function showWholeGraph() {
-  cancelGather()
-  void fitView({ padding: 0.2, maxZoom: 1.1, ...cameraTransition(820) })
+  if (gathering.value || branchAnimating.value) return
+  stopPhysics()
+  void fitView({ padding: 0.12, minZoom: zoomControlMin, maxZoom: 1.1, ...cameraTransition(820) })
 }
 
 async function selectNoteFromTree(note: DemoNote, event: MouseEvent) {
@@ -1340,7 +1345,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
               </div>
             </div>
             <button v-if="shownTopics.length || shownStandaloneNotes.length" class="fit-button" @click="showWholeGraph">Весь граф</button>
-            <button v-if="shownTopics.length" class="fit-button gather-button" :disabled="gathering" @click="gatherTopics" aria-label="Собрать темы">
+            <button v-if="shownTopics.length || shownStandaloneNotes.length" class="fit-button gather-button" :disabled="gathering || branchAnimating" @click="gatherTopics" aria-label="Собрать темы">
               {{ gathering ? 'Собираем…' : 'Собрать' }}
             </button>
             <div v-if="!wormholeOpen && (shownTopics.length || shownStandaloneNotes.length)" class="cleanup-action"

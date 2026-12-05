@@ -26,11 +26,14 @@ const translation = computed(() => {
 })
 const spaceStyle = computed(() => {
   const { x, y, zoom } = origin.value
+  // Below the former camera minimum, shrinking the repeating raster makes
+  // subpixel stars alias into a regular pattern. Keep its density bounded.
+  const starZoom = Math.max(0.45, zoom)
   const nebulaWidth = Math.min(Math.max(dimensions.value.width, 1) * 2.5, 6400 * zoom)
   const nebulaHeight = Math.min(Math.max(dimensions.value.height, 1) * 2.5, 4600 * zoom)
   return {
     backgroundPosition: `${margin.value + x}px ${margin.value + y}px, ${margin.value + x - nebulaWidth / 2}px ${margin.value + y - nebulaHeight / 2}px`,
-    backgroundSize: `${1600 * zoom}px ${960 * zoom}px, ${nebulaWidth}px ${nebulaHeight}px`,
+    backgroundSize: `${1600 * starZoom}px ${960 * starZoom}px, ${nebulaWidth}px ${nebulaHeight}px`,
   }
 })
 </script>

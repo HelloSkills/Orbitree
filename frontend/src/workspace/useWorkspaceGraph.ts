@@ -39,6 +39,7 @@ export function useWorkspaceGraph(
   magneticField: Readonly<Ref<boolean>>, visibleTopics: Readonly<Ref<Topic[]>>,
   savedPositions: Ref<Record<string, XYPosition>>, loaded: Readonly<Ref<boolean>>,
   visibleStandaloneNotes: Readonly<Ref<DemoNote[]>> = computed(() => standaloneNotes),
+  gatherOrder: Readonly<Ref<readonly string[]>> = computed(() => []),
 ) {
   const flow = useVueFlow('orbitree-workspace')
   const expanded = reactive(new Set(['cards']))
@@ -828,11 +829,18 @@ export function useWorkspaceGraph(
   async function gatherTopics() {
     cancelGather()
     stopPhysics()
+    if (branchAnimating.value || draggingId.value) return
+    for (const topic of visibleTopics.value) {
+      if (!expanded.has(topic.id)) continue
+      expanded.delete(topic.id)
+      queueBranch(topic, false, { fitCamera: false, duration: 0.25 })
+    }
+    await branchQueue
     const revision = gatherRevision
     const { width, height } = flow.dimensions.value
     const groups = visibleTopics.value
     const standalone = visibleStandaloneNotes.value
-    if (!width || !height || !groups.length || draggingId.value) return
+    if (!width || !height || (!groups.length && !standalone.length) || draggingId.value) return
     gathering.value = true
 
     const kept = new Set<string>()
@@ -855,24 +863,21 @@ export function useWorkspaceGraph(
       x: (Math.min(...roots.map(point => point.x)) + Math.max(...roots.map(point => point.x))) / 2,
       y: (Math.min(...roots.map(point => point.y)) + Math.max(...roots.map(point => point.y))) / 2,
     }
-    const maxChildOffset = Math.max(0, ...groups.filter(topic => expanded.has(topic.id)).flatMap(topic =>
-      topic.notes.map((_, index) => {
-        const offset = noteOffset(index)
-        return Math.max(Math.abs(offset.x), Math.abs(offset.y))
-      }),
-    ))
-    // Keep outward-facing child notes beyond the magnetic field of neighboring bundles.
-    const gatherSpacing = Math.max(720, maxChildOffset * 2 + 166 + 100)
-    const goldenAngle = Math.PI * (3 - Math.sqrt(5))
     const items = [
       ...groups.map(topic => ({ type: 'topic' as const, topic })),
       ...standalone.map(note => ({ type: 'standalone' as const, note })),
     ]
-    const spiralTargets = items.map((_, index) => {
-      const radius = gatherSpacing * 0.45 * Math.sqrt(index + 1)
-      const angle = index * goldenAngle
-      return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius }
-    })
+    const priority = new Map(gatherOrder.value.map((id, index) => [id, index]))
+    items.sort((a, b) => (priority.get(a.type === 'topic' ? a.topic.id : a.note.id) ?? Infinity)
+      - (priority.get(b.type === 'topic' ? b.topic.id : b.note.id) ?? Infinity))
+    const cellWidth = 210
+    const cellHeight = 160
+    const columns = Math.max(1, Math.min(items.length,
+      Math.ceil(Math.sqrt(items.length * (width / height) * cellHeight / cellWidth))))
+    const spiralTargets = items.map((_, index) => ({
+      x: (index % columns) * cellWidth,
+      y: Math.floor(index / columns) * cellHeight,
+    }))
     const spiralCenter = {
       x: spiralTargets.reduce((sum, point) => sum + point.x, 0) / spiralTargets.length,
       y: spiralTargets.reduce((sum, point) => sum + point.y, 0) / spiralTargets.length,
@@ -906,6 +911,16 @@ export function useWorkspaceGraph(
     if (!moves.length) {
       cancelGather()
       return
+    }
+
+    // The nebula is anchored at world (0, 0). Center the actual node bounds
+    // there, rather than around the old positions or the average grid cell.
+    const offsetX = (Math.min(...moves.map(node => node.end.x))
+      + Math.max(...moves.map(node => node.end.x + node.width))) / 2
+    const offsetY = (Math.min(...moves.map(node => node.end.y))
+      + Math.max(...moves.map(node => node.end.y + node.height))) / 2
+    for (const node of moves) {
+      node.end = { x: node.end.x - offsetX, y: node.end.y - offsetY }
     }
 
     const initialCamera = flow.getViewport()
