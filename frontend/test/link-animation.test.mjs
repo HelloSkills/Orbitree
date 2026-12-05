@@ -26,6 +26,26 @@ test('link curves keep their endpoints and animation work stays bounded for all 
   assert.equal(linkAnimationRate(NaN), linkAnimationRate(30))
 })
 
+test('breathing bends the shared curve smoothly while both endpoints stay fixed', () => {
+  const from = { x: 10, y: 30 }, to = { x: 500, y: 200 }
+  const motion = { time: 4, seed: 1.7 }
+  const a = linkCurve(from, to, motion)
+  const b = linkCurve(from, to, { ...motion, time: motion.time + 1 / 120 })
+  assert.deepEqual(a.point(0), from)
+  assert.deepEqual(a.point(1), to)
+  assert.notDeepEqual(a.control, b.control)
+  assert.ok(Math.hypot(a.control.x - b.control.x, a.control.y - b.control.y) < 1)
+  assert.deepEqual(a.control, linkCurve(from, to, motion).control, 'a given phase is deterministic')
+  assert.notDeepEqual(a.control, linkCurve(from, to, { ...motion, seed: 3 }).control)
+  const bounds = linkPaintBounds(from, to, motion)
+  for (let i = 0; i <= 100; i++) {
+    const p = a.point(i / 100)
+    assert.ok(p.x - 8 >= bounds.x && p.x + 8 <= bounds.x + bounds.width)
+    assert.ok(p.y - 8 >= bounds.y && p.y + 8 <= bounds.y + bounds.height)
+  }
+  assert.deepEqual(linkCurve(from, from, motion).point(.5), from)
+})
+
 test('scanner uses a continuously moving gradient with only two strokes per frame', () => {
   const centers = []
   const ctx = { createLinearGradient: (...args) => { centers.push(args); return { addColorStop() {} } } }

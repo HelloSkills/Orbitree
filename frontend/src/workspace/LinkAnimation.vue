@@ -11,6 +11,8 @@ let observer: ResizeObserver | undefined
 let intersection: IntersectionObserver | undefined
 let preference: MediaQueryList | undefined
 let frame = 0, previous = 0, time = 0, width = 0, height = 0, density = 1
+let motionTime = 0
+const motionSeed = Math.random() * Math.PI * 2
 let color = '#b8a5fc', visible = true
 let dirty: ReturnType<typeof linkPaintBounds> | undefined
 let context: CanvasRenderingContext2D | null = null
@@ -21,8 +23,9 @@ function paint() {
   if (dirty) ctx.clearRect(dirty.x, dirty.y, dirty.width, dirty.height)
   const from = props.from ?? { x: 5, y: height * .65 }
   const to = props.to ?? { x: width - 5, y: height * .3 }
-  dirty = linkPaintBounds(from, to)
-  paintLinkAnimation(ctx, from, to, props.animation, time, color, props.miniature)
+  const motion = { time: motionTime, seed: motionSeed, strength: props.miniature ? .35 : 1 }
+  dirty = linkPaintBounds(from, to, motion)
+  paintLinkAnimation(ctx, from, to, props.animation, time, color, props.miniature, motion)
 }
 function colors() {
   if (!canvas.value) return
@@ -33,7 +36,9 @@ function colors() {
 function tick(now: number) {
   frame = 0
   if (!props.active || !visible || document.hidden || preference?.matches) return
-  time += Math.min(.1, (now - previous) / 1000) * linkAnimationRate(props.speed)
+  const elapsed = Math.min(.1, (now - previous) / 1000)
+  time += elapsed * linkAnimationRate(props.speed)
+  motionTime += elapsed
   previous = now; paint()
   frame = requestAnimationFrame(tick)
 }

@@ -8,13 +8,23 @@ export const linkAnimations = [
 ] as const
 export type LinkAnimationKind = typeof linkAnimations[number]['id']
 type Point = { x: number; y: number }
+export type LinkMotion = { time: number; seed: number; strength?: number }
 export function linkAnimationRate(speed: number) {
   return 0.3 + Math.max(1, Math.min(100, Number.isFinite(speed) ? speed : 30)) / 100 * 2.7
 }
-export function linkCurve(from: Point, to: Point) {
+export function linkCurve(from: Point, to: Point, motion?: LinkMotion) {
   const dx = to.x - from.x, dy = to.y - from.y
-  const bend = 0.18 / (1 + Math.hypot(dx, dy) / 360)
-  const control = { x: from.x + dx * .52 - dy * bend, y: from.y + dy * .52 + dx * bend }
+  const length = Math.hypot(dx, dy)
+  const bend = 0.18 / (1 + length / 360)
+  // A fixed random phase and two slow, incommensurate waves give organic
+  // breathing without random frame-to-frame jumps or a physics simulation.
+  const amplitude = Math.min(48, length * .14) * (motion?.strength ?? 1)
+  const drift = motion ? amplitude * (Math.sin(motion.time * 1.05 + motion.seed) * .6
+    + Math.sin(motion.time * .62 + motion.seed * 1.73) * .4) : 0
+  const control = {
+    x: from.x + dx * .52 - dy * bend - dy / Math.max(1, length) * drift,
+    y: from.y + dy * .52 + dx * bend + dx / Math.max(1, length) * drift,
+  }
   return {
     point(t: number): Point {
       const u = 1 - t
@@ -25,8 +35,8 @@ export function linkCurve(from: Point, to: Point) {
   }
 }
 
-export function linkPaintBounds(from: Point, to: Point) {
-  const control = linkCurve(from, to).control
+export function linkPaintBounds(from: Point, to: Point, motion?: LinkMotion) {
+  const control = linkCurve(from, to, motion).control
   const left = Math.floor(Math.min(from.x, to.x, control.x) - 12)
   const top = Math.floor(Math.min(from.y, to.y, control.y) - 12)
   return {
@@ -36,8 +46,8 @@ export function linkPaintBounds(from: Point, to: Point) {
   }
 }
 
-export function paintLinkAnimation(ctx: CanvasRenderingContext2D, from: Point, to: Point, kind: LinkAnimationKind, time: number, color: string, miniature = false) {
-  const curve = linkCurve(from, to)
+export function paintLinkAnimation(ctx: CanvasRenderingContext2D, from: Point, to: Point, kind: LinkAnimationKind, time: number, color: string, miniature = false, motion?: LinkMotion) {
+  const curve = linkCurve(from, to, motion)
   const path = () => { ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.quadraticCurveTo(curve.control.x, curve.control.y, to.x, to.y) }
   ctx.save()
   ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = color; ctx.lineWidth = kind === 'comet' ? 2.4 : 1; ctx.globalAlpha = .25
