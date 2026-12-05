@@ -16,10 +16,12 @@ hooks.deregister()
 const renderer = createRenderer({
   createComment: () => ({}), insert() {}, remove() {}, parentNode: () => null, nextSibling: () => null,
 })
+const telegramUrl = 'https://oauth.telegram.org/auth?state=telegram-challenge'
 
-function browser(t, server) {
+function browser(t, server, href = 'https://orbitree.example/') {
   const index = new Map()
   const requests = []
+  const navigations = []
   const apps = []
   const descriptors = new Map()
   t.after(() => {
@@ -29,8 +31,16 @@ function browser(t, server) {
       else delete globalThis[key]
     }
   })
+  const location = Object.assign(new URL(href), { assign: url => navigations.push(url) })
+  const history = {
+    state: { existing: true },
+    replaceState(state, _title, url) {
+      assert.deepEqual(state, history.state)
+      location.href = url
+    },
+  }
   for (const [key, value] of Object.entries({
-    window: new EventTarget(),
+    window: Object.assign(new EventTarget(), { location, history }),
     document: new EventTarget(),
     indexedDB: new IDBFactory(),
     localStorage: {
@@ -62,21 +72,19 @@ function browser(t, server) {
     return profile
   }
 
-  return { open, requests }
+  return { open, requests, navigations }
 }
 
 test('requires a guest decision on first visit, remembers acceptance, and skips login when disabled', async t => {
   let enabled = true
-  const { open, requests } = browser(t, ({ path }) => path === '/status'
-    ? enabled ? Response.json({ enabled }) : new Response(null, { status: 404 })
-    : new Response(null, { status: 401 }))
+  const { open, requests } = browser(t, () => new Response(null, { status: enabled ? 401 : 404 }))
   const first = open()
   await setImmediate()
-  assert.equal(first.panel.value, 'email')
+  assert.equal(first.panel.value, 'login')
   assert.equal(first.board.value, undefined)
   first.show('guest')
   first.signIn()
-  assert.equal(first.panel.value, 'email')
+  assert.equal(first.panel.value, 'login')
   first.show('guest')
   first.enterGuest()
   assert.equal(first.board.value.kind, 'guest')
@@ -92,17 +100,15 @@ test('requires a guest decision on first visit, remembers acceptance, and skips 
   assert.equal(disabled.enabled.value, false)
   assert.equal(disabled.board.value.kind, 'guest')
   assert.equal(disabled.panel.value, undefined)
-  assert.ok(requests.every(({ method }) => method === 'GET'))
+  assert.deepEqual(requests.map(({ method, path }) => [method, path]), Array.from({ length: 3 }, () => ['GET', '/session']))
 })
 
-test('warns about archived guest notes before sending a code and keeps account actions separate', async t => {
+test('warns about archived guest notes before Telegram login and opens the returned web session', async t => {
   let account
-  const { open, requests } = browser(t, ({ path, method, headers }) => {
-    if (path === '/status') return Response.json({ enabled: true })
+  const { open, requests, navigations } = browser(t, ({ path, method, headers }) => {
     if (path === '/session' && method === 'GET') return account
       ? Response.json({ accountId: account }) : new Response(null, { status: 401 })
-    if (path === '/auth/email/request') return Response.json({ requestId: 'challenge' })
-    if (path === '/auth/email/verify') return Response.json({ accountId: account = 'account' })
+    if (path === '/auth/telegram/start' && method === 'POST') return Response.json({ url: telegramUrl })
     if (path === '/session/revoke-others') {
       assert.equal(headers['x-orbitree-account'], account)
       return Response.json({ ok: true })
@@ -122,7 +128,6 @@ test('warns about archived guest notes before sending a code and keeps account a
   await guest.save(snapshot)
   const profile = open()
   await setImmediate()
-  profile.email.value = 'first@example.com'
   await profile.begin()
   assert.equal(profile.panel.value, 'guest-notes')
   profile.enterGuest()
@@ -132,27 +137,27 @@ test('warns about archived guest notes before sending a code and keeps account a
   profile.signIn()
   await profile.begin()
   await profile.continueSignIn()
-  assert.equal(profile.panel.value, 'code')
-  assert.equal(profile.resendSeconds.value, 60)
-  profile.code.value = '123456'
-  await profile.verify()
-  assert.deepEqual(profile.board.value, { kind: 'account', id: 'account' })
-  assert.equal(profile.panel.value, undefined)
+  assert.deepEqual(navigations, [telegramUrl])
+  assert.equal(profile.board.value.kind, 'guest')
+
+  account = 'account'
+  const returned = open()
+  await setImmediate()
+  assert.deepEqual(returned.board.value, { kind: 'account', id: 'account' })
+  assert.equal(returned.panel.value, undefined)
   assert.deepEqual(await guest.load(), { ...snapshot, version: 1 })
 
-  await profile.manageSession(false)
-  assert.equal(profile.board.value.id, 'account')
-  await profile.manageSession(true)
-  assert.equal(profile.board.value, undefined)
-  assert.equal(profile.panel.value, 'email')
+  await returned.manageSession(false)
+  assert.equal(returned.board.value.id, 'account')
+  await returned.manageSession(true)
+  assert.equal(returned.board.value, undefined)
+  assert.equal(returned.panel.value, 'login')
   assert.equal(localStorage.getItem('orbitree:web-guest'), '1')
 })
 
-test('skips the warning for the default group and keeps rate limit errors on the code step', async t => {
-  const { open, requests } = browser(t, ({ path }) => {
-    if (path === '/status') return Response.json({ enabled: true })
-    if (path === '/auth/email/request') return Response.json({ requestId: 'challenge' })
-    if (path === '/auth/email/verify') return Response.json({ error: 'rate_limited' }, {
+test('skips the warning for the default group and keeps rate limit errors on the login screen', async t => {
+  const { open, requests, navigations } = browser(t, ({ path }) => {
+    if (path === '/auth/telegram/start') return Response.json({ error: 'rate_limited' }, {
       status: 429, headers: { 'Retry-After': '3600' },
     })
     return new Response(null, { status: 401 })
@@ -163,23 +168,52 @@ test('skips the warning for the default group and keeps rate limit errors on the
   })
   const profile = open()
   await setImmediate()
-  profile.email.value = 'guest@example.com'
   await profile.begin()
-  assert.equal(profile.panel.value, 'code')
-  assert.equal(requests.at(-1).body.email, 'guest@example.com')
-  profile.code.value = '123456'
-  await profile.verify()
-  assert.equal(profile.panel.value, 'code')
+  assert.equal(profile.panel.value, 'login')
+  assert.deepEqual(requests.at(-1), { path: '/auth/telegram/start', method: 'POST', body: undefined, headers: undefined })
   assert.match(profile.error.value, /попробуйте снова после \d/i)
   assert.equal(profile.board.value, undefined)
+  assert.deepEqual(navigations, [])
 })
 
-test('uses the cached account offline and restores it when the module is re-enabled', async t => {
+test('rejects authorization redirects to other origins or paths', async t => {
+  let url
+  const { open, navigations } = browser(t, ({ path }) => path === '/session'
+    ? new Response(null, { status: 401 })
+    : Response.json({ url }))
+  const profile = open()
+  await setImmediate()
+  for (url of [
+    'https://oauth.telegram.org.attacker.invalid/auth',
+    'https://oauth.telegram.org/token',
+    'https://someone@oauth.telegram.org/auth',
+    'http://oauth.telegram.org/auth',
+  ]) {
+    await profile.begin()
+    assert.match(profile.error.value, /Не удалось войти через Telegram/)
+  }
+  assert.deepEqual(navigations, [])
+})
+
+test('shows a callback failure while keeping the guest board and cleaning the URL', async t => {
+  const { open, requests } = browser(t, () => new Response(null, { status: 401 }),
+    'https://orbitree.example/?keep=yes&telegram_login=error#board')
+  localStorage.setItem('orbitree:web-guest', '1')
+  const profile = open()
+  await setImmediate()
+  assert.equal(profile.board.value.kind, 'guest')
+  assert.equal(profile.panel.value, 'login')
+  assert.match(profile.error.value, /Не удалось войти через Telegram/)
+  assert.equal(window.location.href, 'https://orbitree.example/?keep=yes#board')
+  assert.deepEqual(requests.map(({ path }) => path), ['/session'])
+})
+
+test('recovers cached account state after initial network failure and sees re-enablement on reload', async t => {
   let state = 'offline'
-  const { open } = browser(t, ({ path }) => {
+  const { open, requests } = browser(t, ({ path }) => {
+    assert.equal(path, '/session')
     if (state === 'offline') throw new TypeError('Network unavailable')
-    if (path === '/status') return state === 'disabled'
-      ? new Response(null, { status: 404 }) : Response.json({ enabled: true })
+    if (state === 'disabled') return new Response(null, { status: 404 })
     return Response.json({ accountId: 'old-account' })
   })
   localStorage.setItem('orbitree:web-account', 'old-account')
@@ -194,5 +228,44 @@ test('uses the cached account offline and restores it when the module is re-enab
   state = 'enabled'
   window.dispatchEvent(new Event('online'))
   await setImmediate()
-  assert.equal(profile.board.value.id, 'old-account')
+  assert.equal(profile.board.value.kind, 'guest')
+  assert.equal(requests.length, 2)
+
+  const reloaded = open()
+  await setImmediate()
+  assert.equal(reloaded.board.value.id, 'old-account')
+  assert.equal(requests.length, 3)
+})
+
+test('leaves idle tabs quiet and does not rediscover a known session when the tab becomes visible or online', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let accountId = 'account'
+  const { open, requests } = browser(t, () => Response.json({ accountId }))
+  const profile = open()
+  await setImmediate()
+  assert.deepEqual(requests.map(({ path }) => path), ['/session'])
+
+  t.mock.timers.tick(5 * 60_000)
+  await setImmediate()
+  assert.equal(requests.length, 1)
+
+  document.visibilityState = 'hidden'
+  document.dispatchEvent(new Event('visibilitychange'))
+  await setImmediate()
+  assert.equal(requests.length, 1)
+
+  document.visibilityState = 'visible'
+  document.dispatchEvent(new Event('visibilitychange'))
+  await setImmediate()
+  assert.equal(requests.length, 1)
+
+  window.dispatchEvent(new Event('online'))
+  await setImmediate()
+  assert.equal(requests.length, 1)
+
+  accountId = 'other-account'
+  window.dispatchEvent(Object.assign(new Event('storage'), { key: 'orbitree:web-account' }))
+  await setImmediate()
+  assert.deepEqual(requests.map(({ path }) => path), ['/session', '/session'])
+  assert.equal(profile.board.value.id, 'other-account')
 })

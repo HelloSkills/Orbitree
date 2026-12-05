@@ -5,6 +5,8 @@ const api = '/api/web-workspace'
 const accountKey = 'orbitree:web-account'
 const guestKey = 'orbitree:web-guest'
 const enabledKey = 'orbitree:web-enabled'
+const telegramOrigin = 'https://oauth.telegram.org'
+const telegramLoginFailure = 'Не удалось войти через Telegram. Попробуйте ещё раз.'
 
 function readLocal(key: string) {
   try { return localStorage.getItem(key) } catch { return null }
@@ -21,13 +23,13 @@ function request(path: string, options?: RequestInit) {
   return fetch(api + path, { cache: 'no-store', signal: AbortSignal.timeout(8000), ...options })
 }
 
-function post(path: string, body: object) {
-  return request(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(14_000),
-  })
+function takeTelegramCallbackError() {
+  const url = new URL(window.location.href)
+  const result = url.searchParams.get('telegram_login')
+  if (result === null) return false
+  url.searchParams.delete('telegram_login')
+  window.history.replaceState(window.history.state, '', url)
+  return result === 'error'
 }
 
 async function failure(response: Response, fallback: string) {
@@ -40,38 +42,29 @@ async function failure(response: Response, fallback: string) {
     return 'Слишком много попыток. Попробуйте позже.'
   }
   const body = await response.json().catch(() => null) as { error?: string } | null
-  if (body?.error === 'invalid_email') return 'Проверьте адрес почты.'
-  if (body?.error === 'invalid_code') return 'Код неверный, просрочен или уже использован.'
-  if (body?.error === 'invalid_request') return 'Запрос устарел. Укажите почту заново и запросите код.'
   if (body?.error === 'session_active') return 'В этом браузере уже открыт аккаунт.'
   return fallback
 }
 
-export type ProfilePanel = 'email' | 'guest' | 'guest-notes' | 'code' | 'profile' | 'import'
+export type ProfilePanel = 'login' | 'guest' | 'guest-notes' | 'profile' | 'import'
 type Board = { kind: 'guest' } | { kind: 'account'; id: string }
 
 export function useWebProfile() {
   const enabled = ref<boolean>()
   const board = ref<Board>()
   const panel = ref<ProfilePanel>()
-  const email = ref('')
-  const accountEmail = ref('')
-  const code = ref('')
   const busy = ref(false)
   const error = ref('')
   const notice = ref('')
   const guestNotesUnknown = ref(false)
-  const resendSeconds = ref(0)
   let guestAccepted = readLocal(guestKey) === '1'
   let signInRequired = false
-  let requestId: string | undefined
-  let resendAt = 0
+  let telegramCallbackFailed = false
   let generation = 0
+  let initialSessionPending = true
   let checking = false
   let refreshQueued = false
   let active = true
-  let refreshTimer: ReturnType<typeof setInterval>
-  let clockTimer: ReturnType<typeof setInterval>
 
   function show(next?: ProfilePanel) {
     panel.value = next
@@ -80,9 +73,7 @@ export function useWebProfile() {
   }
 
   function signIn() {
-    requestId = undefined
-    code.value = ''
-    show('email')
+    show('login')
   }
 
   function setAccount(id: string) {
@@ -106,13 +97,14 @@ export function useWebProfile() {
 
   function disable() {
     generation++
+    initialSessionPending = false
+    telegramCallbackFailed = false
     enabled.value = false
     writeLocal(enabledKey, '0')
     if (board.value?.kind !== 'guest') {
       board.value = { kind: 'guest' }
       show()
     }
-    accountEmail.value = ''
     if (panel.value !== 'profile' && panel.value !== 'import') show()
   }
 
@@ -127,20 +119,14 @@ export function useWebProfile() {
     const attempt = generation
     const current = () => active && generation === attempt
     try {
-      const status = await request('/status')
+      const session = await request('/session')
       if (!current()) return
-      if (status.status === 404) {
+      if (session.status === 404) {
         disable()
         return
       }
-      if (!status.ok || !(await status.json() as { enabled?: boolean }).enabled) {
-        unavailable()
-        return
-      }
-      if (!current()) return
-      const session = await request('/session')
-      if (!current()) return
       if (session.status === 401) {
+        initialSessionPending = false
         const wasAccount = board.value?.kind === 'account' || Boolean(readLocal(accountKey))
         enabled.value = true
         writeLocal(enabledKey, '1')
@@ -148,7 +134,6 @@ export function useWebProfile() {
         if (wasAccount) signInRequired = true
         if (signInRequired || !guestAccepted) {
           board.value = undefined
-          accountEmail.value = ''
           if (wasAccount || !panel.value || panel.value === 'profile' || panel.value === 'import') {
             signIn()
             if (wasAccount) notice.value = 'Войдите снова, чтобы открыть доску аккаунта.'
@@ -157,16 +142,21 @@ export function useWebProfile() {
           board.value = { kind: 'guest' }
           show()
         }
+        if (telegramCallbackFailed) {
+          telegramCallbackFailed = false
+          signIn()
+          error.value = telegramLoginFailure
+        }
       } else if (session.ok) {
         const profile = await session.json() as { accountId?: string }
         if (!current()) return
         if (!profile.accountId) throw new Error('Invalid profile')
-        if (board.value?.kind !== 'account' || board.value.id !== profile.accountId) accountEmail.value = ''
+        initialSessionPending = false
+        telegramCallbackFailed = false
         enabled.value = true
         writeLocal(enabledKey, '1')
         setAccount(profile.accountId)
       } else {
-        if (enabled.value === undefined) writeLocal(enabledKey, '1')
         unavailable()
       }
     } catch {
@@ -177,33 +167,24 @@ export function useWebProfile() {
     }
   }
 
-  function connectionEvent() { void refresh() }
+  function connectionEvent() {
+    if (initialSessionPending) void refresh()
+  }
   function storageEvent(event: StorageEvent) {
     if (event.key === accountKey) void refresh()
     if (event.key === guestKey) guestAccepted = event.newValue === '1'
   }
-  function visibilityEvent() {
-    if (document.visibilityState === 'visible') void refresh()
-  }
-
   onMounted(() => {
+    telegramCallbackFailed = takeTelegramCallbackError()
     void refresh()
-    refreshTimer = setInterval(connectionEvent, 30_000)
-    clockTimer = setInterval(() => {
-      resendSeconds.value = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000))
-    }, 1000)
     window.addEventListener('online', connectionEvent)
     window.addEventListener('storage', storageEvent)
-    document.addEventListener('visibilitychange', visibilityEvent)
   })
   onBeforeUnmount(() => {
     active = false
     generation++
-    clearInterval(refreshTimer)
-    clearInterval(clockTimer)
     window.removeEventListener('online', connectionEvent)
     window.removeEventListener('storage', storageEvent)
-    document.removeEventListener('visibilitychange', visibilityEvent)
   })
 
   async function run(action: (current: () => boolean) => Promise<void>, fallback: string) {
@@ -229,28 +210,24 @@ export function useWebProfile() {
     show()
   }
 
-  async function sendCode(current: () => boolean, resend = false) {
-    const response = await post('/auth/email/request', {
-      email: email.value.trim(),
-      ...(resend ? { requestId } : {}),
-    })
+  async function startTelegramLogin(current: () => boolean) {
+    const response = await request('/auth/telegram/start', { method: 'POST' })
     if (!current()) return
     if (response.status === 404) return disable()
     if (!response.ok) {
-      const message = await failure(response, 'Не удалось отправить код. Попробуйте ещё раз.')
+      const message = await failure(response, telegramLoginFailure)
       if (current()) error.value = message
       if (current() && response.status === 409) void refresh()
       return
     }
-    const result = await response.json() as { requestId?: string }
+    const result = await response.json() as { url?: string }
     if (!current()) return
-    if (!result.requestId) throw new Error('Invalid request ID')
-    requestId = result.requestId
-    resendAt = Date.now() + 60_000
-    resendSeconds.value = 60
-    code.value = ''
-    show('code')
-    if (resend) notice.value = 'Новый код отправлен.'
+    if (typeof result.url !== 'string') throw new Error('Missing Telegram authorization URL')
+    const url = new URL(result.url)
+    if (url.origin !== telegramOrigin || url.pathname !== '/auth' || url.username || url.password) {
+      throw new Error('Unexpected Telegram authorization URL')
+    }
+    window.location.assign(url.href)
   }
 
   function begin() {
@@ -264,46 +241,18 @@ export function useWebProfile() {
         if (current()) show('guest-notes')
         return
       }
-      if (current()) await sendCode(current)
-    }, 'Не удалось отправить код. Попробуйте ещё раз.')
+      if (current()) await startTelegramLogin(current)
+    }, telegramLoginFailure)
   }
 
   function continueSignIn() {
-    return run(current => sendCode(current), 'Не удалось отправить код. Попробуйте ещё раз.')
-  }
-
-  function resend() {
-    if (resendSeconds.value || !requestId) return
-    return run(current => sendCode(current, true), 'Не удалось отправить код. Попробуйте ещё раз.')
-  }
-
-  function verify() {
-    return run(async current => {
-      const response = await post('/auth/email/verify', { requestId, code: code.value.trim() })
-      if (!current()) return
-      if (response.status === 404) return disable()
-      if (!response.ok) {
-        const message = await failure(response, 'Не удалось проверить код. Попробуйте ещё раз.')
-        if (current()) error.value = message
-        if (current() && response.status === 409) void refresh()
-        return
-      }
-      const result = await response.json() as {accountId?: string}
-      if (!current()) return
-      if (!result.accountId) throw new Error('Invalid profile')
-      accountEmail.value = email.value.trim()
-      email.value = ''
-      code.value = ''
-      requestId = undefined
-      setAccount(result.accountId)
-    }, 'Не удалось связаться с сервером. Попробуйте ещё раз.')
+    return run(startTelegramLogin, telegramLoginFailure)
   }
 
   function requireSignIn() {
     generation++
     signInRequired = true
     board.value = undefined
-    accountEmail.value = ''
     signIn()
     notice.value = 'Войдите снова, чтобы открыть доску аккаунта.'
     void refresh()
@@ -328,9 +277,7 @@ export function useWebProfile() {
       if (logout) {
         signInRequired = true
         board.value = undefined
-        accountEmail.value = ''
         writeLocal(accountKey, null)
-        email.value = ''
         signIn()
       } else {
         notice.value = 'Сеансы на остальных устройствах завершены.'
@@ -339,7 +286,7 @@ export function useWebProfile() {
   }
 
   return {
-    enabled, board, panel, email, accountEmail, code, busy, error, notice, guestNotesUnknown, resendSeconds,
-    show, signIn, disable, requireSignIn, enterGuest, begin, continueSignIn, resend, verify, manageSession,
+    enabled, board, panel, busy, error, notice, guestNotesUnknown,
+    show, signIn, disable, requireSignIn, enterGuest, begin, continueSignIn, manageSession,
   }
 }
