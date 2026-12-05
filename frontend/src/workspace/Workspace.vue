@@ -4,6 +4,7 @@ import { Handle, Position, VueFlow, type CoordinateExtent, type FlowEvents, type
 import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
 import { useWorkspaceData } from './useWorkspaceData'
 import AppearanceSettings from './AppearanceSettings.vue'
+import DrawerPanel from './DrawerPanel.vue'
 import CanvasEdges from './CanvasEdges.vue'
 import GraphBackground from './GraphBackground.vue'
 import BlackHole from './BlackHole.vue'
@@ -1016,7 +1017,7 @@ function togglePanelPin(panel: 'tree' | 'detail') {
 function handleWorkspaceGridPointer(event: PointerEvent) {
   if (!(event.target instanceof Element)) return
   const target = event.target
-  if (target.closest('.graph-controls')) return
+  if (target.closest('.graph-controls, .appearance-menu')) return
   detailDismissedOnPointer = false
   if (target.closest('.note-node')) {
     if (isMobileWorkspace()) {
@@ -1103,7 +1104,8 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           </button>
         </div>
       </div>
-      <AppearanceSettings :theme="theme" :palette="palette" :background="background" :error="error"
+      <AppearanceSettings :over-detail="Boolean(activeNote) && (isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible)"
+        :theme="theme" :palette="palette" :background="background" :error="error"
         :chain-animation="chainAnimation" :edge-speed="edgeSpeed" :breathing="breathing" :breathing-strength="breathingStrength"
         :magnetic-field="magneticField" @magnetic-field="setMagneticField"
         :infinite-canvas="infiniteCanvas" @infinite-canvas="setInfiniteCanvas"
@@ -1114,7 +1116,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
     </div>
 
     <div class="workspace-grid" @pointerdown.capture="handleWorkspaceGridPointer" @click.capture="handleWorkspaceGridClickCapture">
-      <div class="workspace-tree">
+      <DrawerPanel :open="isMobileWorkspace() ? mobilePanel === 'tree' : treeVisible" side="left" class="workspace-tree">
         <div class="workspace-tree-content">
         <div class="tree-panel-heading">
           <div class="panel-title">{{ wormholeOpen ? 'Завершённые группы' : 'Группы и заметки' }}</div>
@@ -1196,7 +1198,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             {{ cleanupRunning && cleanupMode === 'delete' ? 'Удаляем…' : 'Удалить всё' }}
           </button>
         </div>
-      </div>
+      </DrawerPanel>
 
       <div ref="graphElement" class="workspace-graph" :data-background="shownBackground" :data-palette="palette"
         :class="{ 'graph-camera-moving': cameraMoving, 'graph-node-dragging': draggingId, 'graph-is-dragging': cameraMoving || draggingId || gathering || blackHoleActive || cleanupRunning,
@@ -1362,7 +1364,8 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         </div>
       </div>
 
-      <div v-if="activeNote" class="workspace-detail">
+      <DrawerPanel :open="Boolean(activeNote) && (isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible)" side="right" class="workspace-detail">
+        <template v-if="activeNote">
         <div v-if="activeTopic && renamingTopicId === activeTopic.id && topicRenameSurface === 'detail'" class="panel-title">
           <input v-model="topicTitleDraft" class="detail-topic-rename-input" :aria-label="`Название группы ${activeTopic.title}`"
             maxlength="180" @keydown.enter.stop.prevent="saveTopicRename(activeTopic)"
@@ -1381,7 +1384,8 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         </button>
         <button v-if="!wormholeOpen" class="complete-button" @click="toggleComplete">{{ completed.has(activeNote.id) ? 'Вернуть в работу' : 'Завершить' }}</button>
         <button v-if="!wormholeOpen" class="detail-remove" type="button" @click="removeActiveNote">Удалить заметку</button>
-      </div>
+        </template>
+      </DrawerPanel>
     </div>
 
     <dialog ref="deleteAllDialog" class="delete-all-dialog" role="alertdialog" aria-labelledby="delete-all-title" aria-describedby="delete-all-description">

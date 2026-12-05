@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
+import DrawerPanel from './DrawerPanel.vue'
 import { backgrounds, chainAnimations, palettes, type AppearanceBackground, type AppearancePalette, type AppearanceTheme, type ChainAnimation } from './useAppearance'
 
 defineProps<{
+  overDetail: boolean
   theme: AppearanceTheme; palette: AppearancePalette; background: AppearanceBackground; error: string
   chainAnimation: ChainAnimation; edgeSpeed: number
   breathing: boolean; breathingStrength: number
@@ -28,21 +30,26 @@ function close() {
   trigger.value?.focus()
 }
 
-function closeOutside(event: MouseEvent) {
-  if (open.value && container.value && !event.composedPath().includes(container.value)) open.value = false
+function closeOutside(event: PointerEvent) {
+  if (!open.value || !container.value) return
+  const path = event.composedPath()
+  const clickedInMenu = path.some(target => target instanceof Element && target.id === 'orbitree-appearance')
+  if (!path.includes(container.value) && !clickedInMenu) open.value = false
 }
 
-onMounted(() => document.addEventListener('click', closeOutside, true))
-onUnmounted(() => document.removeEventListener('click', closeOutside, true))
+onMounted(() => document.addEventListener('pointerdown', closeOutside, true))
+onUnmounted(() => document.removeEventListener('pointerdown', closeOutside, true))
 </script>
 
 <template>
   <div ref="container" class="appearance" @keydown.esc.stop="close">
-    <button ref="trigger" class="appearance-trigger" type="button" :aria-expanded="open" aria-controls="orbitree-appearance" @click="open = !open">
-      <span aria-hidden="true">◐</span> <span class="appearance-label">Оформление</span>
-      <span class="appearance-short">Тема</span>
+    <button ref="trigger" class="appearance-trigger" type="button" aria-label="Оформление" title="Оформление"
+      :aria-expanded="open" aria-controls="orbitree-appearance" @click="open = !open">
+      <span aria-hidden="true">◐</span><span class="appearance-label">Оформление</span>
     </button>
-    <div v-if="open" id="orbitree-appearance" class="appearance-menu">
+    <Teleport defer to=".workspace-grid">
+    <DrawerPanel :open="open" side="right" :stacked="overDetail" id="orbitree-appearance"
+      class="appearance-menu" @keydown.esc.stop="close">
       <div class="appearance-title">Тема</div>
       <div class="appearance-modes">
         <button type="button" :aria-pressed="theme === 'light'" @click="emit('theme', 'light')">Светлая</button>
@@ -96,6 +103,7 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
         <span>Чёрная дыра <span class="appearance-toggle-hint">удерживай колёсико</span></span>
       </label>
       <div v-if="error" class="appearance-error" role="status">{{ error }}</div>
-    </div>
+    </DrawerPanel>
+    </Teleport>
   </div>
 </template>
