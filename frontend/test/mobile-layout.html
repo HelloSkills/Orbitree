@@ -50,6 +50,15 @@
       root.style.setProperty('--tg-content-safe-area-inset-top', telegram ? '48px' : '0px')
       // Outside Telegram, an SDK variable must not dictate browser height.
       if (!telegram) root.style.setProperty('--tg-viewport-height', '20px')
+      // Include a counter while checking the narrowest toolbar, even when the
+      // isolated browser workspace has no archived notes.
+      const archive = doc.querySelector('.wormhole-tab')
+      if (!archive.querySelector('.wormhole-tab-count')) {
+        const badge = doc.createElement('span')
+        badge.className = 'wormhole-tab-count'
+        badge.textContent = '999'
+        archive.append(badge)
+      }
       await doc.fonts.ready
       setTimeout(async () => {
         const rect = selector => doc.querySelector(selector).getBoundingClientRect()
@@ -60,6 +69,7 @@
         const canvas = rect('.vue-flow')
         const brand = rect('.workspace-brand')
         const actions = visibleButtons('.graph-actions button')
+        const headerButtons = visibleButtons('.workspace-bar button')
         const portrait = height > width
         const expectedGap = portrait ? bottom + 6 : telegram ? Math.max(3, bottom / 4 + 1.5) : Math.max(6, bottom / 2 + 3)
         const actualGap = height - Math.max(...actions.map(({ box }) => box.bottom))
@@ -69,8 +79,12 @@
             && Math.abs(app.right - width) < 1 && Math.abs(app.bottom - height) < 1,
           graphCoversWidth: Math.abs(graph.left) < 1 && Math.abs(graph.right - width) < 1,
           canvasBehindFooter: Math.abs(canvas.bottom - graph.bottom) < 1,
-          headerOneRow: visibleButtons('.workspace-bar button').every(({ box }) =>
+          headerOneRow: headerButtons.every(({ box }) =>
             Math.abs((box.top + box.bottom - brand.top - brand.bottom) / 2) < 2),
+          headerButtonsInside: headerButtons.every(({ box }) => box.left >= left && box.right <= width - right + 1),
+          headerNoOverlap: Math.min(...headerButtons.map(({ box }) => box.left)) >= brand.right + 2,
+          headerLabelsFit: headerButtons.every(({ element }) => element.scrollWidth <= element.clientWidth + 1),
+          headerClickHeight: headerButtons.every(({ box }) => box.height >= (portrait ? 31.5 : 33.5)),
           footerSideInsets: actions.every(({ box }) =>
             box.left >= left + (portrait ? 21 : 11) && box.right <= width - right - (portrait ? 21 : 11)),
           footerBottomGap: Math.abs(actualGap - expectedGap) < 1,
@@ -113,11 +127,9 @@
         trigger.click()
         await settle()
         doc.querySelector('.create-trigger').click()
-        await settle()
-        const noteOption = [...doc.querySelectorAll('.create-menu button')].find(button => button.textContent.includes('Заметка'))
-        noteOption.click()
-        await settle()
         const draftInput = doc.querySelector('.graph-create-draft input')
+        check.creationAutofocus = doc.activeElement === draftInput
+        await settle()
         check.mobileInputFont = parseFloat(frame.contentWindow.getComputedStyle(draftInput).fontSize) >= 16
         draftInput.dispatchEvent(new frame.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
         reports.push(check)

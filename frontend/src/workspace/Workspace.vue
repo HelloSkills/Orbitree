@@ -101,14 +101,11 @@ const deleteScope = ref<'board' | 'archive'>('board')
 const cleanupDissolvingIds = ref(new Set<string>())
 let pasteShortcutExpiresAt = 0
 const selectedTopicId = ref('')
-const createMenuOpen = ref(false)
 const renamingTopicId = ref('')
 const topicRenameSurface = ref<'tree' | 'detail'>('tree')
 const topicTitleDraft = ref('')
 const draft = ref<{ kind: 'topic' | 'note'; topicId?: string; title: string; screen: XYPosition; position: XYPosition }>()
 const draftImage = ref<string>()
-const draftNoteOption = ref<HTMLButtonElement>()
-const draftTopicOption = ref<HTMLButtonElement>()
 let pendingTopicPointer: { id: string; pointerId: number; x: number; y: number } | undefined
 let pendingNotePointer: { note: DemoNote; pointerId: number; x: number; y: number; moved: boolean; dismissDetail: boolean } | undefined
 const noteLinkDrag = ref<{
@@ -125,6 +122,8 @@ const fadingEdgeNoteIds = computed(() => new Set([...unlinkingNoteIds.value, ...
 const mergingTargetId = ref('')
 const mergingGroupTitle = ref('')
 const draftInput = ref<HTMLInputElement>()
+const draftForm = ref<HTMLFormElement>()
+let draftViewportWidth = 0
 const graphElement = ref<HTMLElement>()
 const graphControls = ref<HTMLElement>()
 function getGraphUsableSize() {
@@ -426,7 +425,6 @@ function setAllTopicsExpanded(open: boolean) {
 function openDeleteAllConfirmation(scope: 'board' | 'archive' = 'board') {
   if (!loaded.value || cleanupRunning.value || wormholeOpen.value !== (scope === 'archive') || blackHoleActive.value || gathering.value || branchAnimating.value
     || (scope === 'archive' ? !archivedCount.value : !visibleTopics.value.length && !visibleStandaloneNotes.value.length)) return
-  createMenuOpen.value = false
   deleteScope.value = scope
   deleteAllDialog.value?.showModal()
 }
@@ -467,7 +465,6 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
   cleanupMode.value = mode
   cancelGather()
   stopPhysics()
-  createMenuOpen.value = false
   noteLinkDrag.value = undefined
   pendingNotePointer = undefined
   cleanupDissolvingIds.value = new Set()
@@ -618,11 +615,67 @@ function screenPoint(event?: MouseEvent): XYPosition {
 }
 
 function isMobileWorkspace() {
-  return window.matchMedia('(max-width: 1020px)').matches
+  return window.matchMedia('(max-width: 1020px), (pointer: coarse)').matches
 }
 
-async function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: MouseEvent) {
+function isMobileDraft() {
+  return isMobileWorkspace() || window.matchMedia('(pointer: coarse)').matches
+}
+
+function positionMobileDraft() {
+  if (!draft.value || !draftForm.value) return
+  const header = graphElement.value?.closest('.workspace')?.querySelector('.workspace-bar')
+  const style = header ? getComputedStyle(header) : undefined
+  const left = parseFloat(style?.paddingLeft ?? '12')
+  const right = parseFloat(style?.paddingRight ?? '12')
+  draftViewportWidth = document.documentElement.clientWidth
+  draftForm.value.style.display = ''
+  draftForm.value.style.removeProperty('--draft-available-height')
+  const formHeight = draftForm.value.offsetHeight
+  const visibleHeight = window.visualViewport?.height ?? window.innerHeight
+  const portrait = window.innerHeight > draftViewportWidth
+  const minTop = portrait && header ? header.getBoundingClientRect().bottom + 12
+    : Math.max(8, parseFloat(style?.paddingTop ?? '8') + 4)
+  draft.value.screen = {
+    x: (left + draftViewportWidth - right) / 2,
+    // Reserve the lower part for the keyboard before focusing. This places the
+    // form near the centre of the remaining area without a second jump when
+    // the keyboard animates in. Subsequent height changes only limit overflow.
+    y: minTop + Math.max(0, (visibleHeight * 0.64 - minTop - formHeight) / 2),
+  }
+  draftForm.value.style.left = `${draft.value.screen.x}px`
+  draftForm.value.style.top = `${draft.value.screen.y}px`
+}
+
+function updateDraftViewport() {
+  if (!draft.value || !draftForm.value || !isMobileDraft()) return
+  if (Math.abs(document.documentElement.clientWidth - draftViewportWidth) > 1) positionMobileDraft()
+  const visual = window.visualViewport
+  const bottom = visual ? visual.offsetTop + visual.height : window.innerHeight
+  draftForm.value.style.setProperty('--draft-available-height', `${Math.max(80, bottom - draft.value.screen.y - 12)}px`)
+}
+
+function focusDraftTitle() {
+  const input = draftInput.value
+  if (!draft.value || !input || !draftForm.value) return
+  // The form stays mounted so iOS focus is synchronous with the user's gesture.
+  // Waiting for Vue's nextTick here can suppress the software keyboard.
+  draftForm.value.style.display = ''
+  if (input.value !== draft.value.title) input.value = draft.value.title
+  input.focus({ preventScroll: true })
+}
+
+function updateDraftTitle(event: Event) {
+  if (draft.value) draft.value.title = (event.target as HTMLInputElement).value
+}
+
+function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: MouseEvent) {
   if (wormholeOpen.value || cleanupRunning.value) return
+  clearTimeout(reframeTimer)
+  cancelGather()
+  stopPhysics()
+  // Stop a pending camera transition at its current position before editing.
+  void flow.setViewport(flow.getViewport())
   mobilePanel.value = 'graph'
   const point = screenPoint(event)
   const graphBox = graphElement.value?.getBoundingClientRect()
@@ -631,9 +684,14 @@ async function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: Mou
     y: Math.max(12, Math.min(point.y, (graphBox?.height ?? 360) - 100)),
   }
   draft.value = { kind, topicId, title: '', screen, position: flow.screenToFlowCoordinate({ x: point.x + (graphBox?.left ?? 0), y: point.y + (graphBox?.top ?? 0) }) }
-  createMenuOpen.value = false
-  await nextTick()
-  ;(kind === 'note' ? draftNoteOption.value : draftTopicOption.value)?.focus()
+  if (isMobileDraft()) {
+    positionMobileDraft()
+    updateDraftViewport()
+  } else if (draftForm.value) {
+    draftForm.value.style.left = `${screen.x}px`
+    draftForm.value.style.top = `${screen.y}px`
+  }
+  focusDraftTitle()
 }
 
 function selectDraftKind(kind: 'topic' | 'note') {
@@ -657,20 +715,13 @@ function handleDraftKindKeydown(event: KeyboardEvent) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
   event.preventDefault()
   const kind = event.key === 'Home' || event.key === 'ArrowLeft' ? 'note' : 'topic'
-  selectDraftKind(kind)
-  void nextTick(() => (kind === 'note' ? draftNoteOption.value : draftTopicOption.value)?.focus())
+  setDraftKind(kind)
 }
 
-async function setDraftKind(kind: 'topic' | 'note') {
+function setDraftKind(kind: 'topic' | 'note') {
   if (!draft.value) return
   selectDraftKind(kind)
-  await nextTick()
-  draftInput.value?.focus()
-}
-
-function confirmDraftKind(kind: 'topic' | 'note') {
-  selectDraftKind(kind)
-  commitDraft()
+  focusDraftTitle()
 }
 
 function beginCreateNote(topicId?: string, event?: MouseEvent) {
@@ -696,8 +747,7 @@ function commitDraft() {
   const item = draft.value
   if (!item) return
   const title = item.title.trim()
-  if (!title && item.kind === 'topic') { draft.value = undefined; draftImage.value = undefined; return }
-  if (!title && item.kind === 'note' && !draftImage.value) { draft.value = undefined; return }
+  if (!title) { focusDraftTitle(); return }
   if (item.kind === 'topic') {
     const topic: DemoTopic = { id: crypto.randomUUID(), title, notes: [] }
     setNewTopicPosition(topic.id, { x: item.position.x - 58, y: item.position.y - 58 })
@@ -721,24 +771,19 @@ function commitDraft() {
     draftImage.value = undefined
   }
   draft.value = undefined
-}
-
-function handleDraftBlur(event: FocusEvent) {
-  if (!draft.value) return
-  if (event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest('.graph-create-draft')) return
-  if (draftImage.value) commitDraft()
-  else { draft.value = undefined; draftImage.value = undefined }
+  draftInput.value?.blur()
 }
 
 function cancelDraft() {
   if (!draft.value) return
   draft.value = undefined
   draftImage.value = undefined
+  draftInput.value?.blur()
 }
 
 function handleDraftOutsidePointer(event: PointerEvent) {
-  if (!draft.value || !isMobileWorkspace() || !(event.target instanceof Element)) return
-  if (event.target.closest('.graph-create-draft')) return
+  if (!draft.value || !(event.target instanceof Element)) return
+  if (draftForm.value && event.composedPath().includes(draftForm.value)) return
   cancelDraft()
 }
 
@@ -952,12 +997,16 @@ window.addEventListener('keydown', handleKeyboard, true)
 window.addEventListener('pointerdown', handleDraftOutsidePointer, true)
 window.addEventListener('paste', handlePaste)
 onMounted(() => {
+  window.addEventListener('resize', updateDraftViewport)
+  window.visualViewport?.addEventListener('resize', updateDraftViewport)
   window.addEventListener('blur', finishCameraMove)
   window.addEventListener('pointermove', updateNoteLinkDrag, true)
   window.addEventListener('pointerup', handleGraphPointerUp, true)
   window.addEventListener('pointercancel', cancelNoteLinkDrag, true)
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', updateDraftViewport)
+  window.visualViewport?.removeEventListener('resize', updateDraftViewport)
   window.removeEventListener('blur', finishCameraMove)
   window.removeEventListener('keydown', handleKeyboard, true)
   window.removeEventListener('pointerdown', handleDraftOutsidePointer, true)
@@ -1036,6 +1085,7 @@ function graphFitPadding() {
 let reframeTimer: ReturnType<typeof setTimeout> | undefined
 function reframeAfterResize() {
   if (!loaded.value || !dimensions.value.width || !dimensions.value.height) return
+  if (draft.value || document.activeElement?.matches('input, textarea, [contenteditable="true"]')) return
   if (blackHoleActive.value || cleanupRunning.value || branchAnimating.value || gathering.value) {
     reframeTimer = setTimeout(reframeAfterResize, 180)
     return
@@ -1043,10 +1093,12 @@ function reframeAfterResize() {
   stopPhysics()
   void fitView({ padding: graphFitPadding(), minZoom: zoomControlMin, maxZoom: 1.1, duration: 0 })
 }
-watch([() => dimensions.value.width, () => dimensions.value.height, loaded], () => {
+watch([() => dimensions.value.width, () => dimensions.value.height, loaded], ([width, , ready], [previousWidth, , previouslyReady]) => {
   clearTimeout(reframeTimer)
-  // Keyboard opening should resize panels without interrupting text editing.
-  if (document.activeElement?.matches('input, textarea, [contenteditable="true"]')) return
+  // Keyboard and browser bars change height only. Keep the user's camera on
+  // both opening and closing; reframe for initial load or a width/rotation change.
+  if (ready === previouslyReady && Math.abs(width - previousWidth) < 1) return
+  if (draft.value || document.activeElement?.matches('input, textarea, [contenteditable="true"]')) return
   reframeTimer = setTimeout(reframeAfterResize, 180)
 }, { flush: 'post' })
 onBeforeUnmount(() => clearTimeout(reframeTimer))
@@ -1392,20 +1444,21 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <div v-if="!shownTopics.length && !shownStandaloneNotes.length && !blackHoleActive" class="graph-empty">
           {{ wormholeOpen ? 'Здесь появятся завершённые группы и заметки' : 'Дважды нажмите на поле, чтобы создать заметку' }}
         </div>
-        <form v-if="draft" class="graph-create-draft" :style="{ left: `${draft.screen.x}px`, top: `${draft.screen.y}px` }"
+        <form ref="draftForm" v-show="draft" class="graph-create-draft" :style="draft ? { left: `${draft.screen.x}px`, top: `${draft.screen.y}px` } : undefined"
+          @pointerdown.stop @mousedown.stop @dblclick.stop
           @submit.prevent="commitDraft">
           <div class="draft-kind-switch" role="group" aria-label="Что создать" @keydown="handleDraftKindKeydown">
-            <button ref="draftNoteOption" type="button" class="draft-kind-option" :class="{ active: draft.kind === 'note' }"
-              :aria-pressed="draft.kind === 'note'" @keydown.enter.stop.prevent="confirmDraftKind('note')" @click="setDraftKind('note')">Заметка</button>
-            <button ref="draftTopicOption" type="button" class="draft-kind-option" :class="{ active: draft.kind === 'topic' }"
-              :aria-pressed="draft.kind === 'topic'" @keydown.enter.stop.prevent="confirmDraftKind('topic')" @click="setDraftKind('topic')">Группа</button>
+            <button type="button" class="draft-kind-option" :class="{ active: draft?.kind === 'note' }"
+              :aria-pressed="draft?.kind === 'note'" @pointerdown.prevent @mousedown.prevent @click="setDraftKind('note')">Заметка</button>
+            <button type="button" class="draft-kind-option" :class="{ active: draft?.kind === 'topic' }"
+              :aria-pressed="draft?.kind === 'topic'" @pointerdown.prevent @mousedown.prevent @click="setDraftKind('topic')">Группа</button>
           </div>
-          <div v-if="draft.kind === 'note' && draftImage" class="draft-image-preview">
+          <div v-if="draft?.kind === 'note' && draftImage" class="draft-image-preview">
             <img :src="draftImage" alt="Предпросмотр добавленного скриншота">
             <span>Скриншот добавлен. Введите название</span>
           </div>
-          <input ref="draftInput" v-model="draft.title" maxlength="180" placeholder="Название" aria-label="Название" @blur="handleDraftBlur">
-          <span class="draft-help">{{ draft.kind === 'note' ? (draftImage ? 'Enter — создать заметку · Esc — отменить' : 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить') : 'Enter — создать группу · Esc — отменить' }}</span>
+          <input ref="draftInput" :value="draft?.title ?? ''" @input="updateDraftTitle" maxlength="180" required enterkeyhint="done" placeholder="Название" aria-label="Название">
+          <span class="draft-help">{{ draft?.kind === 'note' ? (draftImage ? 'Enter — создать заметку · Esc — отменить' : 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить') : 'Enter — создать группу · Esc — отменить' }}</span>
         </form>
         <div ref="graphControls" class="graph-controls">
           <div class="graph-zoom-control">
@@ -1420,12 +1473,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           </div>
           <div class="graph-actions">
             <div v-if="!wormholeOpen" class="create-menu-wrap">
-              <button class="fit-button create-trigger" type="button" :aria-expanded="createMenuOpen" @click="createMenuOpen = !createMenuOpen">+ Создать</button>
-              <div v-if="createMenuOpen" class="create-menu">
-                <button type="button" @click="beginCreate('topic')">Группа <kbd>G</kbd></button>
-                <button type="button" @click="beginCreateNote()">Заметка <kbd>N</kbd></button>
-                <span>Двойной клик по полю — новая заметка. Ctrl+V — скриншот в выбранную группу или отдельную заметку.</span>
-              </div>
+              <button class="fit-button create-trigger" type="button" @click="beginCreateNote()">+ Создать</button>
             </div>
             <button v-if="shownTopics.length || shownStandaloneNotes.length" class="fit-button" @click="showWholeGraph">Весь граф</button>
             <button v-if="shownTopics.length || shownStandaloneNotes.length" class="fit-button gather-button" :disabled="gathering || branchAnimating" @click="gatherTopics" aria-label="Собрать темы">

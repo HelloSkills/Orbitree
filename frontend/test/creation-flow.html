@@ -1,0 +1,130 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Orbitree creation flow checks</title>
+<style>
+  body { margin: 12px; background: #282832; color: white; font: 13px system-ui; }
+  #screens { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+  h2 { font-size: 14px; } pre { white-space: pre-wrap; }
+  iframe { border: 0; transform: scale(.65); transform-origin: top left; }
+  .screen { overflow: hidden; }
+</style>
+<h1>Creation focus, keyboard resizing and dismissal</h1>
+<p>Same-origin browser checks. The keyboard is simulated by reducing the iframe height; software keyboard presentation must also be checked on a device.</p>
+<pre id="report">Measuring…</pre><div id="screens"></div>
+<script>
+  const cases = [
+    ['Telegram portrait', 402, 874, 62, true],
+    ['Telegram landscape', 874, 402, 0, true],
+    ['Android portrait', 360, 800, 24, true],
+    ['Browser portrait', 402, 720, 59, false],
+    ['Browser landscape', 874, 320, 0, false],
+    ['Desktop browser', 1280, 800, 0, false],
+  ]
+  const reports = []
+  // Focus is shared by the browser. Run frames sequentially so one scenario
+  // cannot steal focus while another is checking its title field.
+  let running = Promise.resolve()
+  const settle = () => new Promise(resolve => setTimeout(resolve, 250))
+  for (const [name, width, height, top, telegram] of cases) {
+    const section = document.createElement('section')
+    section.innerHTML = `<h2>${name} ${width}×${height}</h2>`
+    const box = document.createElement('div')
+    box.className = 'screen'
+    box.style.cssText = `width:${width * .65}px;height:${height * .65}px`
+    const frame = document.createElement('iframe')
+    frame.width = width; frame.height = height; frame.src = '/'
+    box.append(frame); section.append(box); document.querySelector('#screens').append(section)
+    frame.onload = () => { running = running.then(async () => {
+      try {
+        const doc = frame.contentDocument, win = frame.contentWindow
+        const root = doc.documentElement
+        root.dataset.telegramApp = String(telegram)
+        root.dataset.telegramFullscreen = String(telegram)
+        root.style.setProperty('--tg-safe-area-inset-top', `${top}px`)
+        root.style.setProperty('--tg-content-safe-area-inset-top', telegram ? '48px' : '0px')
+        await doc.fonts.ready
+        await settle()
+        const form = doc.querySelector('.graph-create-draft')
+        const input = form.querySelector('input')
+        const options = [...form.querySelectorAll('.draft-kind-option')]
+        const shown = () => win.getComputedStyle(form).display !== 'none'
+        const pointer = element => element.dispatchEvent(new win.PointerEvent('pointerdown', {
+          bubbles: true, cancelable: true, composed: true, pointerType: 'touch', button: 0,
+        }))
+        const checks = { name }
+        const zoom = doc.querySelector('.graph-zoom-control input')
+        zoom.value = '25'
+        zoom.dispatchEvent(new win.Event('input', { bubbles: true }))
+        await settle()
+        const camera = () => doc.querySelector('.vue-flow__transformationpane').style.transform
+        const originalCamera = camera()
+        checks.cameraTransformMeasured = originalCamera.includes('scale(')
+        doc.querySelector('.create-trigger').click()
+        // No await: iOS needs focus to occur within the initiating gesture.
+        checks.immediateInputFocus = doc.activeElement === input && shown()
+        await settle()
+        checks.defaultNote = options[0].getAttribute('aria-pressed') === 'true'
+        input.value = 'Draft title'
+        input.dispatchEvent(new win.Event('input', { bubbles: true }))
+        const original = form.getBoundingClientRect()
+        checks.openKeepsCamera = camera() === originalCamera
+        if (height > width) checks.formBelowHeader = original.top >= doc.querySelector('.workspace-bar').getBoundingClientRect().bottom + 12
+        checks.switchesKeepFocus = true
+        checks.switchesKeepTitle = true
+        checks.switchesKeepPosition = true
+        for (const option of [options[1], options[0], options[1], options[0]]) {
+          pointer(option); option.click()
+          await settle()
+          const current = form.getBoundingClientRect()
+          checks.switchesKeepFocus &&= shown() && doc.activeElement === input
+          checks.switchesKeepTitle &&= input.value === 'Draft title'
+          checks.switchesKeepPosition &&= Math.abs(current.top - original.top) < 1
+            && Math.abs(current.left - original.left) < 1 && Math.abs(current.height - original.height) < 1
+        }
+        // Reproduce a blur with no relatedTarget, as mobile browsers may emit
+        // when tapping a type option or dismissing the keyboard.
+        input.blur()
+        await settle()
+        checks.blurDoesNotDismiss = shown()
+        pointer(options[1]); options[1].click()
+        await settle()
+        checks.refocusAfterBlur = shown() && doc.activeElement === input
+        if (width <= 1020) {
+          frame.height = height > width ? Math.max(width + 30, height - 280) : Math.max(180, height - 160)
+          await settle()
+          const current = form.getBoundingClientRect()
+          checks.keyboardDoesNotMoveForm = shown() && Math.abs(current.top - original.top) < 1
+            && Math.abs(current.left - original.left) < 1
+          checks.keyboardKeepsCamera = camera() === originalCamera
+          pointer(options[0]); options[0].click()
+          await settle()
+          checks.switchWithKeyboard = shown() && doc.activeElement === input && input.value === 'Draft title'
+        }
+        pointer(doc.querySelector('.workspace-bar'))
+        await settle()
+        checks.outsideDismisses = !shown()
+        frame.height = height
+        await settle()
+        checks.keyboardClosingKeepsCamera = camera() === originalCamera
+        const pane = doc.querySelector('.vue-flow__pane'), paneBox = pane.getBoundingClientRect()
+        pane.dispatchEvent(new win.MouseEvent('dblclick', { bubbles: true,
+          clientX: paneBox.left + 24, clientY: paneBox.top + 24,
+        }))
+        checks.doubleTapFocus = shown() && doc.activeElement === input
+        await settle()
+        checks.doubleTapDefaultNote = options[0].getAttribute('aria-pressed') === 'true'
+        form.dispatchEvent(new win.SubmitEvent('submit', { bubbles: true, cancelable: true }))
+        await settle()
+        checks.blankNameStaysOpen = shown() && doc.activeElement === input
+        pointer(doc.querySelector('.workspace-bar'))
+        await settle()
+        checks.doubleTapOutsideDismisses = !shown()
+        // Leave the form open for visual inspection.
+        doc.querySelector('.create-trigger').click()
+        reports.push(checks)
+      } catch (error) { reports.push({ name, error: String(error) }) }
+      document.querySelector('#report').textContent = reports.map(result => JSON.stringify(result)).join('\n')
+      document.querySelector('#report').dataset.complete = String(reports.length === cases.length)
+    }) }
+  }
+</script>
