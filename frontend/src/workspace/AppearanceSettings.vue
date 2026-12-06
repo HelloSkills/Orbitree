@@ -14,6 +14,8 @@ defineProps<{
   magneticField: boolean
   infiniteCanvas: boolean
   blackHoleEnabled: boolean
+  orbitEnabled: boolean
+  orbitAvailable: boolean
 }>()
 const emit = defineEmits<{
   theme: [AppearanceTheme]; palette: [AppearancePalette]; background: [AppearanceBackground]
@@ -23,6 +25,7 @@ const emit = defineEmits<{
   magneticField: [boolean]
   infiniteCanvas: [boolean]
   blackHoleEnabled: [boolean]
+  orbitEnabled: [boolean]
 }>()
 const open = ref(false)
 const container = ref<HTMLDivElement>()
@@ -54,6 +57,10 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOutside, true
     <Teleport defer to=".workspace-grid">
     <DrawerPanel :open="open" side="right" :stacked="overDetail" id="orbitree-appearance"
       class="appearance-menu" @keydown.esc.stop="close">
+      <label v-if="orbitAvailable" class="appearance-toggle orbit-setting">
+        <input type="checkbox" :checked="orbitEnabled" @change="emit('orbitEnabled', ($event.currentTarget as HTMLInputElement).checked)">
+        <span>Орбита <span class="appearance-toggle-hint">Пять закрепов вне сборки и очистки</span></span>
+      </label>
       <div class="appearance-title">Тема</div>
       <div class="appearance-modes">
         <button type="button" :aria-pressed="theme === 'light'" @click="emit('theme', 'light')">Светлая</button>
@@ -113,7 +120,7 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOutside, true
         <input type="checkbox" :checked="magneticField" @change="emit('magneticField', ($event.currentTarget as HTMLInputElement).checked)">
         <span>Магнитное поле</span>
       </label>
-      <label class="appearance-toggle">
+      <label v-if="false" class="appearance-toggle">
         <input type="checkbox" :checked="blackHoleEnabled" @change="emit('blackHoleEnabled', ($event.currentTarget as HTMLInputElement).checked)">
         <span>Чёрная дыра <span class="appearance-toggle-hint">удерживай колёсико</span></span>
       </label>

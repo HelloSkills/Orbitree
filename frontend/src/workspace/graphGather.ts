@@ -1,4 +1,5 @@
 import type { ViewportTransform, XYPosition } from '@vue-flow/core'
+import { graphZoomMin } from './graphZoom'
 
 export interface GatherNode {
   id: string
@@ -13,7 +14,7 @@ export function frameGather(nodes: GatherNode[], at: 'start' | 'end', width: num
   const top = Math.min(...nodes.map(node => node[at].y))
   const right = Math.max(...nodes.map(node => node[at].x + node.width))
   const bottom = Math.max(...nodes.map(node => node[at].y + node.height))
-  const zoom = Math.max(0.1, Math.min(maxZoom, width * 0.75 / Math.max(1, right - left), height * 0.72 / Math.max(1, bottom - top)))
+  const zoom = Math.max(graphZoomMin, Math.min(maxZoom, width * 0.75 / Math.max(1, right - left), height * 0.72 / Math.max(1, bottom - top)))
   return { x: width / 2 - ((left + right) / 2) * zoom, y: height / 2 - ((top + bottom) / 2) * zoom, zoom }
 }
 

@@ -1,3 +1,4 @@
+import { graphZoomMin } from './graphZoom'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch, type Ref } from 'vue'
 import { useVueFlow, type Edge, type Node, type ViewportTransform, type XYPosition } from '@vue-flow/core'
 import { gsap } from 'gsap'
@@ -41,6 +42,7 @@ export function useWorkspaceGraph(
   visibleStandaloneNotes: Readonly<Ref<DemoNote[]>> = computed(() => standaloneNotes),
   gatherOrder: Readonly<Ref<readonly string[]>> = computed(() => []),
   getCanvasSize?: () => { width: number; height: number } | undefined,
+  isolatedIds: Readonly<Ref<ReadonlySet<string>>> = computed(() => new Set<string>()),
 ) {
   const flow = useVueFlow('orbitree-workspace')
   const expanded = reactive(new Set(['cards']))
@@ -156,7 +158,7 @@ export function useWorkspaceGraph(
   }
 
   function animateNoteLink(noteId: string, topicId: string, onComplete: () => void) {
-    const topic = topics.find(item => item.id === topicId)
+    const topic = visibleTopics.value.find(item => item.id === topicId)
     const node = flow.findNode(noteId)
     if (!topic || !node) { onComplete(); return }
     cancelGather()
@@ -430,6 +432,7 @@ export function useWorkspaceGraph(
   function physicsBoxes(draggedId?: string) {
     const animatingNotes = new Set(topics.filter(item => tweens.has(item.id)).flatMap(item => item.notes.map(note => note.id)))
     return nodes.value
+      .filter(item => !isolatedIds.value.has(item.id))
       .filter(item => !animatingNotes.has(item.id) || item.id === draggedId)
       .map(item => ({ ...nodeBox(flow.findNode(item.id) ?? item), group: nodeGroup(item.id) }))
   }
@@ -503,7 +506,7 @@ export function useWorkspaceGraph(
       return node ? [nodeBox(node)] : []
     })
     const bundles = visibleTopics.value
-      .filter(other => other.id !== topic.id)
+      .filter(other => other.id !== topic.id && !isolatedIds.value.has(other.id))
       .map(other => ({ topic: other, boxes: bundleBoxes([other.id, ...(expanded.has(other.id) ? other.notes.map(note => note.id) : [])]) }))
       .filter(bundle => bundle.boxes.length)
     for (const note of visibleStandaloneNotes.value) {
@@ -611,7 +614,7 @@ export function useWorkspaceGraph(
     if (screenLeft >= margin.left && screenRight <= width - margin.right
       && screenTop >= margin.top && screenBottom <= height - margin.bottom) return undefined
 
-    const zoom = Math.max(0.2, Math.min(
+    const zoom = Math.max(graphZoomMin, Math.min(
       cameraStart.zoom,
       (width - margin.left - margin.right) / Math.max(1, right - left),
       (height - margin.top - margin.bottom) / Math.max(1, bottom - top),
@@ -796,7 +799,7 @@ export function useWorkspaceGraph(
     cancelGather()
     stopPhysics()
     draggingId.value = node.id
-    const topic = topics.find(item => item.id === node.id || item.notes.some(note => note.id === node.id))
+    const topic = visibleTopics.value.find(item => item.id === node.id || item.notes.some(note => note.id === node.id))
     if (topic && expanded.has(topic.id)) {
       if (tweens.has(topic.id) || branchReservations.has(topic.id)) cancelBranch(topic)
       for (const note of topic.notes) {
@@ -828,7 +831,7 @@ export function useWorkspaceGraph(
   }
 
   function toggleTopic(id: string) {
-    const topic = topics.find(item => item.id === id)
+    const topic = visibleTopics.value.find(item => item.id === id)
     if (!topic || pendingBranchTopics.has(id)) return
     const open = !expanded.has(id)
     if (open) expanded.add(id)
@@ -855,7 +858,7 @@ export function useWorkspaceGraph(
   }
 
   function animateNewNote(topicId: string, noteId: string) {
-    const topic = topics.find(item => item.id === topicId)
+    const topic = visibleTopics.value.find(item => item.id === topicId)
     if (!topic) return
     if (!expanded.has(topicId)) { toggleTopic(topicId); return }
     // Reserve the new child before the data watcher can render it at full opacity.
@@ -877,7 +880,7 @@ export function useWorkspaceGraph(
   }
 
   function noteTarget(id: string) {
-    const topic = topics.find(item => item.notes.some(note => note.id === id))
+    const topic = visibleTopics.value.find(item => item.notes.some(note => note.id === id))
     const index = topic?.notes.findIndex(note => note.id === id) ?? -1
     return topic && index >= 0 ? notePosition(topic, topic.notes[index], index) : undefined
   }
@@ -900,7 +903,7 @@ export function useWorkspaceGraph(
     cancelGather()
     stopPhysics()
     if (branchAnimating.value || draggingId.value) return
-    for (const topic of visibleTopics.value) {
+    for (const topic of visibleTopics.value.filter(item => !isolatedIds.value.has(item.id))) {
       if (!expanded.has(topic.id)) continue
       expanded.delete(topic.id)
       queueBranch(topic, false, { fitCamera: false, duration: 0.25 })
@@ -908,12 +911,13 @@ export function useWorkspaceGraph(
     await branchQueue
     const revision = gatherRevision
     const { width, height } = getCanvasSize?.() ?? flow.dimensions.value
-    const groups = visibleTopics.value
-    const standalone = visibleStandaloneNotes.value
+    const groups = visibleTopics.value.filter(topic => !isolatedIds.value.has(topic.id))
+      .map(topic => topic.notes.some(note => isolatedIds.value.has(note.id)) ? { ...topic, notes: topic.notes.filter(note => !isolatedIds.value.has(note.id)) } : topic)
+    const standalone = visibleStandaloneNotes.value.filter(note => !isolatedIds.value.has(note.id))
     if (!width || !height || (!groups.length && !standalone.length) || draggingId.value) return
     gathering.value = true
 
-    const kept = new Set<string>()
+    const kept = new Set<string>(nodes.value.filter(node => isolatedIds.value.has(node.id)).map(node => node.id))
     for (const topic of groups) {
       cancelBranch(topic)
       kept.add(topic.id)

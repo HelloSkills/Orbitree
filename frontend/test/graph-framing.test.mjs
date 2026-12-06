@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { frameGather } from '../src/workspace/graphGather.ts'
+import { registerHooks } from 'node:module'
+
+const hooks = registerHooks({ resolve(specifier, context, next) {
+  if (context.parentURL?.endsWith('.ts') && /^\.\/[^.]+$/.test(specifier)) return next(specifier + '.ts', context)
+  return next(specifier, context)
+} })
+const { frameGather } = await import('../src/workspace/graphGather.ts')
+hooks.deregister()
 
 // Representative usable canvases after device/Telegram insets and toolbars.
 // The same wide graph must fit even when rotation removes most of the height.

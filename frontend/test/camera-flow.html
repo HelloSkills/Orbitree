@@ -1,0 +1,99 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Orbitree orbit checks</title>
+<style>body{margin:12px;background:#282832;color:white;font:13px system-ui}iframe{width:1280px;height:900px;border:0;transform:scale(.8);transform-origin:top left}pre{white-space:pre-wrap}</style>
+<h1>Desktop orbit: isolated workspace</h1><pre id="report">Preparing…</pre><div id="screen"></div>
+<script type="module">
+const report = document.querySelector('#report')
+const checks = {}
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
+const namespace = 'orbit-ui-check-'
+async function writeSeed() {
+  localStorage.setItem(namespace + 'orbitree:wormhole:browser', '[]')
+  await new Promise((resolve, reject) => {
+    const request = indexedDB.open(namespace + 'orbitree-workspaces', 1)
+    request.onupgradeneeded = () => request.result.createObjectStore('workspaces')
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      const db = request.result, transaction = db.transaction('workspaces', 'readwrite')
+      transaction.objectStore('workspaces').put({
+        topics: [
+          { id: 'cards', title: 'Группа с заметками', notes: [{ id: 'child-a', title: 'Важная заметка', text: '' }, { id: 'child-b', title: 'Обычная заметка', text: '' }] },
+          { id: 'orbit-group', title: 'Важная группа', notes: [{ id: 'inside-pin', title: 'Внутри закрепа', text: '' }] },
+          { id: 'cleanup-group', title: 'Группа для очистки', notes: [{ id: 'cleanup-note', title: 'Готово', text: '' }] },
+        ],
+        standaloneNotes: [{ id: 'orbit-note', title: 'Отдельный закреп', text: '' }, { id: 'cleanup-solo', title: 'Можно очистить', text: '' }],
+        completed: ['child-a', 'child-b', 'inside-pin', 'cleanup-note', 'orbit-note', 'cleanup-solo'],
+        orbitSlots: [null, null, null, null, null], positions: {}, savedAt: Date.now(),
+      }, 'user:browser')
+      transaction.oncomplete = () => { db.close(); resolve() }
+      transaction.onerror = () => reject(transaction.error)
+    }
+  })
+}
+function isolateStorage() {
+  const prefix = 'orbit-ui-check-'
+  const open = indexedDB.open.bind(indexedDB)
+  indexedDB.open = (name, version) => version === undefined ? open(prefix + name) : open(prefix + name, version)
+  const get = Storage.prototype.getItem, set = Storage.prototype.setItem
+  Storage.prototype.getItem = function(key) {
+    if (key === 'orbitree:appearance') return JSON.stringify({ orbitEnabled: true, magneticField: false, breathing: false, blackHoleEnabled: true })
+    return get.call(this, prefix + key)
+  }
+  Storage.prototype.setItem = function(key, value) { set.call(this, prefix + key, value) }
+}
+await writeSeed()
+const html = await (await fetch('/')).text()
+const isolatedHtml = html.replace('<head>', '<head><script>' + `(${isolateStorage.toString()})()` + '<\/script>')
+const frame = document.createElement('iframe')
+frame.width = 1280; frame.height = 900
+document.querySelector('#screen').append(frame)
+async function load() {
+  const done = new Promise(resolve => frame.onload = resolve)
+  frame.srcdoc = isolatedHtml
+  await done; await pause(900)
+}
+const show = () => report.textContent = JSON.stringify(checks, null, 2)
+async function until(test, message) {
+  for (let attempt = 0; attempt < 150; attempt++) {
+    if (test()) return
+    await pause(100)
+  }
+  throw new Error(message)
+}
+try {
+  await load()
+  const doc = frame.contentDocument, win = frame.contentWindow
+  const pane = doc.querySelector('.vue-flow__pane')
+  const graph = doc.querySelector('.vue-flow')
+  const slider = doc.querySelector('.graph-zoom-control input')
+  function camera() {
+    const stars = win.getComputedStyle(doc.querySelector('.graph-starfield'))
+    const bg = doc.querySelector('.graph-background')
+    const margin = -parseFloat(bg.style.left || bg.style.inset)
+    const tile = stars.backgroundSize.split(',')[0].split(' ').map(Number.parseFloat)
+    const offset = stars.backgroundPosition.split(',')[0].split(' ').map(Number.parseFloat)
+    const m = new win.DOMMatrix(win.getComputedStyle(doc.querySelector('.vue-flow__transformationpane')).transform)
+    return { x: m.e, y: m.f, zoom: m.a, centerX: (graph.clientWidth / 2 - m.e) / m.a, centerY: (graph.clientHeight / 2 - m.f) / m.a,
+      textureX: (graph.clientWidth / 2 + margin - offset[0]) / tile[0], textureY: (graph.clientHeight / 2 + margin - offset[1]) / tile[1] }
+  }
+  function scale(value) { slider.value=value; slider.dispatchEvent(new win.Event('input',{bubbles:true})) }
+  async function pan(dx,dy) {
+    pane.dispatchEvent(new win.MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0,buttons:1,view:win,clientX:600,clientY:400}))
+    win.dispatchEvent(new win.MouseEvent('mousemove',{bubbles:true,cancelable:true,buttons:1,view:win,clientX:600+dx,clientY:400+dy}))
+    win.dispatchEvent(new win.MouseEvent('mouseup',{bubbles:true,cancelable:true,button:0,view:win,clientX:600+dx,clientY:400+dy}))
+    await pause(100)
+  }
+  for (const [direction, dx] of [['right',10000],['left',-20000]]) {
+    scale(70); await pause(100); await pan(dx,4000)
+    const before = camera()
+    scale(0); await pause(100)
+    const after = camera()
+    for (let i=0;i<5;i++) graph.dispatchEvent(new win.WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:1000}))
+    await pause(100)
+    checks[direction + 'ZoomFloor'] = Math.abs(camera().zoom-.26)<.00001
+    checks[direction] = {before,after,centerStable:Math.hypot(before.centerX-after.centerX,before.centerY-after.centerY) < .2, starsStable:Math.hypot(before.textureX-after.textureX,before.textureY-after.textureY) < .001}
+  }
+} catch(error) { checks.error=String(error) }
+show(); report.dataset.complete='true'
+</script>

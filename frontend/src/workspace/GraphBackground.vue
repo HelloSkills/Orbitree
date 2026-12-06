@@ -26,9 +26,9 @@ const translation = computed(() => {
 })
 const spaceStyle = computed(() => {
   const { x, y, zoom } = origin.value
-  // Below the former camera minimum, shrinking the repeating raster makes
-  // subpixel stars alias into a regular pattern. Keep its density bounded.
-  const starZoom = Math.max(0.45, zoom)
+  // Stars must use the same scale as their camera offset at every zoom level.
+  // Clamping only their size makes the texture slide sideways below that scale.
+  const starZoom = zoom
   // Fixed world dimensions: camera zoom scales the entire glow consistently.
   // Viewport-dependent caps would change its shape and shift its bright center.
   const nebulaWidth = 8000 * zoom

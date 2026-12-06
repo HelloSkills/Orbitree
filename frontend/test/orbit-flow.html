@@ -1,0 +1,121 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Orbitree orbit checks</title>
+<style>body{margin:12px;background:#282832;color:white;font:13px system-ui}iframe{width:1280px;height:900px;border:0;transform:scale(.8);transform-origin:top left}pre{white-space:pre-wrap}</style>
+<h1>Desktop orbit: isolated workspace</h1><pre id="report">Preparing…</pre><div id="screen"></div>
+<script type="module">
+const report = document.querySelector('#report')
+const checks = {}
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
+const namespace = 'orbit-ui-check-'
+async function writeSeed() {
+  localStorage.setItem(namespace + 'orbitree:wormhole:browser', '[]')
+  await new Promise((resolve, reject) => {
+    const request = indexedDB.open(namespace + 'orbitree-workspaces', 1)
+    request.onupgradeneeded = () => request.result.createObjectStore('workspaces')
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      const db = request.result, transaction = db.transaction('workspaces', 'readwrite')
+      transaction.objectStore('workspaces').put({
+        topics: [
+          { id: 'cards', title: 'Группа с заметками', notes: [{ id: 'child-a', title: 'Важная заметка', text: '' }, { id: 'child-b', title: 'Обычная заметка', text: '' }] },
+          { id: 'orbit-group', title: 'Важная группа', notes: [{ id: 'inside-pin', title: 'Внутри закрепа', text: '' }] },
+          { id: 'cleanup-group', title: 'Группа для очистки', notes: [{ id: 'cleanup-note', title: 'Готово', text: '' }] },
+        ],
+        standaloneNotes: [{ id: 'orbit-note', title: 'Отдельный закреп', text: '' }, { id: 'cleanup-solo', title: 'Можно очистить', text: '' }],
+        completed: ['child-a', 'child-b', 'inside-pin', 'cleanup-note', 'orbit-note', 'cleanup-solo'],
+        orbitSlots: [null, null, null, null, null], positions: {}, savedAt: Date.now(),
+      }, 'user:browser')
+      transaction.oncomplete = () => { db.close(); resolve() }
+      transaction.onerror = () => reject(transaction.error)
+    }
+  })
+}
+function isolateStorage() {
+  const prefix = 'orbit-ui-check-'
+  const open = indexedDB.open.bind(indexedDB)
+  indexedDB.open = (name, version) => version === undefined ? open(prefix + name) : open(prefix + name, version)
+  const get = Storage.prototype.getItem, set = Storage.prototype.setItem
+  Storage.prototype.getItem = function(key) {
+    if (key === 'orbitree:appearance') return JSON.stringify({ orbitEnabled: true, magneticField: false, breathing: false, blackHoleEnabled: true })
+    return get.call(this, prefix + key)
+  }
+  Storage.prototype.setItem = function(key, value) { set.call(this, prefix + key, value) }
+}
+await writeSeed()
+const html = await (await fetch('/')).text()
+const isolatedHtml = html.replace('<head>', '<head><script>' + `(${isolateStorage.toString()})()` + '<\/script>')
+const frame = document.createElement('iframe')
+frame.width = 1280; frame.height = 900
+document.querySelector('#screen').append(frame)
+async function load() {
+  const done = new Promise(resolve => frame.onload = resolve)
+  frame.srcdoc = isolatedHtml
+  await done; await pause(900)
+}
+const show = () => report.textContent = JSON.stringify(checks, null, 2)
+async function until(test, message) {
+  for (let attempt = 0; attempt < 150; attempt++) {
+    if (test()) return
+    await pause(100)
+  }
+  throw new Error(message)
+}
+try {
+  await load()
+  let doc = frame.contentDocument, win = frame.contentWindow
+  const card = id => doc.querySelector(`[data-orbit-id="${id}"]`)
+  const node = id => doc.querySelector(`.vue-flow__node[data-id="${id}"]`)
+  async function dragToSlot(id, slot) {
+    const source = node(id), target = doc.querySelector(`[data-orbit-slot="${slot}"]`)
+    if (!source || !target) throw new Error('Missing graph source/slot: ' + id)
+    const from = source.getBoundingClientRect(), to = target.getBoundingClientRect()
+    const x = from.left + from.width / 2, y = from.top + from.height / 2
+    const endX = to.left + to.width / 2, endY = to.top + to.height / 2
+    source.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true, composed: true, button: 0, pointerId: 1, clientX: x, clientY: y }))
+    source.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, buttons: 1, view: win, clientX: x, clientY: y }))
+    for (let step = 1; step <= 16; step++) {
+      win.dispatchEvent(new win.MouseEvent('mousemove', { bubbles: true, cancelable: true, buttons: 1, view: win,
+        clientX: x + (endX - x) * step / 16, clientY: y + (endY - y) * step / 16 }))
+      await pause(16)
+      if (step === 8) checks.dragLightsOrbit = doc.querySelector('.orbit-dock').classList.contains('orbit-active')
+    }
+    win.dispatchEvent(new win.MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0, view: win, clientX: endX, clientY: endY }))
+    await pause(350)
+  }
+  checks.fiveSlots = doc.querySelectorAll('[data-orbit-slot]').length === 5
+  checks.arcAtLeft = doc.querySelector('.orbit-dock').getBoundingClientRect().left < 1
+  await dragToSlot('orbit-note', 0)
+  checks.notePins = Boolean(card('orbit-note')) && !node('orbit-note')
+  await dragToSlot('orbit-group', 1)
+  checks.groupPins = Boolean(card('orbit-group')) && !node('orbit-group')
+  if (!checks.notePins || !checks.groupPins) throw new Error('Graph drops did not attach')
+  card('orbit-note').dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+  await pause(100)
+  checks.swapKeepsBoth = doc.querySelector('[data-orbit-slot="0"] [data-orbit-id]')?.dataset.orbitId === 'orbit-group'
+    && doc.querySelector('[data-orbit-slot="1"] [data-orbit-id]')?.dataset.orbitId === 'orbit-note'
+  await dragToSlot('child-a', 2)
+  checks.childNotePins = Boolean(card('child-a')) && !node('child-a') && Boolean(node('child-b'))
+  doc.querySelector('.gather-button').click()
+  await until(() => !doc.querySelector('.gather-button').disabled, 'Gather did not finish')
+  checks.gatherPreservesPins = Boolean(card('orbit-group')) && Boolean(card('orbit-note')) && !node('orbit-group') && !node('orbit-note')
+  await until(() => !doc.querySelector('.graph-actions .cleanup-button').disabled, 'Cleanup is disabled')
+  doc.querySelector('.graph-actions .cleanup-button').click()
+  await until(() => !node('cleanup-solo') && !node('cleanup-group'), 'Ordinary items did not clear')
+  checks.cleanupPreservesPins = Boolean(card('orbit-group')) && Boolean(card('orbit-note')) && Boolean(card('child-a'))
+  checks.cleanupRemovesOrdinary = !node('cleanup-solo') && !node('cleanup-group')
+  await pause(600); await load(); doc = frame.contentDocument; win = frame.contentWindow
+  checks.pinsPersistReload = Boolean(card('orbit-group')) && Boolean(card('orbit-note'))
+  doc.querySelector('.appearance-trigger').click(); await pause(350)
+  checks.orbitToggleNearTop = Boolean(doc.querySelector('.orbit-setting input'))
+  checks.blackHoleHidden = ![...doc.querySelectorAll('.appearance-toggle')].some(element => element.textContent.includes('Чёрная дыра') && win.getComputedStyle(element).display !== 'none')
+  doc.querySelector('.appearance-trigger').click()
+  card('orbit-note').querySelector('.orbit-release').click(); await pause(350)
+  checks.releaseRestoresGraph = !card('orbit-note') && Boolean(node('orbit-note'))
+  frame.width = 402; frame.height = 874; frame.style.width = '402px'; frame.style.height = '874px'; await pause(500)
+  checks.noOrbitOnMobile = !doc.querySelector('.orbit-dock')
+  frame.width = 1280; frame.height = 900; frame.style.width = '1280px'; frame.style.height = '900px'; await pause(500)
+  checks.desktopOrbitReturns = Boolean(card('orbit-group'))
+} catch (error) { checks.error = String(error) }
+show(); report.dataset.complete = 'true'
+</script>

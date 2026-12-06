@@ -2,6 +2,7 @@ import { onBeforeUnmount, reactive, ref, watch } from 'vue'
 import type { XYPosition } from '@vue-flow/core'
 import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
 import type { TreePreferences } from './useTreeOrder'
+import { normalizeOrbitSlots, type OrbitSlots } from './orbit'
 
 interface WorkspaceData {
   topics: DemoTopic[]
@@ -10,6 +11,7 @@ interface WorkspaceData {
   positions?: Record<string, XYPosition>
   savedAt: number
   treePreferences?: TreePreferences
+  orbitSlots?: OrbitSlots
 }
 
 function storage(key: string, mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest): Promise<unknown> {
@@ -34,6 +36,7 @@ export function useWorkspaceData(userId?: number, initData?: string) {
   const savedPositions = ref<Record<string, XYPosition>>({})
   const saveError = ref('')
   const loaded = ref(false)
+  const orbitSlots = ref<OrbitSlots>(normalizeOrbitSlots(undefined))
   const treePreferences = ref<TreePreferences>({ pinned: [], order: {} })
   let ready = false
   let remoteTimer: ReturnType<typeof setTimeout> | undefined
@@ -41,6 +44,7 @@ export function useWorkspaceData(userId?: number, initData?: string) {
   let remoteQueue = Promise.resolve()
 
   function apply(data: WorkspaceData) {
+    orbitSlots.value = normalizeOrbitSlots(data.orbitSlots)
     treePreferences.value = { pinned: data.treePreferences?.pinned ?? [], order: data.treePreferences?.order ?? {} }
     savedPositions.value = data.positions ?? {}
     if (Array.isArray(data.topics)) topics.splice(0, topics.length, ...data.topics)
@@ -99,13 +103,14 @@ export function useWorkspaceData(userId?: number, initData?: string) {
     else if (remoteResult.status === 'rejected' && initData) saveError.value = 'Сервер временно недоступен. Данные сохранены на устройстве.'
   })
 
-  watch([topics, standaloneNotes, completed, savedPositions, treePreferences], () => {
+  watch([topics, standaloneNotes, completed, savedPositions, treePreferences, orbitSlots], () => {
     if (!ready) return
     const snapshot: WorkspaceData = {
       topics: JSON.parse(JSON.stringify(topics)) as DemoTopic[], completed: [...completed],
       standaloneNotes: JSON.parse(JSON.stringify(standaloneNotes)) as DemoNote[],
       positions: JSON.parse(JSON.stringify(savedPositions.value)) as Record<string, XYPosition>,
       savedAt: Date.now(),
+      orbitSlots: normalizeOrbitSlots(orbitSlots.value),
       treePreferences: JSON.parse(JSON.stringify(treePreferences.value)) as TreePreferences,
     }
     void storage(key, 'readwrite', store => store.put(snapshot, key)).then(() => { saveError.value = '' })
@@ -118,5 +123,5 @@ export function useWorkspaceData(userId?: number, initData?: string) {
     if (latest) writeRemote(latest)
   })
 
-  return { completed, savedPositions, saveError, loaded, treePreferences }
+  return { completed, savedPositions, saveError, loaded, treePreferences, orbitSlots }
 }

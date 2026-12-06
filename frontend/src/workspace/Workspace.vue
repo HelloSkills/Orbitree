@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Handle, Position, VueFlow, type CoordinateExtent, type FlowEvents, type TransitionOptions, type ViewportTransform, type XYPosition } from '@vue-flow/core'
 import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
+import { graphZoomMin } from './graphZoom'
 import { useWorkspaceData } from './useWorkspaceData'
 import AppearanceSettings from './AppearanceSettings.vue'
 import DrawerPanel from './DrawerPanel.vue'
@@ -11,6 +12,8 @@ import AutoGrowTextarea from './AutoGrowTextarea.vue'
 import NoteLinks from './NoteLinks.vue'
 import LinkAnimation from './LinkAnimation.vue'
 import BlackHole from './BlackHole.vue'
+import OrbitDock from './OrbitDock.vue'
+import { normalizeOrbitSlots, placeInOrbit, type OrbitItem } from './orbit'
 import TreeNoteRow from './TreeNoteRow.vue'
 import TreePin from './TreePin.vue'
 import { useTreeOrder } from './useTreeOrder'
@@ -34,6 +37,7 @@ const {
   theme, palette, background, error, chainAnimation, edgeSpeed, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed, breathing, breathingStrength,
   magneticField, infiniteCanvas, setInfiniteCanvas, setTheme, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
   setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled, setBlackHoleEnabled,
+  orbitEnabled, setOrbitEnabled,
 } = useAppearance()
 const edgeAnimationDuration = computed(() => {
   const slowDuration = 6
@@ -49,7 +53,25 @@ const gridColor = computed(() => {
   } as const)[palette.value]
 })
 
-const { completed, savedPositions, saveError, loaded, treePreferences } = useWorkspaceData(props.userId, props.initData)
+const { completed, savedPositions, saveError, loaded, treePreferences, orbitSlots } = useWorkspaceData(props.userId, props.initData)
+const orbitIds = computed(() => new Set(orbitSlots.value.filter((id): id is string => Boolean(id))))
+const orbitProtectedIds = computed(() => new Set([
+  ...orbitIds.value,
+  ...topics.filter(topic => orbitIds.value.has(topic.id)).flatMap(topic => topic.notes.map(note => note.id)),
+]))
+const orbitProtectedRoots = computed(() => new Set(topics.filter(topic =>
+  orbitIds.value.has(topic.id) || topic.notes.some(note => orbitIds.value.has(note.id))).map(topic => topic.id)))
+const orbitMedia = window.matchMedia('(min-width: 1021px) and (hover: hover) and (pointer: fine)')
+const orbitDesktop = ref(orbitMedia.matches)
+function updateOrbitDesktop() { orbitDesktop.value = orbitMedia.matches }
+onMounted(() => orbitMedia.addEventListener('change', updateOrbitDesktop))
+onBeforeUnmount(() => orbitMedia.removeEventListener('change', updateOrbitDesktop))
+watch([loaded, () => [...topics.flatMap(topic => [topic.id, ...topic.notes.map(note => note.id)]), ...standaloneNotes.map(note => note.id)].join('|')], () => {
+  if (!loaded.value) return
+  const valid = new Set([...topics.flatMap(topic => [topic.id, ...topic.notes.map(note => note.id)]), ...standaloneNotes.map(note => note.id)])
+  const next = normalizeOrbitSlots(orbitSlots.value.map(id => id && valid.has(id) ? id : null))
+  if (next.some((id, index) => id !== orbitSlots.value[index])) orbitSlots.value = next
+})
 const parentByNote = computed(() => {
   const parents = new Map<string, DemoTopic>()
   for (const topic of topics) {
@@ -71,8 +93,8 @@ const redoStack: DeletedEntry[] = []
 const completedTopics = computed(() => new Set(
   [...archivedTopics.value, ...topics.filter(topic => topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id)))].map(topic => topic.id),
 ))
-const clearableTopics = computed(() => visibleTopics.value.filter(topic => topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id))))
-const clearableStandaloneNotes = computed(() => visibleStandaloneNotes.value.filter(note => completed.has(note.id)))
+const clearableTopics = computed(() => visibleTopics.value.filter(topic => !orbitProtectedRoots.value.has(topic.id) && topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id))))
+const clearableStandaloneNotes = computed(() => visibleStandaloneNotes.value.filter(note => !orbitProtectedIds.value.has(note.id) && completed.has(note.id)))
 const activeNote = ref<DemoNote | undefined>(visibleTopics.value[0]?.notes[0])
 watch(loaded, ready => {
   if (!ready) return
@@ -83,6 +105,20 @@ watch(loaded, ready => {
 const wormholeOpen = ref(false)
 const shownTopics = computed(() => wormholeOpen.value ? archivedTopics.value : visibleTopics.value)
 const shownStandaloneNotes = computed(() => wormholeOpen.value ? archivedStandaloneNotes.value : visibleStandaloneNotes.value)
+const orbitActive = computed(() => orbitDesktop.value && orbitEnabled.value && !wormholeOpen.value)
+const orbitDock = ref<InstanceType<typeof OrbitDock>>()
+const graphTopics = computed(() => !orbitActive.value ? shownTopics.value : shownTopics.value
+  .filter(topic => !orbitIds.value.has(topic.id)).map(topic => topic.notes.some(note => orbitIds.value.has(note.id))
+    ? { ...topic, notes: topic.notes.filter(note => !orbitIds.value.has(note.id)) } : topic))
+const graphStandaloneNotes = computed(() => !orbitActive.value ? shownStandaloneNotes.value
+  : shownStandaloneNotes.value.filter(note => !orbitIds.value.has(note.id)))
+const orbitItems = computed<(OrbitItem | null)[]>(() => orbitSlots.value.map(id => {
+  if (!id) return null
+  const topic = visibleTopics.value.find(item => item.id === id)
+  if (topic) return { id, title: topic.title, kind: 'topic', count: topic.notes.length, completed: topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id)) }
+  const note = [...visibleTopics.value.flatMap(topic => topic.notes), ...visibleStandaloneNotes.value].find(item => item.id === id)
+  return note ? { id, title: note.title, kind: 'note', completed: completed.has(id) } : null
+}))
 const shownBackground = computed(() => wormholeOpen.value ? 'space' : background.value)
 const savedViews: { main?: ViewportTransform; wormhole?: ViewportTransform } = {}
 const treeVisible = ref(false)
@@ -148,9 +184,60 @@ onMounted(syncTelegramColors)
 const {
   flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics, animateNoteMerge,
   toggleTopic, animateNewNote, animateNoteLink, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, forgetNodePositions, moveGraphCenterTo,
-} = useWorkspaceGraph(magneticField, shownTopics, savedPositions, loaded, shownStandaloneNotes,
+} = useWorkspaceGraph(magneticField, graphTopics, savedPositions, loaded, graphStandaloneNotes,
   computed(() => [...treeTopics.value, ...treeStandaloneNotes.value]
-    .map(item => item.id)), getGraphUsableSize)
+    .map(item => item.id)), getGraphUsableSize, orbitProtectedIds)
+
+type OrbitGraphDrag = Parameters<typeof startDrag>[0] & { event: MouseEvent | TouchEvent }
+function orbitPointer(event: MouseEvent | TouchEvent) {
+  const point = 'changedTouches' in event ? event.changedTouches[0] ?? event.touches[0] : event
+  return point ? { x: point.clientX, y: point.clientY } : undefined
+}
+function startOrbitGraphDrag(event: OrbitGraphDrag) { startDrag(event) }
+function moveOrbitGraphDrag(event: OrbitGraphDrag) {
+  dragNode(event)
+  const point = orbitPointer(event.event)
+  if (orbitActive.value && point) orbitDock.value?.hitTest(point.x, point.y)
+}
+function endOrbitGraphDrag(event: OrbitGraphDrag) {
+  endDrag(event)
+  const point = orbitPointer(event.event)
+  const slot = orbitActive.value && point ? orbitDock.value?.hitTest(point.x, point.y) : null
+  if (slot != null) dockOnOrbit(event.node.id, slot)
+  orbitDock.value?.clearHover()
+}
+function dockOnOrbit(id: string, slot: number) {
+  if (!orbitActive.value || branchAnimating.value || cleanupRunning.value) return
+  const next = placeInOrbit(orbitSlots.value, id, slot)
+  if (next.every((item, index) => item === orbitSlots.value[index])) return
+  cancelGather(); stopPhysics(); preservePositionsOnNextRefresh()
+  expanded.delete(id)
+  orbitSlots.value = next
+}
+async function dropFromOrbit(id: string, slot: number | null, point: XYPosition) {
+  if (slot !== null) { dockOnOrbit(id, slot); return }
+  const box = graphElement.value?.getBoundingClientRect()
+  if (!box) return
+  cancelGather(); stopPhysics(); preservePositionsOnNextRefresh()
+  const target = flow.screenToFlowCoordinate({
+    x: Math.max(box.left + 100, Math.min(box.right - 100, point.x)),
+    y: Math.max(box.top + 80, Math.min(box.bottom - 100, point.y)),
+  })
+  const parent = parentByNote.value.get(id)
+  if (parent) expanded.add(parent.id)
+  if (topics.some(topic => topic.id === id)) expanded.delete(id)
+  setNewNotePosition(id, { x: target.x - 65, y: target.y - 35 })
+  orbitSlots.value = orbitSlots.value.map(item => item === id ? null : item)
+  await nextTick()
+  const node = findNode(id)
+  if (node) flow.updateNode(id, { position: { x: target.x - 65, y: target.y - 35 } })
+}
+function selectOrbitItem(id: string) {
+  const topic = topics.find(item => item.id === id)
+  if (topic) { selectedTopicId.value = id; expanded.add(id); treeVisible.value = true; return }
+  const note = [...topics.flatMap(topic => topic.notes), ...standaloneNotes].find(item => item.id === id)
+  if (note) selectNote(note)
+}
 const allShownTopicsExpanded = computed(() => shownTopics.value.length > 0 && shownTopics.value.every(topic => expanded.has(topic.id)))
 const allShownTopicsCollapsed = computed(() => shownTopics.value.every(topic => !expanded.has(topic.id)))
 const { dimensions, findNode, fitView, setCenter, viewport } = flow
@@ -162,7 +249,7 @@ function handleCameraMove({ event }: FlowEvents['move']) {
 function finishCameraMove() {
   cameraMoving.value = false
 }
-const zoomControlMin = 0.1
+const zoomControlMin = graphZoomMin
 const zoomControlMax = 1.62
 const graphContentBounds = ref<{ left: number; top: number; right: number; bottom: number }>()
 function refreshGraphContentBounds() {
@@ -226,7 +313,7 @@ const {
 }, () => {
   const center = blackHoleCenter.value?.world
   if (center) moveGraphCenterTo(center)
-  archiveCompleted(completed)
+  archiveCompleted(completed, orbitProtectedIds.value)
 })
 watch([gathering, blackHoleActive], ([isGathering, isBlackHoleActive]) => {
   if (!isGathering && !isBlackHoleActive) refreshGraphContentBounds()
@@ -457,8 +544,8 @@ function deleteBoardItems(targets: DemoTopic[], standaloneTargets: DemoNote[]) {
 
 async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
   if (!loaded.value || cleanupRunning.value || wormholeOpen.value !== (mode === 'purge-archive') || blackHoleActive.value || gathering.value || branchAnimating.value) return
-  const targets = [...(mode === 'purge-archive' ? archivedTopics.value : mode === 'delete' ? visibleTopics.value : clearableTopics.value)]
-  const standaloneTargets = [...(mode === 'purge-archive' ? archivedStandaloneNotes.value : mode === 'delete' ? visibleStandaloneNotes.value : clearableStandaloneNotes.value)]
+  const targets = [...(mode === 'purge-archive' ? archivedTopics.value : mode === 'delete' ? visibleTopics.value : clearableTopics.value)].filter(topic => !orbitProtectedRoots.value.has(topic.id))
+  const standaloneTargets = [...(mode === 'purge-archive' ? archivedStandaloneNotes.value : mode === 'delete' ? visibleStandaloneNotes.value : clearableStandaloneNotes.value)].filter(note => !orbitProtectedIds.value.has(note.id))
   if (!targets.length && !standaloneTargets.length) return
 
   cleanupRunning.value = true
@@ -506,7 +593,7 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
       deleteBoardItems(targets, standaloneTargets)
       if (mode === 'purge-archive') forgetArchivedItems(new Set([...targets.map(topic => topic.id), ...standaloneTargets.map(note => note.id)]))
     } else {
-      archiveCompleted(completed)
+      archiveCompleted(completed, orbitProtectedIds.value)
     }
     const remainingNotes = [...shownTopics.value.flatMap(topic => topic.notes), ...shownStandaloneNotes.value]
     if (activeNote.value && !remainingNotes.includes(activeNote.value)) {
@@ -813,6 +900,7 @@ function applyDelete(entry: DeletedEntry) {
 }
 
 function removeTopic(topic: DemoTopic) {
+  topic = topics.find(item => item.id === topic.id) ?? topic
   if (!window.confirm(`Удалить группу «${topic.title}» вместе со всеми заметками?`)) return
   const index = topics.findIndex(item => item.id === topic.id)
   if (index < 0) return
@@ -1076,7 +1164,7 @@ function showWholeGraph() {
 function graphFitPadding() {
   const available = getGraphUsableSize()
   const covered = available ? dimensions.value.height - available.height : 0
-  return { top: '12%' as const, left: '12%' as const, right: '12%' as const, bottom: `${Math.max(0, covered) + 16}px` as `${number}px` }
+  return { top: '12%' as const, left: orbitActive.value ? '350px' as const : '12%' as const, right: '12%' as const, bottom: `${Math.max(0, covered) + 16}px` as `${number}px` }
 }
 
 // The background fills the canvas, including behind the floating toolbar.
@@ -1241,6 +1329,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         </div>
       </div>
       <AppearanceSettings :over-detail="Boolean(activeNote) && (isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible)"
+        :orbit-enabled="orbitEnabled" :orbit-available="orbitDesktop" @orbit-enabled="setOrbitEnabled"
         :theme="theme" :palette="palette" :background="background" :error="error"
         :chain-animation="chainAnimation" :edge-speed="edgeSpeed" :breathing="breathing" :breathing-strength="breathingStrength"
         :link-animation="linkAnimation" :link-speed="linkSpeed" @link-animation="setLinkAnimation" @link-speed="setLinkSpeed"
@@ -1349,7 +1438,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           :nodes-connectable="false" :elements-selectable="false"
           :delete-key-code="null" :node-drag-threshold="24" :zoom-on-double-click="false" fit-view-on-init
           @move="handleCameraMove" @move-end="finishCameraMove"
-          @node-drag-start="startDrag" @node-drag="dragNode" @node-drag-stop="endDrag">
+          @node-drag-start="startOrbitGraphDrag" @node-drag="moveOrbitGraphDrag" @node-drag-stop="endOrbitGraphDrag">
           <GraphBackground :background="shownBackground" :grid-color="gridColor" />
           <CanvasEdges :edges="edges" :node-offset="nodeOffset" :animation="chainAnimation" :duration="edgeAnimationDuration" :camera-moving="cameraMoving"
             :unlinking="fadingEdgeNoteIds" :theme="theme" :palette="palette" :background="shownBackground" />
@@ -1436,6 +1525,8 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             </div>
           </template>
         </VueFlow>
+        <OrbitDock v-if="orbitActive" ref="orbitDock" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :breathing="breathing"
+          @select="selectOrbitItem" @drop="dropFromOrbit" />
         <LinkAnimation v-if="noteLinkDrag" class="note-link-preview-layer" :from="noteLinkDrag.from" :to="noteLinkDrag.point"
           :animation="linkAnimation" :speed="linkSpeed" :targeted="Boolean(noteLinkDrag.targetId)" :color-key="theme + palette" />
         <div v-if="blackHoleCenter" class="black-hole-layer">

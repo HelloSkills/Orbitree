@@ -1,0 +1,139 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { orbitAnchors, orbitPath, type OrbitItem } from './orbit'
+
+const props = defineProps<{ items: (OrbitItem | null)[]; graphDragging: boolean; breathing: boolean }>()
+const emit = defineEmits<{
+  select: [id: string]
+  drop: [id: string, slot: number | null, point: { x: number; y: number }]
+}>()
+const scroller = ref<HTMLElement>()
+const anchors = ref<HTMLElement[]>([])
+const hover = ref<number | null>(null)
+const drag = ref<{ id: string; pointer: number; startX: number; startY: number; x: number; y: number; moved: boolean }>()
+const active = computed(() => props.items.some(item => !item) && (props.graphDragging || Boolean(drag.value?.moved)))
+const ghost = computed(() => props.items.find(item => item?.id === drag.value?.id))
+
+function hitTest(x: number, y: number) {
+  const bounds = scroller.value?.getBoundingClientRect()
+  if (!bounds || x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) {
+    hover.value = null
+    return null
+  }
+  if (y > bounds.bottom - 35) scroller.value!.scrollTop += 12
+  else if (y < bounds.top + 35) scroller.value!.scrollTop -= 12
+  let nearest: number | null = null
+  let distance = 85
+  anchors.value.forEach((element, index) => {
+    if (!element) return
+    const box = element.getBoundingClientRect()
+    const next = Math.hypot(x - (box.left + box.width / 2), y - (box.top + box.height / 2))
+    if (next < distance) { distance = next; nearest = index }
+  })
+  hover.value = nearest
+  return nearest
+}
+function clearHover() { hover.value = null }
+defineExpose({ hitTest, clearHover })
+
+function start(event: PointerEvent, item: OrbitItem) {
+  if (event.button !== 0 || (event.target as Element).closest('.orbit-release')) return
+  event.preventDefault()
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  drag.value = { id: item.id, pointer: event.pointerId, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, moved: false }
+}
+function move(event: PointerEvent) {
+  if (!drag.value || event.pointerId !== drag.value.pointer) return
+  drag.value.x = event.clientX; drag.value.y = event.clientY
+  drag.value.moved ||= Math.hypot(event.clientX - drag.value.startX, event.clientY - drag.value.startY) > 6
+  if (drag.value.moved) hitTest(event.clientX, event.clientY)
+}
+function finish(event: PointerEvent) {
+  const current = drag.value
+  if (!current || event.pointerId !== current.pointer) return
+  if (current.moved) emit('drop', current.id, hitTest(event.clientX, event.clientY), { x: event.clientX, y: event.clientY })
+  else emit('select', current.id)
+  drag.value = undefined; clearHover()
+}
+function cancel() { drag.value = undefined; clearHover() }
+function release(item: OrbitItem) {
+  const bounds = scroller.value!.getBoundingClientRect()
+  emit('drop', item.id, null, { x: bounds.right + 140, y: bounds.top + bounds.height / 2 })
+}
+onBeforeUnmount(cancel)
+</script>
+
+<template>
+  <aside class="orbit-dock" :class="{ 'orbit-active': active, 'orbit-breathing': breathing, 'orbit-graph-drag': graphDragging }" aria-label="Орбита: пять закрепов">
+    <div ref="scroller" class="orbit-scroll">
+      <div class="orbit-rail">
+        <svg class="orbit-curve" viewBox="0 0 210 700" aria-hidden="true">
+          <path class="orbit-halo" :d="orbitPath" />
+          <path class="orbit-line" :d="orbitPath" />
+        </svg>
+        <div class="orbit-rocks" :style="{ '--orbit-path': `path('${orbitPath}')` }" aria-hidden="true">
+          <i v-for="index in 22" :key="index" :style="{ '--rock-offset': `${(index % 5 - 2) * 7}px`, '--rock-size': `${2 + index % 4}px`, animationDelay: `${-index * 1.7}s`, animationDuration: `${18 + index % 7 * 3}s` }" />
+        </div>
+        <div v-for="(point, index) in orbitAnchors" :key="index" :ref="element => { if (element) anchors[index] = element as HTMLElement }"
+          class="orbit-anchor" :data-orbit-slot="index" :class="{ 'orbit-hover': active && hover === index, 'orbit-filled': items[index], 'orbit-source': drag?.moved && drag.id === items[index]?.id }"
+          :style="{ left: `${point.x}px`, top: `${point.y}px` }">
+          <template v-if="items[index]">
+            <div class="orbit-card" :class="[`orbit-${items[index]!.kind}`, { 'orbit-completed': items[index]!.completed }]"
+              role="button" tabindex="0" :aria-label="`Закреп: ${items[index]!.title}. Перетащите для перестановки или возврата на поле`"
+              :data-orbit-id="items[index]!.id" @pointerdown="start($event, items[index]!)" @pointermove="move" @pointerup="finish" @pointercancel="cancel"
+              @keydown.enter.self.prevent="emit('select', items[index]!.id)" @keydown.space.self.prevent="emit('select', items[index]!.id)"
+              @keydown.up.self.prevent="emit('drop', items[index]!.id, index - 1, { x: 0, y: 0 })" @keydown.down.self.prevent="emit('drop', items[index]!.id, index + 1, { x: 0, y: 0 })">
+              <span class="orbit-card-title">{{ items[index]!.title }}</span>
+              <small v-if="items[index]!.kind === 'topic'">{{ items[index]!.count }} заметок</small>
+              <button type="button" class="orbit-release" :aria-label="`Вернуть ${items[index]!.title} на поле`" title="Вернуть на поле" @pointerdown.stop @click.stop="release(items[index]!)">↗</button>
+            </div>
+          </template>
+          <span v-else class="orbit-empty" :aria-label="`Свободное место ${index + 1}`"></span>
+        </div>
+      </div>
+    </div>
+    <Teleport to="body">
+      <div v-if="drag?.moved && ghost" class="orbit-drag-ghost" :style="{ left: `${drag.x}px`, top: `${drag.y}px` }">{{ ghost.title }}</div>
+    </Teleport>
+  </aside>
+</template>
+
+<style scoped>
+.orbit-dock { position: absolute; z-index: 8; inset: 0 auto 0 0; width: 210px; max-width: 24%; pointer-events: none; }
+.orbit-scroll { height: 100%; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #9c8ac322 transparent; pointer-events: none; display: flex; flex-direction: column; }
+.orbit-card { pointer-events: auto; }
+.orbit-graph-drag .orbit-card { pointer-events: none; }
+.orbit-rail { position: relative; flex: 0 0 700px; width: 210px; margin: 0 0 auto; }
+.orbit-curve { position: absolute; inset: 0; width: 210px; height: 700px; overflow: visible; pointer-events: none; }
+.orbit-line, .orbit-halo { fill: none; stroke: var(--accent); transition: opacity 350ms; }
+.orbit-line { stroke-width: 1; opacity: .22; }
+.orbit-halo { stroke-width: 8; opacity: .025; filter: blur(4px); }
+.orbit-breathing .orbit-curve { animation: orbit-breathe 6s ease-in-out infinite; }
+.orbit-active .orbit-line { opacity: .58; stroke-width: 1.4; }
+.orbit-active .orbit-halo { opacity: .09; }
+.orbit-rocks { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 500ms; }
+.orbit-active .orbit-rocks { opacity: .48; }
+.orbit-rocks i { position: absolute; width: var(--rock-size); height: calc(var(--rock-size) * .75); background: var(--muted); border-radius: 35% 65% 45% 28%; offset-path: var(--orbit-path); offset-rotate: auto; translate: var(--rock-offset) 0; animation: orbit-rock-travel linear infinite alternate paused; }
+.orbit-active .orbit-rocks i { animation-play-state: running; }
+.orbit-anchor { position: absolute; width: 154px; height: 110px; transform: translate(-50%, -50%); display: grid; place-items: center; }
+.orbit-empty { display: grid; place-items: center; width: 16px; height: 16px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 50%; background: color-mix(in srgb, var(--canvas) 35%, transparent); opacity: .55; transition: all 200ms; }
+.orbit-active .orbit-empty { opacity: .7; }
+.orbit-hover .orbit-empty { width: 32px; height: 32px; opacity: 1; background: color-mix(in srgb, var(--accent) 14%, var(--canvas)); border-color: var(--accent); box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 18%, transparent); }
+.orbit-card { position: relative; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 146px; height: 52px; padding: 8px 10px; border: 1px solid var(--node-border); border-radius: 26px; background: color-mix(in srgb, var(--note-fill) 85%, transparent); color: var(--text); font: inherit; font-size: 12px; cursor: grab; touch-action: none; user-select: none; box-shadow: 0 3px 20px #0002; transition: border-color 200ms, opacity 200ms; }
+.orbit-topic { width: 92px; height: 92px; border-radius: 50%; background: color-mix(in srgb, var(--topic) 85%, transparent); border-color: var(--topic-open-border); }
+.orbit-card-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; text-align: center; line-height: 16px; max-width: 100%; }
+.orbit-card small { color: var(--muted); font-size: 10px; }
+.orbit-completed { border-color: var(--success); }
+.orbit-hover .orbit-card { border-color: var(--accent); }
+.orbit-source .orbit-card { opacity: .25; }
+.orbit-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.orbit-release { position: absolute; top: -5px; right: -5px; width: 23px; height: 23px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); opacity: 0; transition: opacity 180ms; }
+.orbit-card:hover .orbit-release, .orbit-card:focus-within .orbit-release { opacity: 1; }
+@keyframes orbit-breathe { 0%, 100% { opacity: .68; } 50% { opacity: 1; } }
+@keyframes orbit-rock-travel { from { offset-distance: 0%; opacity: .25; } to { offset-distance: 100%; opacity: .7; } }
+@media (prefers-reduced-motion: reduce) { .orbit-breathing .orbit-curve, .orbit-rocks i { animation: none; } }
+</style>
+
+<style>
+.orbit-drag-ghost { position: fixed; z-index: 40; transform: translate(-50%, -50%); pointer-events: none; max-width: 150px; padding: 12px 18px; border: 1px solid #b8a5fc; border-radius: 28px; background: #272336dd; color: #f0eef9; font: 12px system-ui; box-shadow: 0 0 24px #b8a5fc24; }
+</style>
