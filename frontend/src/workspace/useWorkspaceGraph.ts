@@ -457,6 +457,12 @@ export function useWorkspaceGraph(
     if (hasMagneticContact(boxes)) startPhysics(boxes).relax()
   }
 
+  function resumePhysicsAfterRelease() {
+    if (gathering.value || draggingId.value || branchAnimating.value) return
+    stopPhysics()
+    startPhysics(physicsBoxes()).relax()
+  }
+
   function preservePositionsOnNextRefresh() {
     skipNextMagneticRelax = true
     skipNextLayoutReflow = true
@@ -1036,7 +1042,7 @@ export function useWorkspaceGraph(
   })
 
   return {
-    flow, nodes, edges, expanded, draggingId, gathering, branchAnimating, transitioningTopics, expansionReservations, gatherTopics, cancelGather, stopPhysics, animateNoteMerge,
+    flow, nodes, edges, expanded, draggingId, gathering, branchAnimating, transitioningTopics, expansionReservations, gatherTopics, cancelGather, stopPhysics, resumePhysicsAfterRelease, animateNoteMerge,
     toggleTopic, animateNewNote, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag,
     setNewTopicPosition: (id: string, position: XYPosition) => positions.set(id, position), savePositions, forgetNodePositions, moveGraphCenterTo,
     canClickNode,

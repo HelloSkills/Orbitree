@@ -112,10 +112,17 @@ try {
   doc.querySelector('.appearance-trigger').click()
   card('orbit-note').querySelector('.orbit-release').click(); await pause(350)
   checks.releaseRestoresGraph = !card('orbit-note') && Boolean(node('orbit-note'))
+  card('orbit-group').querySelector('.orbit-release').click()
+  await pause(1200)
+  const releasedNote = node('orbit-note').getBoundingClientRect()
+  const releasedGroup = node('orbit-group').getBoundingClientRect()
+  checks.releaseKeepsSlotHeight = Math.abs(releasedNote.top - releasedGroup.top) > 30
+  checks.releaseWithoutOverlap = releasedNote.right <= releasedGroup.left || releasedGroup.right <= releasedNote.left
+    || releasedNote.bottom <= releasedGroup.top || releasedGroup.bottom <= releasedNote.top
   frame.width = 402; frame.height = 874; frame.style.width = '402px'; frame.style.height = '874px'; await pause(500)
   checks.noOrbitOnMobile = !doc.querySelector('.orbit-dock')
   frame.width = 1280; frame.height = 900; frame.style.width = '1280px'; frame.style.height = '900px'; await pause(500)
-  checks.desktopOrbitReturns = Boolean(card('orbit-group'))
+  checks.desktopOrbitReturns = Boolean(card('child-a'))
 } catch (error) { checks.error = String(error) }
 show(); report.dataset.complete = 'true'
 </script>

@@ -182,7 +182,7 @@ async function syncTelegramColors() {
 watch([theme, palette, wormholeOpen], syncTelegramColors, { flush: 'post' })
 onMounted(syncTelegramColors)
 const {
-  flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics, animateNoteMerge,
+  flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics, resumePhysicsAfterRelease, animateNoteMerge,
   toggleTopic, animateNewNote, animateNoteLink, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, forgetNodePositions, moveGraphCenterTo,
 } = useWorkspaceGraph(magneticField, graphTopics, savedPositions, loaded, graphStandaloneNotes,
   computed(() => [...treeTopics.value, ...treeStandaloneNotes.value]
@@ -231,6 +231,8 @@ async function dropFromOrbit(id: string, slot: number | null, point: XYPosition)
   await nextTick()
   const node = findNode(id)
   if (node) flow.updateNode(id, { position: { x: target.x - 65, y: target.y - 35 } })
+  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+  resumePhysicsAfterRelease()
 }
 function selectOrbitItem(id: string) {
   const topic = topics.find(item => item.id === id)

@@ -56,9 +56,10 @@ function finish(event: PointerEvent) {
   drag.value = undefined; clearHover()
 }
 function cancel() { drag.value = undefined; clearHover() }
-function release(item: OrbitItem) {
+function release(item: OrbitItem, event: MouseEvent) {
   const bounds = scroller.value!.getBoundingClientRect()
-  emit('drop', item.id, null, { x: bounds.right + 140, y: bounds.top + bounds.height / 2 })
+  const card = (event.currentTarget as HTMLElement).closest('.orbit-card')!.getBoundingClientRect()
+  emit('drop', item.id, null, { x: bounds.right + 140, y: card.top + card.height / 2 })
 }
 onBeforeUnmount(cancel)
 </script>
@@ -85,7 +86,9 @@ onBeforeUnmount(cancel)
               @keydown.up.self.prevent="emit('drop', items[index]!.id, index - 1, { x: 0, y: 0 })" @keydown.down.self.prevent="emit('drop', items[index]!.id, index + 1, { x: 0, y: 0 })">
               <span class="orbit-card-title">{{ items[index]!.title }}</span>
               <small v-if="items[index]!.kind === 'topic'">{{ items[index]!.count }} заметок</small>
-              <button type="button" class="orbit-release" :aria-label="`Вернуть ${items[index]!.title} на поле`" title="Вернуть на поле" @pointerdown.stop @click.stop="release(items[index]!)">↗</button>
+              <button type="button" class="node-delete-action orbit-release" :aria-label="`Вернуть ${items[index]!.title} на поле`" title="Вернуть на поле" @pointerdown.stop @click.stop="release(items[index]!, $event)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6" /></svg>
+              </button>
             </div>
           </template>
           <span v-else class="orbit-empty" :aria-label="`Свободное место ${index + 1}`"></span>
@@ -127,8 +130,10 @@ onBeforeUnmount(cancel)
 .orbit-hover .orbit-card { border-color: var(--accent); }
 .orbit-source .orbit-card { opacity: .25; }
 .orbit-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.orbit-release { position: absolute; top: -5px; right: -5px; width: 23px; height: 23px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); opacity: 0; transition: opacity 180ms; }
-.orbit-card:hover .orbit-release, .orbit-card:focus-within .orbit-release { opacity: 1; }
+.orbit-card .orbit-release { top: 50%; right: -10px; width: 20px; height: 20px; min-width: 20px; min-height: 20px; transform: translateY(-50%); }
+.orbit-card .orbit-release svg { width: 11px; height: 11px; }
+.orbit-card:hover .orbit-release, .orbit-card:focus-within .orbit-release { opacity: 1; pointer-events: auto; }
+.orbit-card .orbit-release:hover, .orbit-card .orbit-release:focus-visible { background: var(--active); border-color: var(--success); color: var(--success); }
 @keyframes orbit-breathe { 0%, 100% { opacity: .68; } 50% { opacity: 1; } }
 @keyframes orbit-rock-travel { from { offset-distance: 0%; opacity: .25; } to { offset-distance: 100%; opacity: .7; } }
 @media (prefers-reduced-motion: reduce) { .orbit-breathing .orbit-curve, .orbit-rocks i { animation: none; } }
