@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { orbitAnchors, orbitPath, orbitPointAt, type OrbitItem } from './orbit'
+import CompletionMark from './CompletionMark.vue'
 
 const props = defineProps<{ items: (OrbitItem | null)[]; graphDragging: boolean; graphDragId?: string; breathing: boolean; focusedTopicId?: string | null; focusedOpacity?: number; transferId?: string | null; transferBusy?: boolean; swapIds?: string[] }>()
 const emit = defineEmits<{
@@ -11,7 +12,7 @@ const scroller = ref<HTMLElement>()
 const rail = ref<HTMLElement>()
 const anchors = ref<HTMLElement[]>([])
 const hover = ref<number | null>(null)
-const drag = ref<{ id: string; pointer: number; startX: number; startY: number; x: number; y: number; moved: boolean; offsetX: number; offsetY: number; width: number; height: number; background: string; borderColor: string; color: string; font: string }>()
+const drag = ref<{ id: string; pointer: number; startX: number; startY: number; x: number; y: number; moved: boolean; offsetX: number; offsetY: number; width: number; height: number; background: string; borderColor: string; color: string; font: string; success: string; badgeBackground: string }>()
 const active = computed(() => Boolean(drag.value?.moved) || (props.graphDragging && (props.items.some(item => !item) || props.graphDragId === props.focusedTopicId)))
 const ghost = computed(() => props.items.find(item => item?.id === drag.value?.id))
 function getAnchorCenter(index: number) {
@@ -65,6 +66,8 @@ function start(event: PointerEvent, item: OrbitItem) {
     offsetX: event.clientX - bounds.left, offsetY: event.clientY - bounds.top,
     width: bounds.width, height: bounds.height, background: appearance.backgroundColor,
     borderColor: appearance.borderColor, color: appearance.color, font: appearance.font,
+    success: appearance.getPropertyValue('--success').trim(),
+    badgeBackground: getComputedStyle(card.querySelector('.orbit-completion-badge') ?? card).backgroundColor,
   }
 }
 function move(event: PointerEvent) {
@@ -106,12 +109,13 @@ onBeforeUnmount(cancel)
           <template v-if="items[index]">
             <div class="orbit-card" :class="[`orbit-${items[index]!.kind}`, { 'orbit-transfer-hidden': items[index]!.id === transferId || swapIds?.includes(items[index]!.id), 'orbit-completed': items[index]!.completed, 'orbit-chain-active': items[index]!.id === focusedTopicId }]"
               :style="{ opacity: items[index]!.id === focusedTopicId ? (focusedOpacity ?? 0.16) : undefined, transition: 'border-color 200ms, box-shadow 180ms ease-out' }"
-              role="button" tabindex="0" :aria-label="`Закреп: ${items[index]!.title}. Перетащите для перестановки или возврата на поле`"
+              role="button" tabindex="0" :aria-label="`Закреп: ${items[index]!.title}.${items[index]!.completed ? ' Завершено.' : ''} Перетащите для перестановки или возврата на поле`"
               :data-orbit-id="items[index]!.id" @pointerdown="start($event, items[index]!)" @pointermove="move" @pointerup="finish" @pointercancel="cancel"
               @keydown.enter.self.prevent="emit('select', items[index]!.id)" @keydown.space.self.prevent="emit('select', items[index]!.id)"
               @keydown.up.self.prevent="emit('drop', items[index]!.id, index - 1, { x: 0, y: 0 })" @keydown.down.self.prevent="emit('drop', items[index]!.id, index + 1, { x: 0, y: 0 })">
               <span class="orbit-card-title">{{ items[index]!.title }}</span>
               <small v-if="items[index]!.kind === 'topic'">{{ items[index]!.count }} заметок</small>
+              <span v-if="items[index]!.completed" class="orbit-completion-badge" aria-hidden="true"><CompletionMark /></span>
               <button type="button" class="node-delete-action orbit-release" :aria-label="`Вернуть ${items[index]!.title} на поле`" title="Вернуть на поле" @pointerdown.stop @click.stop="release(items[index]!, $event)">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6" /></svg>
               </button>
@@ -126,6 +130,7 @@ onBeforeUnmount(cancel)
         :style="{ left: `${drag.x - drag.offsetX}px`, top: `${drag.y - drag.offsetY}px`, width: `${drag.width}px`, height: `${drag.height}px`, background: drag.background, borderColor: drag.borderColor, color: drag.color, font: drag.font }">
         <span class="orbit-card-title">{{ ghost.title }}</span>
         <small v-if="ghost.kind === 'topic'">{{ ghost.count }} заметок</small>
+        <span v-if="ghost.completed" class="orbit-completion-badge" :style="{ color: drag.success, background: drag.badgeBackground }"><CompletionMark /></span>
       </div>
     </Teleport>
   </aside>
@@ -158,6 +163,9 @@ onBeforeUnmount(cancel)
 .orbit-card-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; text-align: center; line-height: 16px; max-width: 100%; }
 .orbit-card small { color: var(--muted); font-size: 10px; }
 .orbit-completed { border-color: var(--success); }
+.orbit-card.orbit-completed { background: color-mix(in srgb, var(--success) 12%, var(--canvas)); }
+.orbit-completion-badge { position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; border: 1px solid currentColor; border-radius: 50%; background: var(--surface); color: var(--success); font-size: 11px; font-weight: 700; line-height: 1; pointer-events: none; z-index: 1; }
+.orbit-topic .orbit-completion-badge { right: 0; bottom: 2px; font-size: 14px; background: var(--surface); }
 .orbit-hover .orbit-card { border-color: var(--accent); }
 .orbit-swap-target .orbit-card {
   border-color: var(--accent);

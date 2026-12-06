@@ -13,6 +13,7 @@ import NoteLinks from './NoteLinks.vue'
 import LinkAnimation from './LinkAnimation.vue'
 import BlackHole from './BlackHole.vue'
 import OrbitDock from './OrbitDock.vue'
+import CompletionMark from './CompletionMark.vue'
 import { normalizeOrbitSlots, placeInOrbit, type OrbitItem } from './orbit'
 import TreeNoteRow from './TreeNoteRow.vue'
 import TreePin from './TreePin.vue'
@@ -1771,7 +1772,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
                   </svg>
                 </template>
                 <Transition name="topic-check">
-                  <span v-if="completedTopics.has(data.id)" class="topic-completion-badge" aria-label="Тема завершена">✓</span>
+                  <span v-if="completedTopics.has(data.id)" class="topic-completion-badge" aria-label="Тема завершена"><CompletionMark /></span>
                 </Transition>
                 <span v-if="recentlyLinkedTopicId === data.id" class="topic-link-success-ring" aria-hidden="true"></span>
               </button>
@@ -1809,9 +1810,9 @@ function toggleDesktop(panel: 'tree' | 'detail') {
               <button v-if="!wormholeOpen" type="button" class="note-completion-action nodrag nopan"
                 :aria-label="completed.has(data.id) ? 'Вернуть заметку в работу' : 'Завершить заметку'"
                 :aria-pressed="completed.has(data.id)" @pointerdown.stop @mousedown.stop @click.stop="toggleNoteComplete(data.id)">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" /></svg>
+                <CompletionMark />
               </button>
-              <span v-else class="note-completion-badge" aria-label="Заметка завершена">✓</span>
+              <span v-else class="note-completion-badge" aria-label="Заметка завершена"><CompletionMark /></span>
               <button v-if="!wormholeOpen && parentByNote.has(data.id)" type="button"
                 class="note-link-action note-unlink-action nodrag nopan" :aria-label="`Отсоединить заметку ${data.title} от группы`"
                 title="Отсоединить от группы" @pointerdown.stop.prevent @mousedown.stop.prevent
