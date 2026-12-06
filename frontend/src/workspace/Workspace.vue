@@ -440,6 +440,9 @@ async function dropFromOrbit(id: string, slot: number | null, point: XYPosition)
       await nextTick()
       return graphCardElement(id) ?? undefined
     })
+    // Transfer freezes physics to keep its endpoint stable. Resume only after the real card is visible.
+    await nextTick()
+    resumePhysicsAfterRelease()
   } finally { orbitFlightBusy.value = false }
 }
 function orbitHome(id: string) {
@@ -533,6 +536,8 @@ async function selectOrbitItem(id: string) {
     resetBreathingOffset(id)
     orbitFlightVisual.value = undefined
     await toggleGraphTopic(id)
+    await nextTick()
+    resumePhysicsAfterRelease()
   } finally { orbitFlightBusy.value = false }
 }
 function toggleTopic(id: string) {
