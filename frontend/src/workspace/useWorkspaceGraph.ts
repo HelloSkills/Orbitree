@@ -40,6 +40,7 @@ export function useWorkspaceGraph(
   savedPositions: Ref<Record<string, XYPosition>>, loaded: Readonly<Ref<boolean>>,
   visibleStandaloneNotes: Readonly<Ref<DemoNote[]>> = computed(() => standaloneNotes),
   gatherOrder: Readonly<Ref<readonly string[]>> = computed(() => []),
+  getCanvasSize?: () => { width: number; height: number } | undefined,
 ) {
   const flow = useVueFlow('orbitree-workspace')
   const expanded = reactive(new Set(['cards']))
@@ -584,7 +585,7 @@ export function useWorkspaceGraph(
   }
 
   function expansionViewport(topic: Topic, noteTargets: XYPosition[], spaceMoves: { id: string; start: XYPosition; delta: XYPosition }[]) {
-    const { width, height } = flow.dimensions.value
+    const { width, height } = getCanvasSize?.() ?? flow.dimensions.value
     if (!width || !height) return undefined
     const boxes = [
       nodeBox(flow.findNode(topic.id) ?? { id: topic.id, type: 'topic', position: rootPosition(topic) }),
@@ -906,7 +907,7 @@ export function useWorkspaceGraph(
     }
     await branchQueue
     const revision = gatherRevision
-    const { width, height } = flow.dimensions.value
+    const { width, height } = getCanvasSize?.() ?? flow.dimensions.value
     const groups = visibleTopics.value
     const standalone = visibleStandaloneNotes.value
     if (!width || !height || (!groups.length && !standalone.length) || draggingId.value) return

@@ -21,6 +21,7 @@ import { prepareCleanupDecorations, prepareCleanupDust } from './cleanupDust'
 import { useWormhole } from './useWormhole'
 import { nodeBox } from './graphCollision'
 import { frameGather } from './graphGather'
+import { setTelegramSurfaceColors } from '../WebApp'
 import { useWorkspaceGraph } from './useWorkspaceGraph'
 import { nextGroupTitle } from './groupTitle'
 import '@vue-flow/core/dist/style.css'
@@ -125,12 +126,32 @@ const mergingTargetId = ref('')
 const mergingGroupTitle = ref('')
 const draftInput = ref<HTMLInputElement>()
 const graphElement = ref<HTMLElement>()
+const graphControls = ref<HTMLElement>()
+function getGraphUsableSize() {
+  const graph = graphElement.value
+  if (!graph) return undefined
+  const controls = graphControls.value
+  const covered = controls ? graph.getBoundingClientRect().bottom - controls.getBoundingClientRect().top : 0
+  return { width: graph.clientWidth, height: Math.max(1, graph.clientHeight - covered) }
+}
+async function syncTelegramColors() {
+  await nextTick()
+  const graph = graphElement.value
+  const header = graph?.closest('.workspace')?.querySelector('.workspace-bar')
+  if (!graph || !header) return
+  const canvasColor = getComputedStyle(graph).backgroundColor
+  document.body.style.backgroundColor = canvasColor
+  setTelegramSurfaceColors(getComputedStyle(header).backgroundColor === 'rgba(0, 0, 0, 0)'
+    ? getComputedStyle(graph.closest('.workspace')!).backgroundColor : getComputedStyle(header).backgroundColor, canvasColor)
+}
+watch([theme, palette, wormholeOpen], syncTelegramColors, { flush: 'post' })
+onMounted(syncTelegramColors)
 const {
   flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics, animateNoteMerge,
   toggleTopic, animateNewNote, animateNoteLink, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, forgetNodePositions, moveGraphCenterTo,
 } = useWorkspaceGraph(magneticField, shownTopics, savedPositions, loaded, shownStandaloneNotes,
   computed(() => [...treeTopics.value, ...treeStandaloneNotes.value]
-    .map(item => item.id)))
+    .map(item => item.id)), getGraphUsableSize)
 const allShownTopicsExpanded = computed(() => shownTopics.value.length > 0 && shownTopics.value.every(topic => expanded.has(topic.id)))
 const allShownTopicsCollapsed = computed(() => shownTopics.value.every(topic => !expanded.has(topic.id)))
 const { dimensions, findNode, fitView, setCenter, viewport } = flow
@@ -142,7 +163,7 @@ function handleCameraMove({ event }: FlowEvents['move']) {
 function finishCameraMove() {
   cameraMoving.value = false
 }
-const zoomControlMin = 0.45
+const zoomControlMin = 0.1
 const zoomControlMax = 1.62
 const graphContentBounds = ref<{ left: number; top: number; right: number; bottom: number }>()
 function refreshGraphContentBounds() {
@@ -968,7 +989,7 @@ async function toggleWormhole() {
     const box = nodeBox(findNode(node.id) ?? node)
     return { ...box, start: box, end: box }
   })
-  const { width, height } = dimensions.value
+  const { width, height } = getGraphUsableSize() ?? dimensions.value
   if (boxes.length && width && height) void flow.setViewport(frameGather(boxes, 'end', width, height, 1.1))
 }
 
@@ -1000,8 +1021,35 @@ function cameraTransition(duration: number): TransitionOptions {
 function showWholeGraph() {
   if (gathering.value || branchAnimating.value) return
   stopPhysics()
-  void fitView({ padding: 0.12, minZoom: zoomControlMin, maxZoom: 1.1, ...cameraTransition(820) })
+  void fitView({ padding: graphFitPadding(), minZoom: zoomControlMin, maxZoom: 1.1, ...cameraTransition(820) })
 }
+
+function graphFitPadding() {
+  const available = getGraphUsableSize()
+  const covered = available ? dimensions.value.height - available.height : 0
+  return { top: '12%' as const, left: '12%' as const, right: '12%' as const, bottom: `${Math.max(0, covered) + 16}px` as `${number}px` }
+}
+
+// The background fills the canvas, including behind the floating toolbar.
+// Reframe after rotation/host resizing so the previous portrait camera cannot
+// leave nodes outside the much shorter landscape canvas.
+let reframeTimer: ReturnType<typeof setTimeout> | undefined
+function reframeAfterResize() {
+  if (!loaded.value || !dimensions.value.width || !dimensions.value.height) return
+  if (blackHoleActive.value || cleanupRunning.value || branchAnimating.value || gathering.value) {
+    reframeTimer = setTimeout(reframeAfterResize, 180)
+    return
+  }
+  stopPhysics()
+  void fitView({ padding: graphFitPadding(), minZoom: zoomControlMin, maxZoom: 1.1, duration: 0 })
+}
+watch([() => dimensions.value.width, () => dimensions.value.height, loaded], () => {
+  clearTimeout(reframeTimer)
+  // Keyboard opening should resize panels without interrupting text editing.
+  if (document.activeElement?.matches('input, textarea, [contenteditable="true"]')) return
+  reframeTimer = setTimeout(reframeAfterResize, 180)
+}, { flush: 'post' })
+onBeforeUnmount(() => clearTimeout(reframeTimer))
 
 async function selectNoteFromTree(note: DemoNote, event: MouseEvent) {
   cancelGather()
@@ -1014,7 +1062,7 @@ async function selectNoteFromTree(note: DemoNote, event: MouseEvent) {
   const x = target.x + (node?.dimensions.width || 166) / 2
   const y = target.y + (node?.dimensions.height || 60) / 2
   const view = viewport.value
-  const { width, height } = dimensions.value
+  const { width, height } = getGraphUsableSize() ?? dimensions.value
   const distance = Math.hypot(x * view.zoom + view.x - width / 2, y * view.zoom + view.y - height / 2)
   const duration = Math.min(1000, 460 + distance * 0.55)
   void setCenter(x, y, { ...cameraTransition(duration), zoom: Math.max(view.zoom, 0.82) })
@@ -1359,7 +1407,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           <input ref="draftInput" v-model="draft.title" maxlength="180" placeholder="Название" aria-label="Название" @blur="handleDraftBlur">
           <span class="draft-help">{{ draft.kind === 'note' ? (draftImage ? 'Enter — создать заметку · Esc — отменить' : 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить') : 'Enter — создать группу · Esc — отменить' }}</span>
         </form>
-        <div class="graph-controls">
+        <div ref="graphControls" class="graph-controls">
           <div class="graph-zoom-control">
             <button class="graph-zoom-step" type="button" aria-label="Уменьшить масштаб" @click="nudgeGraphScale(-5)">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" /></svg>
