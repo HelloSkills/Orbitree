@@ -376,6 +376,16 @@ async function animateOrbitReorder(id: string, slot: number, next: (string | nul
     document.body.classList.remove('orbit-transfer-active')
   }
 }
+function detachOrbitNote(id: string) {
+  const parent = parentByNote.value.get(id)
+  if (!parent) return
+  const index = parent.notes.findIndex(note => note.id === id)
+  if (index < 0) return
+  preservePositionsOnNextRefresh()
+  const [note] = parent.notes.splice(index, 1)
+  standaloneNotes.push(note)
+  edges.value = edges.value.filter(edge => !(edge.source === parent.id && edge.target === id))
+}
 async function dockOnOrbit(id: string, slot: number, fromGraph = false) {
   if (!orbitActive.value || orbitFlightBusy.value || branchAnimating.value || cleanupRunning.value) return
   // A group on the canvas may use a free slot or return to its own reserved slot.
@@ -394,6 +404,7 @@ async function dockOnOrbit(id: string, slot: number, fromGraph = false) {
     if (topic && expanded.has(id)) await toggleGraphTopic(id)
     await animateOrbitTransfer(id, async () => {
       if (orbitFlyingTopicId.value === id) orbitFlyingTopicId.value = null
+      detachOrbitNote(id)
       expanded.delete(id)
       orbitSlots.value = next
       await nextTick()
@@ -415,8 +426,8 @@ async function dropFromOrbit(id: string, slot: number | null, point: XYPosition)
         x: Math.max(box.left + 100, Math.min(box.right - 100, point.x)),
         y: Math.max(box.top + 80, Math.min(box.bottom - 100, point.y)),
       })
-      const parent = parentByNote.value.get(id)
-      if (parent) expanded.add(parent.id)
+      // Older saved pins may still have a parent; releasing them must also produce a standalone note.
+      detachOrbitNote(id)
       const topic = topics.find(item => item.id === id)
       if (topic) expanded.delete(id)
       const position = { x: center.x - (topic ? 58 : 83), y: center.y - (topic ? 58 : 30) }

@@ -48,6 +48,10 @@ export function useWorkspaceGraph(
 ) {
   const flow = useVueFlow('orbitree-workspace')
   const expanded = reactive(new Set(['cards']))
+  // Empty groups have no open branch to preserve, including after unlinking or pinning the last child.
+  watch(() => topics.map(topic => [topic.id, topic.notes.length] as const), groups => {
+    for (const [id, count] of groups) if (count === 0) expanded.delete(id)
+  }, { immediate: true, flush: 'sync' })
   const positions = new Map<string, XYPosition>()
   const tweens = new Map<string, gsap.core.Tween>()
   const linkTweens = new Map<string, gsap.core.Tween>()
@@ -850,6 +854,10 @@ export function useWorkspaceGraph(
   function toggleTopic(id: string) {
     const topic = visibleTopics.value.find(item => item.id === id)
     if (!topic || pendingBranchTopics.has(id)) return
+    if (!topic.notes.length) {
+      expanded.delete(id)
+      return
+    }
     const open = !expanded.has(id)
     if (open) expanded.add(id)
     else expanded.delete(id)
