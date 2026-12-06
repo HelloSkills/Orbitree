@@ -57,10 +57,6 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOutside, true
     <Teleport defer to=".workspace-grid">
     <DrawerPanel :open="open" side="right" :stacked="overDetail" id="orbitree-appearance"
       class="appearance-menu" @keydown.esc.stop="close">
-      <label v-if="orbitAvailable" class="appearance-toggle orbit-setting">
-        <input type="checkbox" :checked="orbitEnabled" @change="emit('orbitEnabled', ($event.currentTarget as HTMLInputElement).checked)">
-        <span>Орбита <span class="appearance-toggle-hint">Пять закрепов вне сборки и очистки</span></span>
-      </label>
       <div class="appearance-title">Тема</div>
       <div class="appearance-modes">
         <button type="button" :aria-pressed="theme === 'light'" @click="emit('theme', 'light')">Светлая</button>
@@ -82,6 +78,10 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOutside, true
       <label class="appearance-toggle">
         <input type="checkbox" :checked="infiniteCanvas" @change="emit('infiniteCanvas', ($event.currentTarget as HTMLInputElement).checked)">
         <span>Бесконечный холст</span>
+      </label>
+      <label v-if="orbitAvailable" class="appearance-toggle orbit-setting">
+        <input type="checkbox" :checked="orbitEnabled" @change="emit('orbitEnabled', ($event.currentTarget as HTMLInputElement).checked)">
+        <span>Орбита (для закрепления групп \ заметок)</span>
       </label>
       <div class="appearance-title">Связи графа</div>
       <div class="chain-animation-options" role="group" aria-label="Стиль чейнов">
