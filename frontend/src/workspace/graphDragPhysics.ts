@@ -1,6 +1,6 @@
 import { forceLink, forceSimulation, type SimulationLinkDatum, type SimulationNodeDatum } from 'd3-force'
 import type { XYPosition } from '@vue-flow/core'
-import { separateGraphBoxes } from './graphCollision'
+import { separateGraphBoxes, type GraphBounds } from './graphCollision'
 import { applyMagneticField, type FieldBox } from './graphMagneticField'
 
 type Orb = FieldBox & SimulationNodeDatum & { coastUntil?: number }
@@ -15,8 +15,15 @@ export function createDragPhysics(
   magneticField: () => boolean,
   move: (id: string, position: XYPosition) => void,
   settle: () => void,
+  bounds?: GraphBounds,
+  edgeBand = 50,
 ) {
   const orbs: Orb[] = boxes.map(box => ({ ...box }))
+  // Existing offscreen content stays where it is; collisions cannot push it farther out.
+  const limits = new Map(orbs.map(orb => [orb.id, bounds && (orb.id === draggedId ? bounds : {
+    left: Math.min(bounds.left, orb.x), top: Math.min(bounds.top, orb.y),
+    right: Math.max(bounds.right, orb.x + orb.width), bottom: Math.max(bounds.bottom, orb.y + orb.height),
+  })]))
   const positions = new Map(orbs.map(orb => [orb.id, orb]))
   const grabbed = orbs.find(orb => orb.id === draggedId)
 
@@ -141,6 +148,24 @@ export function createDragPhysics(
       orb.vy = (vy + ((orb.vy ?? 0) - vy) * springWeight) * retention
     })
     if (magneticField()) applyMagneticField(orbs, held ? grabbed?.id : undefined)
+    // Resist outward motion progressively, while collisions remain free to separate cards.
+    for (const orb of orbs) {
+      if (held && orb === grabbed) continue
+      const limit = limits.get(orb.id)
+      if (!limit) continue
+      for (const [axis, speed, low, high, size] of [
+        ['x', 'vx', limit.left, limit.right, orb.width],
+        ['y', 'vy', limit.top, limit.bottom, orb.height],
+      ] as const) {
+        for (const [gap, direction] of [[orb[axis] - low, 1], [high - orb[axis] - size, -1]]) {
+          if (gap >= edgeBand) continue
+          const pressure = Math.max(0, 1 - gap / edgeBand)
+          let velocity = orb[speed] ?? 0
+          if (velocity * direction < 0) velocity *= 1 - .55 * Math.min(1, pressure)
+          orb[speed] = velocity + direction * edgeBand * .045 * pressure * pressure
+        }
+      }
+    }
   }
 
   const simulation = forceSimulation(orbs)

@@ -4,7 +4,7 @@ import { useVueFlow, type Edge, type Node, type ViewportTransform, type XYPositi
 import { gsap } from 'gsap'
 import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
 import { createDragPhysics } from './graphDragPhysics'
-import { nodeBox } from './graphCollision'
+import { nodeBox, type GraphBounds } from './graphCollision'
 import { hasMagneticContact } from './graphMagneticField'
 import { frameGather, gatherEase, gatherMix, mixGatherCamera, type GatherNode } from './graphGather'
 
@@ -43,6 +43,8 @@ export function useWorkspaceGraph(
   gatherOrder: Readonly<Ref<readonly string[]>> = computed(() => []),
   getCanvasSize?: () => { width: number; height: number } | undefined,
   isolatedIds: Readonly<Ref<ReadonlySet<string>>> = computed(() => new Set<string>()),
+  boundedCanvas: Readonly<Ref<boolean>> = computed(() => false),
+  getMovementBounds?: () => GraphBounds,
 ) {
   const flow = useVueFlow('orbitree-workspace')
   const expanded = reactive(new Set(['cards']))
@@ -430,9 +432,10 @@ export function useWorkspaceGraph(
   }
 
   function physicsBoxes(draggedId?: string) {
+
     const animatingNotes = new Set(topics.filter(item => tweens.has(item.id)).flatMap(item => item.notes.map(note => note.id)))
     return nodes.value
-      .filter(item => !isolatedIds.value.has(item.id))
+
       .filter(item => !animatingNotes.has(item.id) || item.id === draggedId)
       .map(item => ({ ...nodeBox(flow.findNode(item.id) ?? item), group: nodeGroup(item.id) }))
   }
@@ -447,8 +450,15 @@ export function useWorkspaceGraph(
         positions.set(id, position)
       },
       () => { physics = undefined; savePositions() },
+      movementBounds(),
+      50 / flow.getViewport().zoom,
     )
     return physics
+  }
+
+  function movementBounds(): GraphBounds | undefined {
+    if (!boundedCanvas.value) return
+    return getMovementBounds?.()
   }
 
   function relaxMagneticField() {
@@ -469,6 +479,7 @@ export function useWorkspaceGraph(
   }
 
   watch(magneticField, relaxMagneticField)
+  watch(boundedCanvas, stopPhysics)
   onMounted(relaxMagneticField)
 
   function cancelBranch(topic: Topic) {
@@ -594,7 +605,7 @@ export function useWorkspaceGraph(
   }
 
   function expansionViewport(topic: Topic, noteTargets: XYPosition[], spaceMoves: { id: string; start: XYPosition; delta: XYPosition }[]) {
-    const { width, height } = getCanvasSize?.() ?? flow.dimensions.value
+    const { width, height } = flow.dimensions.value
     if (!width || !height) return undefined
     const boxes = [
       nodeBox(flow.findNode(topic.id) ?? { id: topic.id, type: 'topic', position: rootPosition(topic) }),
@@ -916,7 +927,7 @@ export function useWorkspaceGraph(
     }
     await branchQueue
     const revision = gatherRevision
-    const { width, height } = getCanvasSize?.() ?? flow.dimensions.value
+    const { width, height } = flow.dimensions.value
     const groups = visibleTopics.value.filter(topic => !isolatedIds.value.has(topic.id))
       .map(topic => topic.notes.some(note => isolatedIds.value.has(note.id)) ? { ...topic, notes: topic.notes.filter(note => !isolatedIds.value.has(note.id)) } : topic)
     const standalone = visibleStandaloneNotes.value.filter(note => !isolatedIds.value.has(note.id))

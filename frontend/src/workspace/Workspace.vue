@@ -22,7 +22,7 @@ import { useGraphBreathing } from './useGraphBreathing'
 import { useBlackHole } from './useBlackHole'
 import { prepareCleanupDecorations, prepareCleanupDust } from './cleanupDust'
 import { useWormhole } from './useWormhole'
-import { nodeBox } from './graphCollision'
+import { clampGraphBox, graphEdgeInset, nodeBox } from './graphCollision'
 import { frameGather } from './graphGather'
 import { setTelegramSurfaceColors } from '../WebApp'
 import { useWorkspaceGraph } from './useWorkspaceGraph'
@@ -186,7 +186,10 @@ const {
   toggleTopic, animateNewNote, animateNoteLink, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, forgetNodePositions, moveGraphCenterTo,
 } = useWorkspaceGraph(magneticField, graphTopics, savedPositions, loaded, graphStandaloneNotes,
   computed(() => [...treeTopics.value, ...treeStandaloneNotes.value]
-    .map(item => item.id)), getGraphUsableSize, orbitProtectedIds)
+    .map(item => item.id)), getGraphUsableSize, orbitProtectedIds, computed(() => !infiniteCanvas.value), () => ({
+      left: graphExtent.value[0][0], top: graphExtent.value[0][1],
+      right: graphExtent.value[1][0], bottom: graphExtent.value[1][1],
+    }))
 
 type OrbitGraphDrag = Parameters<typeof startDrag>[0] & { event: MouseEvent | TouchEvent }
 function orbitPointer(event: MouseEvent | TouchEvent) {
@@ -656,7 +659,21 @@ function handleGraphWheel(event: WheelEvent) {
 }
 
 function nodeOffset(id: string) {
-  const drift = breathingOffset(id)
+  let drift = breathingOffset(id)
+  if (drift && !infiniteCanvas.value && !blackHoleActive.value) {
+    const node = findNode(id)
+    const camera = viewport.value
+    if (node && camera.zoom) {
+      const box = nodeBox(node)
+      const [[left, top], [right, bottom]] = graphExtent.value
+      const inset = graphEdgeInset / camera.zoom
+      const bounded = clampGraphBox({ ...box, x: box.x + drift.x, y: box.y + drift.y }, {
+        left: Math.min(box.x, left + inset), top: Math.min(box.y, top + inset),
+        right: Math.max(box.x + box.width, right - inset), bottom: Math.max(box.y + box.height, bottom - inset),
+      })
+      drift = { x: bounded.x - box.x, y: bounded.y - box.y }
+    }
+  }
   if (!blackHoleActive.value) return drift ? { ...drift, absorption: 0, contact: 0 } : undefined
   const node = findNode(id)
   const index = nodes.value.findIndex(item => item.id === id)
@@ -1435,6 +1452,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         @wheel.capture="handleGraphWheel" @auxclick.capture="blockAuxClick" @dblclick="handleGraphDoubleClick">
         <VueFlow id="orbitree-workspace" v-model:nodes="nodes"
           :min-zoom="zoomControlMin" :max-zoom="zoomControlMax" :zoom-on-scroll="false"
+          :auto-pan-on-node-drag="infiniteCanvas"
           :translate-extent="infiniteCanvas ? infiniteGraphExtent : graphExtent"
           :node-extent="infiniteCanvas ? infiniteGraphExtent : graphExtent"
           :nodes-connectable="false" :elements-selectable="false"

@@ -7,6 +7,15 @@ export interface GraphBox extends XYPosition {
   group?: string
 }
 
+export interface GraphBounds { left: number; top: number; right: number; bottom: number }
+export const graphEdgeInset = 50
+
+export function clampGraphBox(box: GraphBox, bounds: GraphBounds): XYPosition {
+  const axis = (value: number, start: number, end: number, size: number) =>
+    end - start < size ? (start + end - size) / 2 : Math.max(start, Math.min(end - size, value))
+  return { x: axis(box.x, bounds.left, bounds.right, box.width), y: axis(box.y, bounds.top, bounds.bottom, box.height) }
+}
+
 export function nodeBox(node: {
   id: string; position: XYPosition; type?: string; dimensions?: { width: number; height: number }
 }): GraphBox {
