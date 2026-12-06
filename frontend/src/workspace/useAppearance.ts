@@ -39,7 +39,7 @@ export function useAppearance() {
   const breathingStrength = ref(defaultBreathingStrength)
   const magneticField = ref(true)
   const infiniteCanvas = ref(false)
-  const orbitEnabled = ref(false)
+  const orbitEnabled = ref(true)
   // Temporarily disabled, including saved preferences and the old test URL.
   const blackHoleEnabled = ref(false)
   let savedBlackHole = false
