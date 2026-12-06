@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { orbitAnchors, orbitPath, type OrbitItem } from './orbit'
 
-const props = defineProps<{ items: (OrbitItem | null)[]; graphDragging: boolean; breathing: boolean }>()
+const props = defineProps<{ items: (OrbitItem | null)[]; graphDragging: boolean; breathing: boolean; focusedTopicId?: string | null }>()
 const emit = defineEmits<{
   select: [id: string]
   drop: [id: string, slot: number | null, point: { x: number; y: number }]
@@ -13,6 +13,10 @@ const hover = ref<number | null>(null)
 const drag = ref<{ id: string; pointer: number; startX: number; startY: number; x: number; y: number; moved: boolean }>()
 const active = computed(() => props.items.some(item => !item) && (props.graphDragging || Boolean(drag.value?.moved)))
 const ghost = computed(() => props.items.find(item => item?.id === drag.value?.id))
+function getAnchorCenter(index: number) {
+  const bounds = anchors.value[index]?.querySelector('.orbit-card')?.getBoundingClientRect()
+  return bounds ? { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 } : undefined
+}
 
 function hitTest(x: number, y: number) {
   const bounds = scroller.value?.getBoundingClientRect()
@@ -34,7 +38,7 @@ function hitTest(x: number, y: number) {
   return nearest
 }
 function clearHover() { hover.value = null }
-defineExpose({ hitTest, clearHover })
+defineExpose({ hitTest, clearHover, getAnchorCenter })
 
 function start(event: PointerEvent, item: OrbitItem) {
   if (event.button !== 0 || (event.target as Element).closest('.orbit-release')) return
@@ -76,10 +80,10 @@ onBeforeUnmount(cancel)
           <i v-for="index in 22" :key="index" :style="{ '--rock-offset': `${(index % 5 - 2) * 7}px`, '--rock-size': `${2 + index % 4}px`, animationDelay: `${-index * 1.7}s`, animationDuration: `${18 + index % 7 * 3}s` }" />
         </div>
         <div v-for="(point, index) in orbitAnchors" :key="index" :ref="element => { if (element) anchors[index] = element as HTMLElement }"
-          class="orbit-anchor" :data-orbit-slot="index" :class="{ 'orbit-hover': active && hover === index, 'orbit-filled': items[index], 'orbit-source': drag?.moved && drag.id === items[index]?.id }"
+          class="orbit-anchor" :data-orbit-slot="index" :class="{ 'orbit-hover': active && hover === index, 'orbit-filled': items[index], 'orbit-source': drag?.moved && drag.id === items[index]?.id, 'orbit-focus-anchor': items[index]?.id === focusedTopicId }"
           :style="{ left: `${point.x}px`, top: `${point.y}px` }">
           <template v-if="items[index]">
-            <div class="orbit-card" :class="[`orbit-${items[index]!.kind}`, { 'orbit-completed': items[index]!.completed }]"
+            <div class="orbit-card" :class="[`orbit-${items[index]!.kind}`, { 'orbit-completed': items[index]!.completed, 'orbit-chain-active': items[index]!.id === focusedTopicId }]"
               role="button" tabindex="0" :aria-label="`Закреп: ${items[index]!.title}. Перетащите для перестановки или возврата на поле`"
               :data-orbit-id="items[index]!.id" @pointerdown="start($event, items[index]!)" @pointermove="move" @pointerup="finish" @pointercancel="cancel"
               @keydown.enter.self.prevent="emit('select', items[index]!.id)" @keydown.space.self.prevent="emit('select', items[index]!.id)"
@@ -105,6 +109,7 @@ onBeforeUnmount(cancel)
 .orbit-dock { position: absolute; z-index: 8; inset: 0 auto 0 0; width: 210px; max-width: 24%; pointer-events: none; }
 .orbit-scroll { height: 100%; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #9c8ac322 transparent; pointer-events: none; display: flex; flex-direction: column; }
 .orbit-card { pointer-events: auto; }
+.orbit-chain-active { opacity: .16; border-color: var(--accent) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent), 0 0 22px color-mix(in srgb, var(--accent) 24%, transparent); }
 .orbit-graph-drag .orbit-card { pointer-events: none; }
 .orbit-rail { position: relative; flex: 0 0 700px; width: 210px; margin: 0 0 auto; }
 .orbit-curve { position: absolute; inset: 0; width: 210px; height: 700px; overflow: visible; pointer-events: none; }

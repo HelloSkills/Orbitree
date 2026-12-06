@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { Handle, Position, VueFlow, type CoordinateExtent, type FlowEvents, type TransitionOptions, type ViewportTransform, type XYPosition } from '@vue-flow/core'
 import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
 import { graphZoomMin } from './graphZoom'
@@ -107,8 +107,10 @@ const shownTopics = computed(() => wormholeOpen.value ? archivedTopics.value : v
 const shownStandaloneNotes = computed(() => wormholeOpen.value ? archivedStandaloneNotes.value : visibleStandaloneNotes.value)
 const orbitActive = computed(() => orbitDesktop.value && orbitEnabled.value && !wormholeOpen.value)
 const orbitDock = ref<InstanceType<typeof OrbitDock>>()
+const orbitFlyingTopicId = ref<string | null>(null)
+const orbitFlightBusy = ref(false)
 const graphTopics = computed(() => !orbitActive.value ? shownTopics.value : shownTopics.value
-  .filter(topic => !orbitIds.value.has(topic.id)).map(topic => topic.notes.some(note => orbitIds.value.has(note.id))
+  .filter(topic => !orbitIds.value.has(topic.id) || topic.id === orbitFlyingTopicId.value).map(topic => topic.notes.some(note => orbitIds.value.has(note.id))
     ? { ...topic, notes: topic.notes.filter(note => !orbitIds.value.has(note.id)) } : topic))
 const graphStandaloneNotes = computed(() => !orbitActive.value ? shownStandaloneNotes.value
   : shownStandaloneNotes.value.filter(note => !orbitIds.value.has(note.id)))
@@ -183,13 +185,17 @@ watch([theme, palette, wormholeOpen], syncTelegramColors, { flush: 'post' })
 onMounted(syncTelegramColors)
 const {
   flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics, resumePhysicsAfterRelease, animateNoteMerge,
-  toggleTopic, animateNewNote, animateNoteLink, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, forgetNodePositions, moveGraphCenterTo,
+  toggleTopic: toggleGraphTopic, animateNewNote, animateNoteLink, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, forgetNodePositions, moveGraphCenterTo,
 } = useWorkspaceGraph(magneticField, graphTopics, savedPositions, loaded, graphStandaloneNotes,
   computed(() => [...treeTopics.value, ...treeStandaloneNotes.value]
     .map(item => item.id)), getGraphUsableSize, orbitProtectedIds, computed(() => !infiniteCanvas.value), () => ({
       left: graphExtent.value[0][0], top: graphExtent.value[0][1],
       right: graphExtent.value[1][0], bottom: graphExtent.value[1][1],
     }))
+watch(orbitActive, active => {
+  if (active || !orbitFlyingTopicId.value) return
+  if (expanded.has(orbitFlyingTopicId.value)) toggleTopic(orbitFlyingTopicId.value)
+  orbitFlyingTopicId.value = null})
 
 type OrbitGraphDrag = Parameters<typeof startDrag>[0] & { event: MouseEvent | TouchEvent }
 function orbitPointer(event: MouseEvent | TouchEvent) {
@@ -210,18 +216,23 @@ function endOrbitGraphDrag(event: OrbitGraphDrag) {
   orbitDock.value?.clearHover()
 }
 function dockOnOrbit(id: string, slot: number) {
-  if (!orbitActive.value || branchAnimating.value || cleanupRunning.value) return
+  if (!orbitActive.value || orbitFlightBusy.value || branchAnimating.value || cleanupRunning.value) return
   const next = placeInOrbit(orbitSlots.value, id, slot)
   if (next.every((item, index) => item === orbitSlots.value[index])) return
   cancelGather(); stopPhysics(); preservePositionsOnNextRefresh()
+  if (orbitFlyingTopicId.value === id) {
+    orbitFlyingTopicId.value = null  }
   expanded.delete(id)
   orbitSlots.value = next
 }
 async function dropFromOrbit(id: string, slot: number | null, point: XYPosition) {
+  if (orbitFlightBusy.value || branchAnimating.value) return
   if (slot !== null) { dockOnOrbit(id, slot); return }
   const box = graphElement.value?.getBoundingClientRect()
   if (!box) return
   cancelGather(); stopPhysics(); preservePositionsOnNextRefresh()
+  if (orbitFlyingTopicId.value === id) {
+    orbitFlyingTopicId.value = null  }
   const target = flow.screenToFlowCoordinate({
     x: Math.max(box.left + 100, Math.min(box.right - 100, point.x)),
     y: Math.max(box.top + 80, Math.min(box.bottom - 100, point.y)),
@@ -237,11 +248,86 @@ async function dropFromOrbit(id: string, slot: number | null, point: XYPosition)
   await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
   resumePhysicsAfterRelease()
 }
-function selectOrbitItem(id: string) {
+function orbitHome(id: string) {
+  const slot = orbitSlots.value.indexOf(id)
+  const anchor = slot >= 0 ? orbitDock.value?.getAnchorCenter(slot) : undefined
+  if (!anchor) return
+  const point = flow.screenToFlowCoordinate(anchor)
+  return { x: point.x - 58, y: point.y - 58 }
+}
+async function flyOrbitTopic(id: string, destination: () => XYPosition | undefined) {
+  const node = findNode(id)
+  if (!node) return
+  const start = { ...node.position }
+  const began = performance.now()
+  const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650
+  await new Promise<void>(resolve => {
+    const frame = () => {
+      const t = duration ? Math.min(1, (performance.now() - began) / duration) : 1
+      const eased = t * t * (3 - 2 * t)
+      const end = destination() ?? start
+      const position = { x: start.x + (end.x - start.x) * eased, y: start.y + (end.y - start.y) * eased }
+      flow.updateNode(id, { position, draggable: false })
+      setNewTopicPosition(id, position)
+      if (t < 1) requestAnimationFrame(frame)
+      else resolve()
+    }
+    frame()
+  })
+  flow.updateNode(id, { draggable: true })
+}
+async function returnOrbitTopic(id: string) {
+  if (expanded.has(id)) await toggleGraphTopic(id)
+  stopPhysics()
+  await flyOrbitTopic(id, () => orbitHome(id))
+  orbitFlyingTopicId.value = null
+  await nextTick()
+}
+async function selectOrbitItem(id: string) {
   const topic = topics.find(item => item.id === id)
-  if (topic) { selectedTopicId.value = id; expanded.add(id); treeVisible.value = true; return }
-  const note = [...topics.flatMap(topic => topic.notes), ...standaloneNotes].find(item => item.id === id)
-  if (note) selectNote(note)
+  if (!topic) {
+    const note = [...topics.flatMap(item => item.notes), ...standaloneNotes].find(item => item.id === id)
+    if (note) {
+      const alreadyOpen = activeNote.value?.id === id
+        && (isMobileWorkspace() ? mobilePanel.value === 'detail' : detailVisible.value)
+      if (alreadyOpen) {
+        if (!detailPinned.value) {
+          detailVisible.value = false
+          if (mobilePanel.value === 'detail') mobilePanel.value = 'graph'
+        }
+        return
+      }
+      selectNote(note)
+    }
+    return
+  }
+  if (orbitFlightBusy.value || branchAnimating.value) return
+  orbitFlightBusy.value = true
+  try {
+    cancelGather(); stopPhysics()
+    const previous = orbitFlyingTopicId.value
+    if (previous) {
+      await returnOrbitTopic(previous)
+      if (previous === id) return
+    }
+    const home = orbitHome(id)
+    if (!home) return
+    expanded.delete(id)
+    setNewTopicPosition(id, home)
+    orbitFlyingTopicId.value = id
+    selectedTopicId.value = id
+    treeVisible.value = false
+    await nextTick()
+    flow.updateNode(id, { position: home })
+    const destination = { x: home.x + 330 / flow.getViewport().zoom, y: home.y }
+    await flyOrbitTopic(id, () => destination)
+    await toggleGraphTopic(id)
+  } finally { orbitFlightBusy.value = false }
+}
+function toggleTopic(id: string) {
+  if (orbitFlightBusy.value) return
+  if (id === orbitFlyingTopicId.value) return selectOrbitItem(id)
+  return toggleGraphTopic(id)
 }
 const allShownTopicsExpanded = computed(() => shownTopics.value.length > 0 && shownTopics.value.every(topic => expanded.has(topic.id)))
 const allShownTopicsCollapsed = computed(() => shownTopics.value.every(topic => !expanded.has(topic.id)))
@@ -1262,6 +1348,8 @@ function handleWorkspaceGridPointer(event: PointerEvent) {
   const target = event.target
   if (target.closest('.graph-controls, .appearance-menu')) return
   detailDismissedOnPointer = false
+  // Orbit note selection commits on pointerup; do not dismiss its drawer on pointerdown.
+  if (target.closest('.orbit-note')) return
   if (target.closest('.note-node')) {
     if (isMobileWorkspace()) {
       if (mobilePanel.value === 'tree' && !treePinned.value) mobilePanel.value = 'graph'
@@ -1545,7 +1633,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             </div>
           </template>
         </VueFlow>
-        <OrbitDock v-if="orbitActive" ref="orbitDock" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :breathing="breathing"
+        <OrbitDock v-if="orbitActive" ref="orbitDock" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :breathing="breathing" :focused-topic-id="orbitFlyingTopicId"
           @select="selectOrbitItem" @drop="dropFromOrbit" />
         <LinkAnimation v-if="noteLinkDrag" class="note-link-preview-layer" :from="noteLinkDrag.from" :to="noteLinkDrag.point"
           :animation="linkAnimation" :speed="linkSpeed" :targeted="Boolean(noteLinkDrag.targetId)" :color-key="theme + palette" />

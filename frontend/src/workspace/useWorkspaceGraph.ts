@@ -854,6 +854,7 @@ export function useWorkspaceGraph(
     if (open) expanded.add(id)
     else expanded.delete(id)
     queueBranch(topic, open)
+    return branchQueue
   }
 
   function queueBranch(topic: Topic, open: boolean, options: BranchOptions = {}) {
