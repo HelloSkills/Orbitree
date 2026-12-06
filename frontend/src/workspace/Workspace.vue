@@ -255,18 +255,32 @@ function orbitHome(id: string) {
   const point = flow.screenToFlowCoordinate(anchor)
   return { x: point.x - 58, y: point.y - 58 }
 }
-async function flyOrbitTopic(id: string, destination: () => XYPosition | undefined) {
+const orbitFlightVisual = shallowRef<{ id: string; scale: number; opacity: number; dockOpacity: number }>()
+async function flyOrbitTopic(id: string, destination: () => XYPosition | undefined, returning = false) {
   const node = findNode(id)
   if (!node) return
   const start = { ...node.position }
   const began = performance.now()
-  const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650
+  const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1050
   await new Promise<void>(resolve => {
     const frame = () => {
       const t = duration ? Math.min(1, (performance.now() - began) / duration) : 1
-      const eased = t * t * (3 - 2 * t)
+      // Move directly to the destination and lose speed without overshooting.
+      const eased = 1 - (1 - t) ** 3
       const end = destination() ?? start
-      const position = { x: start.x + (end.x - start.x) * eased, y: start.y + (end.y - start.y) * eased }
+      const dockWidth = orbitDock.value?.getAnchorSize(orbitSlots.value.indexOf(id)) ?? 92
+      const dockScale = dockWidth / (116 * flow.getViewport().zoom)
+      const blend = returning ? eased : 1 - eased
+      const handoff = returning ? Math.max(0, Math.min(1, (t - 0.72) / 0.28)) : 0
+      const fade = handoff * handoff * (3 - 2 * handoff)
+      orbitFlightVisual.value = {
+        id, scale: 1 + (dockScale - 1) * blend,
+        opacity: 1 - fade, dockOpacity: 0.16 + 0.84 * fade,
+      }
+      const position = {
+        x: start.x + (end.x - start.x) * eased,
+        y: start.y + (end.y - start.y) * eased,
+      }
       flow.updateNode(id, { position, draggable: false })
       setNewTopicPosition(id, position)
       if (t < 1) requestAnimationFrame(frame)
@@ -279,9 +293,10 @@ async function flyOrbitTopic(id: string, destination: () => XYPosition | undefin
 async function returnOrbitTopic(id: string) {
   if (expanded.has(id)) await toggleGraphTopic(id)
   stopPhysics()
-  await flyOrbitTopic(id, () => orbitHome(id))
+  await flyOrbitTopic(id, () => orbitHome(id), true)
   orbitFlyingTopicId.value = null
   await nextTick()
+  orbitFlightVisual.value = undefined
 }
 async function selectOrbitItem(id: string) {
   const topic = topics.find(item => item.id === id)
@@ -321,6 +336,8 @@ async function selectOrbitItem(id: string) {
     flow.updateNode(id, { position: home })
     const destination = { x: home.x + 330 / flow.getViewport().zoom, y: home.y }
     await flyOrbitTopic(id, () => destination)
+    resetBreathingOffset(id)
+    orbitFlightVisual.value = undefined
     await toggleGraphTopic(id)
   } finally { orbitFlightBusy.value = false }
 }
@@ -409,7 +426,7 @@ const {
 watch([gathering, blackHoleActive], ([isGathering, isBlackHoleActive]) => {
   if (!isGathering && !isBlackHoleActive) refreshGraphContentBounds()
 }, { flush: 'post' })
-const { offset: breathingOffset } = useGraphBreathing(
+const { offset: breathingOffset, resetOffset: resetBreathingOffset } = useGraphBreathing(
   breathing, breathingStrength, computed(() => Boolean(gathering.value || blackHoleActive.value)),
   () => {
     const closingNotes = new Set(topics
@@ -420,7 +437,7 @@ const { offset: breathingOffset } = useGraphBreathing(
       const reservedPosition = expansionReservations.value.get(node.id)
       const box = nodeBox(reservedPosition ? { ...current, position: reservedPosition } : current)
       const group = parentByNote.value.get(node.id)?.id ?? node.id
-      return { ...box, group, breathing: !closingNotes.has(node.id) }
+      return { ...box, group, breathing: !closingNotes.has(node.id) && orbitFlightVisual.value?.id !== node.id }
     })
   },
   computed(() => cameraMoving.value || cleanupRunning.value),
@@ -745,6 +762,7 @@ function handleGraphWheel(event: WheelEvent) {
 }
 
 function nodeOffset(id: string) {
+  if (orbitFlightVisual.value?.id === id) return undefined
   let drift = breathingOffset(id)
   if (drift && !infiniteCanvas.value && !blackHoleActive.value) {
     const node = findNode(id)
@@ -779,6 +797,10 @@ function nodeOffset(id: string) {
 }
 
 function nodeMotionStyle(id: string) {
+  const flight = orbitFlightVisual.value
+  if (flight?.id === id) return {
+    transform: `scale(${flight.scale})`, transformOrigin: '58px 58px', opacity: flight.opacity,
+  }
   const point = nodeOffset(id)
   if (!point) return
   if (!blackHoleActive.value) {
@@ -1633,7 +1655,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             </div>
           </template>
         </VueFlow>
-        <OrbitDock v-if="orbitActive" ref="orbitDock" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :breathing="breathing" :focused-topic-id="orbitFlyingTopicId"
+        <OrbitDock v-if="orbitActive" ref="orbitDock" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :breathing="breathing" :focused-topic-id="orbitFlyingTopicId" :focused-opacity="orbitFlightVisual?.dockOpacity"
           @select="selectOrbitItem" @drop="dropFromOrbit" />
         <LinkAnimation v-if="noteLinkDrag" class="note-link-preview-layer" :from="noteLinkDrag.from" :to="noteLinkDrag.point"
           :animation="linkAnimation" :speed="linkSpeed" :targeted="Boolean(noteLinkDrag.targetId)" :color-key="theme + palette" />

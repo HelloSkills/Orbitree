@@ -176,6 +176,11 @@ export function useGraphBreathing(
   }
 
   const offset = (id: string) => offsets.value.get(id)
+  function resetOffset(id: string) {
+    const next = new Map(offsets.value)
+    next.delete(id)
+    offsets.value = next
+  }
 
   watch([enabled, strength, paused, cameraMoving], schedule, { flush: 'sync' })
   onMounted(() => {
@@ -188,5 +193,5 @@ export function useGraphBreathing(
     preference?.removeEventListener('change', preferenceChanged)
   })
 
-  return { offset }
+  return { offset, resetOffset }
 }

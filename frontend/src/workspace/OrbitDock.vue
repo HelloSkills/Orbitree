@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { orbitAnchors, orbitPath, type OrbitItem } from './orbit'
 
-const props = defineProps<{ items: (OrbitItem | null)[]; graphDragging: boolean; breathing: boolean; focusedTopicId?: string | null }>()
+const props = defineProps<{ items: (OrbitItem | null)[]; graphDragging: boolean; breathing: boolean; focusedTopicId?: string | null; focusedOpacity?: number }>()
 const emit = defineEmits<{
   select: [id: string]
   drop: [id: string, slot: number | null, point: { x: number; y: number }]
@@ -16,6 +16,9 @@ const ghost = computed(() => props.items.find(item => item?.id === drag.value?.i
 function getAnchorCenter(index: number) {
   const bounds = anchors.value[index]?.querySelector('.orbit-card')?.getBoundingClientRect()
   return bounds ? { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 } : undefined
+}
+function getAnchorSize(index: number) {
+  return anchors.value[index]?.querySelector('.orbit-card')?.getBoundingClientRect().width
 }
 
 function hitTest(x: number, y: number) {
@@ -38,7 +41,7 @@ function hitTest(x: number, y: number) {
   return nearest
 }
 function clearHover() { hover.value = null }
-defineExpose({ hitTest, clearHover, getAnchorCenter })
+defineExpose({ hitTest, clearHover, getAnchorCenter, getAnchorSize })
 
 function start(event: PointerEvent, item: OrbitItem) {
   if (event.button !== 0 || (event.target as Element).closest('.orbit-release')) return
@@ -84,6 +87,7 @@ onBeforeUnmount(cancel)
           :style="{ left: `${point.x}px`, top: `${point.y}px` }">
           <template v-if="items[index]">
             <div class="orbit-card" :class="[`orbit-${items[index]!.kind}`, { 'orbit-completed': items[index]!.completed, 'orbit-chain-active': items[index]!.id === focusedTopicId }]"
+              :style="{ opacity: items[index]!.id === focusedTopicId ? (focusedOpacity ?? 0.16) : undefined, transition: 'border-color 200ms' }"
               role="button" tabindex="0" :aria-label="`Закреп: ${items[index]!.title}. Перетащите для перестановки или возврата на поле`"
               :data-orbit-id="items[index]!.id" @pointerdown="start($event, items[index]!)" @pointermove="move" @pointerup="finish" @pointercancel="cancel"
               @keydown.enter.self.prevent="emit('select', items[index]!.id)" @keydown.space.self.prevent="emit('select', items[index]!.id)"
