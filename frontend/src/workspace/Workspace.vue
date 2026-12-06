@@ -206,13 +206,13 @@ function startOrbitGraphDrag(event: OrbitGraphDrag) { startDrag(event) }
 function moveOrbitGraphDrag(event: OrbitGraphDrag) {
   dragNode(event)
   const point = orbitPointer(event.event)
-  if (orbitActive.value && point) orbitDock.value?.hitTest(point.x, point.y)
+  if (orbitActive.value && point) orbitDock.value?.hitTest(point.x, point.y, event.node.id)
 }
 function endOrbitGraphDrag(event: OrbitGraphDrag) {
   endDrag(event)
   const point = orbitPointer(event.event)
-  const slot = orbitActive.value && point ? orbitDock.value?.hitTest(point.x, point.y) : null
-  if (slot != null) dockOnOrbit(event.node.id, slot)
+  const slot = orbitActive.value && point ? orbitDock.value?.hitTest(point.x, point.y, event.node.id) : null
+  if (slot != null) dockOnOrbit(event.node.id, slot, true)
   orbitDock.value?.clearHover()
 }
 function orbitCardElement(id: string) {
@@ -224,6 +224,7 @@ function graphCardElement(id: string) {
   return node?.querySelector<HTMLElement>('.topic-node, .note-node')
 }
 const orbitTransferId = ref<string | null>(null)
+const orbitSwapIds = ref<string[]>([])
 const transferFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
 function transferSnapshot(element: HTMLElement) {
   const clone = element.cloneNode(true) as HTMLElement
@@ -321,13 +322,73 @@ async function animateOrbitTransfer(id: string, prepareTarget: () => Promise<HTM
     document.body.classList.remove('orbit-transfer-active')
   }
 }
-async function dockOnOrbit(id: string, slot: number) {
+async function animateOrbitReorder(id: string, slot: number, next: (string | null)[]) {
+  const from = orbitSlots.value.indexOf(id)
+  if (from < 0 || from === slot) return
+  const otherId = orbitSlots.value[slot]
+  const journeys = [{ id, from, to: slot }, ...(otherId ? [{ id: otherId, from: slot, to: from }] : [])]
+    .flatMap(journey => {
+      const card = orbitCardElement(journey.id)
+      if (!card) return []
+      const bounds = card.getBoundingClientRect()
+      const snapshot = transferSnapshot(card)
+      const layer = document.createElement('div')
+      Object.assign(layer.style, { position: 'fixed', left: '0', top: '0', width: bounds.width + 'px', height: bounds.height + 'px',
+        zIndex: '1000', pointerEvents: 'none', willChange: 'transform', isolation: 'isolate' })
+      snapshot.element.style.transform = 'scale(' + bounds.width / snapshot.width + ',' + bounds.height / snapshot.height + ')'
+      snapshot.element.style.opacity = journey.id === orbitFlyingTopicId.value ? '0.16' : '1'
+      layer.setAttribute('aria-hidden', 'true')
+      layer.append(snapshot.element)
+      document.body.append(layer)
+      const place = (progress: number) => {
+        const point = orbitDock.value?.getOrbitPoint(journey.from + (journey.to - journey.from) * progress)
+        if (point) layer.style.transform = 'translate3d(' + (point.x - bounds.width / 2) + 'px,' + (point.y - bounds.height / 2) + 'px,0)'
+      }
+      place(0)
+      return [{ ...journey, layer, place }]
+    })
+  orbitSwapIds.value = journeys.map(journey => journey.id)
+  document.body.classList.add('orbit-transfer-active')
+  orbitDock.value?.clearHover()
+  try {
+    await nextTick()
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const started = performance.now()
+    const duration = 600 + Math.abs(slot - from) * 120
+    await new Promise<void>(resolve => {
+      const frame = (now: number) => {
+        const t = reduced ? 1 : Math.min(1, (now - started) / duration)
+        const eased = t * t * t * (t * (t * 6 - 15) + 10)
+        journeys.forEach(journey => journey.place(eased))
+        if (t < 1) requestAnimationFrame(frame)
+        else resolve()
+      }
+      requestAnimationFrame(frame)
+    })
+    orbitSlots.value = next
+    await nextTick()
+    orbitSwapIds.value = []
+    await nextTick()
+  } finally {
+    journeys.forEach(journey => journey.layer.remove())
+    orbitSwapIds.value = []
+    document.body.classList.remove('orbit-transfer-active')
+  }
+}
+async function dockOnOrbit(id: string, slot: number, fromGraph = false) {
   if (!orbitActive.value || orbitFlightBusy.value || branchAnimating.value || cleanupRunning.value) return
+  // A group on the canvas may use a free slot or return to its own reserved slot.
+  if (fromGraph && orbitSlots.value[slot] && orbitSlots.value[slot] !== id) return
   const next = placeInOrbit(orbitSlots.value, id, slot)
-  if (next.every((item, index) => item === orbitSlots.value[index])) return
+  const returningToOwnSlot = fromGraph && orbitFlyingTopicId.value === id && orbitSlots.value[slot] === id
+  if (!returningToOwnSlot && next.every((item, index) => item === orbitSlots.value[index])) return
   orbitFlightBusy.value = true
   cancelGather(); stopPhysics(); preservePositionsOnNextRefresh()
   try {
+    if (!fromGraph && orbitSlots.value.includes(id)) {
+      await animateOrbitReorder(id, slot, next)
+      return
+    }
     const topic = topics.find(item => item.id === id)
     if (topic && expanded.has(id)) await toggleGraphTopic(id)
     await animateOrbitTransfer(id, async () => {
@@ -1776,7 +1837,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             </div>
           </template>
         </VueFlow>
-        <OrbitDock v-if="orbitActive" ref="orbitDock" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :breathing="breathing" :focused-topic-id="orbitFlyingTopicId" :focused-opacity="orbitFlightVisual?.dockOpacity" :transfer-id="orbitTransferId" :transfer-busy="orbitFlightBusy"
+        <OrbitDock v-if="orbitActive" ref="orbitDock" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :graph-drag-id="draggingId" :breathing="breathing" :focused-topic-id="orbitFlyingTopicId" :focused-opacity="orbitFlightVisual?.dockOpacity" :transfer-id="orbitTransferId" :transfer-busy="orbitFlightBusy" :swap-ids="orbitSwapIds"
           @select="selectOrbitItem" @drop="dropFromOrbit" />
         <LinkAnimation v-if="noteLinkDrag" class="note-link-preview-layer" :from="noteLinkDrag.from" :to="noteLinkDrag.point"
           :animation="linkAnimation" :speed="linkSpeed" :targeted="Boolean(noteLinkDrag.targetId)" :color-key="theme + palette" />

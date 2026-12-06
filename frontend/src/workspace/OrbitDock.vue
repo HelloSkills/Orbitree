@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { orbitAnchors, orbitPath, type OrbitItem } from './orbit'
+import { orbitAnchors, orbitPath, orbitPointAt, type OrbitItem } from './orbit'
 
-const props = defineProps<{ items: (OrbitItem | null)[]; graphDragging: boolean; breathing: boolean; focusedTopicId?: string | null; focusedOpacity?: number; transferId?: string | null; transferBusy?: boolean }>()
+const props = defineProps<{ items: (OrbitItem | null)[]; graphDragging: boolean; graphDragId?: string; breathing: boolean; focusedTopicId?: string | null; focusedOpacity?: number; transferId?: string | null; transferBusy?: boolean; swapIds?: string[] }>()
 const emit = defineEmits<{
   select: [id: string]
   drop: [id: string, slot: number | null, point: { x: number; y: number }]
 }>()
 const scroller = ref<HTMLElement>()
+const rail = ref<HTMLElement>()
 const anchors = ref<HTMLElement[]>([])
 const hover = ref<number | null>(null)
 const drag = ref<{ id: string; pointer: number; startX: number; startY: number; x: number; y: number; moved: boolean; offsetX: number; offsetY: number; width: number; height: number; background: string; borderColor: string; color: string; font: string }>()
-const active = computed(() => props.items.some(item => !item) && (props.graphDragging || Boolean(drag.value?.moved)))
+const active = computed(() => Boolean(drag.value?.moved) || (props.graphDragging && (props.items.some(item => !item) || props.graphDragId === props.focusedTopicId)))
 const ghost = computed(() => props.items.find(item => item?.id === drag.value?.id))
 function getAnchorCenter(index: number) {
   const bounds = anchors.value[index]?.querySelector('.orbit-card')?.getBoundingClientRect()
@@ -21,7 +22,7 @@ function getAnchorSize(index: number) {
   return anchors.value[index]?.querySelector('.orbit-card')?.getBoundingClientRect().width
 }
 
-function hitTest(x: number, y: number) {
+function hitTest(x: number, y: number, graphItemId?: string) {
   const bounds = scroller.value?.getBoundingClientRect()
   if (!bounds || x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) {
     hover.value = null
@@ -37,11 +38,18 @@ function hitTest(x: number, y: number) {
     const next = Math.hypot(x - (box.left + box.width / 2), y - (box.top + box.height / 2))
     if (next < distance) { distance = next; nearest = index }
   })
+  if (nearest !== null && graphItemId && props.items[nearest] && props.items[nearest]?.id !== graphItemId) nearest = null
   hover.value = nearest
   return nearest
 }
 function clearHover() { hover.value = null }
-defineExpose({ hitTest, clearHover, getAnchorCenter, getAnchorSize })
+function getOrbitPoint(index: number) {
+  const bounds = rail.value?.getBoundingClientRect()
+  if (!bounds) return
+  const point = orbitPointAt(index)
+  return { x: bounds.left + point.x * bounds.width / 210, y: bounds.top + point.y * bounds.height / 700 }
+}
+defineExpose({ hitTest, clearHover, getAnchorCenter, getAnchorSize, getOrbitPoint })
 
 function start(event: PointerEvent, item: OrbitItem) {
   if (props.transferBusy) return
@@ -84,7 +92,7 @@ onBeforeUnmount(cancel)
 <template>
   <aside class="orbit-dock" :class="{ 'orbit-active': active, 'orbit-breathing': breathing, 'orbit-graph-drag': graphDragging }" aria-label="Орбита: пять закрепов">
     <div ref="scroller" class="orbit-scroll">
-      <div class="orbit-rail">
+      <div ref="rail" class="orbit-rail">
         <svg class="orbit-curve" viewBox="0 0 210 700" aria-hidden="true">
           <path class="orbit-halo" :d="orbitPath" />
           <path class="orbit-line" :d="orbitPath" />
@@ -93,11 +101,11 @@ onBeforeUnmount(cancel)
           <i v-for="index in 22" :key="index" :style="{ '--rock-offset': `${(index % 5 - 2) * 7}px`, '--rock-size': `${2 + index % 4}px`, animationDelay: `${-index * 1.7}s`, animationDuration: `${18 + index % 7 * 3}s` }" />
         </div>
         <div v-for="(point, index) in orbitAnchors" :key="index" :ref="element => { if (element) anchors[index] = element as HTMLElement }"
-          class="orbit-anchor" :data-orbit-slot="index" :class="{ 'orbit-hover': active && hover === index, 'orbit-filled': items[index], 'orbit-source': drag?.moved && drag.id === items[index]?.id, 'orbit-focus-anchor': items[index]?.id === focusedTopicId }"
+          class="orbit-anchor" :data-orbit-slot="index" :class="{ 'orbit-hover': active && hover === index, 'orbit-swap-target': drag?.moved && hover === index && items[index] && drag.id !== items[index]?.id, 'orbit-filled': items[index], 'orbit-source': drag?.moved && drag.id === items[index]?.id, 'orbit-focus-anchor': items[index]?.id === focusedTopicId }"
           :style="{ left: `${point.x}px`, top: `${point.y}px` }">
           <template v-if="items[index]">
-            <div class="orbit-card" :class="[`orbit-${items[index]!.kind}`, { 'orbit-transfer-hidden': items[index]!.id === transferId, 'orbit-completed': items[index]!.completed, 'orbit-chain-active': items[index]!.id === focusedTopicId }]"
-              :style="{ opacity: items[index]!.id === focusedTopicId ? (focusedOpacity ?? 0.16) : undefined, transition: 'border-color 200ms' }"
+            <div class="orbit-card" :class="[`orbit-${items[index]!.kind}`, { 'orbit-transfer-hidden': items[index]!.id === transferId || swapIds?.includes(items[index]!.id), 'orbit-completed': items[index]!.completed, 'orbit-chain-active': items[index]!.id === focusedTopicId }]"
+              :style="{ opacity: items[index]!.id === focusedTopicId ? (focusedOpacity ?? 0.16) : undefined, transition: 'border-color 200ms, box-shadow 180ms ease-out' }"
               role="button" tabindex="0" :aria-label="`Закреп: ${items[index]!.title}. Перетащите для перестановки или возврата на поле`"
               :data-orbit-id="items[index]!.id" @pointerdown="start($event, items[index]!)" @pointermove="move" @pointerup="finish" @pointercancel="cancel"
               @keydown.enter.self.prevent="emit('select', items[index]!.id)" @keydown.space.self.prevent="emit('select', items[index]!.id)"
@@ -151,6 +159,12 @@ onBeforeUnmount(cancel)
 .orbit-card small { color: var(--muted); font-size: 10px; }
 .orbit-completed { border-color: var(--success); }
 .orbit-hover .orbit-card { border-color: var(--accent); }
+.orbit-swap-target .orbit-card {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent),
+    0 0 18px color-mix(in srgb, var(--accent) 48%, transparent),
+    0 0 34px color-mix(in srgb, var(--accent) 24%, transparent);
+}
 .orbit-source .orbit-card { opacity: .25; }
 .orbit-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .orbit-card .orbit-release { top: 50%; right: -10px; width: 20px; height: 20px; min-width: 20px; min-height: 20px; transform: translateY(-50%); }

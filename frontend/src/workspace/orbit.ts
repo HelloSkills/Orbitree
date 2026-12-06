@@ -25,10 +25,11 @@ export function placeInOrbit(slots: OrbitSlots, id: string, index: number): Orbi
 // One shallow circle supplies both the visible arc and its equally spaced slots.
 const radius = (320 ** 2 + 45 ** 2) / (2 * 45)
 const halfAngle = Math.asin(260 / radius)
-export const orbitAnchors = Array.from({ length: orbitCapacity }, (_, index) => {
+export function orbitPointAt(index: number) {
   const angle = -halfAngle + index * 2 * halfAngle / (orbitCapacity - 1)
   return { x: 125 - radius + radius * Math.cos(angle), y: 350 + radius * Math.sin(angle) }
-})
+}
+export const orbitAnchors = Array.from({ length: orbitCapacity }, (_, index) => orbitPointAt(index))
 // Leave a visible tail beyond the first and last cards.
 export const orbitPath = `M80 30 A${radius} ${radius} 0 0 1 80 670`
 

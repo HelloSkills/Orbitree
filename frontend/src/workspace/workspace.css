@@ -453,7 +453,6 @@ body.orbit-transfer-active .topic-node-actions,
 body.orbit-transfer-active .note-completion-action,
 body.orbit-transfer-active .note-link-action { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
 .workspace-graph .vue-flow__node.dragging .note-completion-action { pointer-events: none; }
-.graph-is-dragging .note-node .node-tooltip { display: none; }
 .note-node.attachment { background: var(--attachment); border-color: var(--attachment-border, color-mix(in srgb, var(--edge) 65%, var(--surface))); border-radius: 13px; }
 .note-node { --node-hover-shadow: 0 0 0 3px var(--selection-glow, color-mix(in srgb, var(--accent) 20%, transparent)), 0 0 18px color-mix(in srgb, var(--accent) 22%, transparent); }
 .note-node.selected { border-color: var(--selection-border, var(--accent)); }
@@ -480,6 +479,11 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 .node-tooltip span { color: var(--muted); }
 .note-node:focus-visible .node-tooltip { display: grid; gap: 5px; }
 @media (hover: hover) { .note-node:hover .node-tooltip { display: grid; gap: 5px; } }
+.workspace-graph.graph-is-dragging .note-node .node-tooltip,
+.workspace-graph .vue-flow__node.dragging .node-tooltip {
+  display: none;
+  visibility: hidden;
+}
 @media (hover: none), (max-width: 1020px) {
   .workspace button.tree-rename-topic, .workspace button.tree-delete-topic { opacity: 1; transform: none; }
 }
