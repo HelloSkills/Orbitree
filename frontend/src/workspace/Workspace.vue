@@ -215,38 +215,159 @@ function endOrbitGraphDrag(event: OrbitGraphDrag) {
   if (slot != null) dockOnOrbit(event.node.id, slot)
   orbitDock.value?.clearHover()
 }
-function dockOnOrbit(id: string, slot: number) {
+function orbitCardElement(id: string) {
+  return Array.from(document.querySelectorAll<HTMLElement>('[data-orbit-id]')).find(element => element.dataset.orbitId === id)
+}
+function graphCardElement(id: string) {
+  const node = Array.from(graphElement.value?.querySelectorAll<HTMLElement>('.vue-flow__node[data-id]') ?? [])
+    .find(element => element.dataset.id === id)
+  return node?.querySelector<HTMLElement>('.topic-node, .note-node')
+}
+const orbitTransferId = ref<string | null>(null)
+const transferFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+function transferSnapshot(element: HTMLElement) {
+  const clone = element.cloneNode(true) as HTMLElement
+  clone.classList.remove('orbit-transfer-hidden')
+  const originals = [element, ...Array.from(element.querySelectorAll<HTMLElement>('*'))]
+  const copies = [clone, ...Array.from(clone.querySelectorAll<HTMLElement>('*'))]
+  originals.forEach((original, index) => {
+    const computed = getComputedStyle(original)
+    const copy = copies[index]
+    for (let i = 0; i < computed.length; i++) {
+      const property = computed.item(i)
+      copy.style.setProperty(property, computed.getPropertyValue(property))
+    }
+    copy.removeAttribute('id')
+    copy.style.transition = 'none'
+    copy.style.animation = 'none'
+    copy.style.pointerEvents = 'none'
+    copy.style.visibility = 'visible'
+  })
+  clone.querySelectorAll('.node-sheen, .node-tooltip, .node-delete-action, .orbit-release').forEach(element => element.remove())
+  Object.assign(clone.style, {
+    position: 'absolute', left: '0', top: '0', margin: '0', visibility: 'visible', opacity: '1',
+    width: element.offsetWidth + 'px', height: element.offsetHeight + 'px',
+    transform: 'none', transformOrigin: '0 0', boxShadow: 'none', outline: 'none',
+    mixBlendMode: 'plus-lighter',
+  })
+  return { element: clone, width: element.offsetWidth, height: element.offsetHeight }
+}
+async function animateOrbitTransfer(id: string, prepareTarget: () => Promise<HTMLElement | undefined>) {
+  const dragged = Array.from(document.querySelectorAll<HTMLElement>('[data-orbit-drag-id]'))
+    .find(element => element.dataset.orbitDragId === id)
+  const source = dragged ?? graphCardElement(id) ?? orbitCardElement(id)
+  if (!source) return
+  // Capture the rendered card before freezing breathing or hiding either endpoint.
+  const from = source.getBoundingClientRect()
+  const initial = transferSnapshot(source)
+  const overlay = document.createElement('div')
+  Object.assign(overlay.style, {
+    position: 'fixed', left: '0', top: '0', zIndex: '1000', pointerEvents: 'none',
+    transformOrigin: '50% 50%', willChange: 'transform',
+    isolation: 'isolate',
+  })
+  overlay.setAttribute('aria-hidden', 'true')
+  overlay.append(initial.element)
+  document.body.append(overlay)
+  const place = (rect: DOMRect, stretch: number) => {
+    overlay.style.width = rect.width + 'px'
+    overlay.style.height = rect.height + 'px'
+    overlay.style.transform = 'translate3d(' + rect.left + 'px,' + rect.top + 'px,0) scaleX(' + stretch + ')'
+    initial.element.style.transform = 'scale(' + rect.width / initial.width + ',' + rect.height / initial.height + ')'
+  }
+  place(from, 1)
+  orbitTransferId.value = id
+  document.body.classList.add('orbit-transfer-active')
+  orbitDock.value?.clearHover()
+  try {
+    await nextTick()
+    const target = await prepareTarget()
+    await nextTick()
+    await transferFrame()
+    stopPhysics()
+    if (!target) return
+    resetBreathingOffset(id)
+    await nextTick()
+    const destination = transferSnapshot(target)
+    destination.element.style.opacity = '0'
+    overlay.append(destination.element)
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const started = performance.now()
+    await new Promise<void>(resolve => {
+      const frame = (now: number) => {
+        const t = reduced ? 1 : Math.min(1, (now - started) / 850)
+        const eased = t * t * t * (t * (t * 6 - 15) + 10)
+        const end = target.getBoundingClientRect()
+        const rect = new DOMRect(from.left + (end.left - from.left) * eased, from.top + (end.top - from.top) * eased,
+          from.width + (end.width - from.width) * eased, from.height + (end.height - from.height) * eased)
+        place(rect, 1 + 0.08 * Math.sin(Math.PI * t) ** 2)
+        destination.element.style.transform = 'scale(' + rect.width / destination.width + ',' + rect.height / destination.height + ')'
+        const mix = Math.max(0, Math.min(1, (t - 0.3) / 0.7))
+        const fade = mix * mix * (3 - 2 * mix)
+        initial.element.style.opacity = String(1 - fade)
+        destination.element.style.opacity = String(fade)
+        if (t < 1) requestAnimationFrame(frame)
+        else resolve()
+      }
+      requestAnimationFrame(frame)
+    })
+    // The target and overlay have identical bounds and appearance on this frame.
+    resetBreathingOffset(id)
+    orbitTransferId.value = null
+    await nextTick()
+  } finally {
+    orbitTransferId.value = null
+    overlay.remove()
+    document.body.classList.remove('orbit-transfer-active')
+  }
+}
+async function dockOnOrbit(id: string, slot: number) {
   if (!orbitActive.value || orbitFlightBusy.value || branchAnimating.value || cleanupRunning.value) return
   const next = placeInOrbit(orbitSlots.value, id, slot)
   if (next.every((item, index) => item === orbitSlots.value[index])) return
+  orbitFlightBusy.value = true
   cancelGather(); stopPhysics(); preservePositionsOnNextRefresh()
-  if (orbitFlyingTopicId.value === id) {
-    orbitFlyingTopicId.value = null  }
-  expanded.delete(id)
-  orbitSlots.value = next
+  try {
+    const topic = topics.find(item => item.id === id)
+    if (topic && expanded.has(id)) await toggleGraphTopic(id)
+    await animateOrbitTransfer(id, async () => {
+      if (orbitFlyingTopicId.value === id) orbitFlyingTopicId.value = null
+      expanded.delete(id)
+      orbitSlots.value = next
+      await nextTick()
+      return orbitCardElement(id)
+    })
+  } finally { orbitFlightBusy.value = false }
 }
 async function dropFromOrbit(id: string, slot: number | null, point: XYPosition) {
   if (orbitFlightBusy.value || branchAnimating.value) return
-  if (slot !== null) { dockOnOrbit(id, slot); return }
+  if (slot !== null) { await dockOnOrbit(id, slot); return }
   const box = graphElement.value?.getBoundingClientRect()
   if (!box) return
+  orbitFlightBusy.value = true
   cancelGather(); stopPhysics(); preservePositionsOnNextRefresh()
-  if (orbitFlyingTopicId.value === id) {
-    orbitFlyingTopicId.value = null  }
-  const target = flow.screenToFlowCoordinate({
-    x: Math.max(box.left + 100, Math.min(box.right - 100, point.x)),
-    y: Math.max(box.top + 80, Math.min(box.bottom - 100, point.y)),
-  })
-  const parent = parentByNote.value.get(id)
-  if (parent) expanded.add(parent.id)
-  if (topics.some(topic => topic.id === id)) expanded.delete(id)
-  setNewNotePosition(id, { x: target.x - 65, y: target.y - 35 })
-  orbitSlots.value = orbitSlots.value.map(item => item === id ? null : item)
-  await nextTick()
-  const node = findNode(id)
-  if (node) flow.updateNode(id, { position: { x: target.x - 65, y: target.y - 35 } })
-  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-  resumePhysicsAfterRelease()
+  try {
+    await animateOrbitTransfer(id, async () => {
+      if (orbitFlyingTopicId.value === id) orbitFlyingTopicId.value = null
+      const center = flow.screenToFlowCoordinate({
+        x: Math.max(box.left + 100, Math.min(box.right - 100, point.x)),
+        y: Math.max(box.top + 80, Math.min(box.bottom - 100, point.y)),
+      })
+      const parent = parentByNote.value.get(id)
+      if (parent) expanded.add(parent.id)
+      const topic = topics.find(item => item.id === id)
+      if (topic) expanded.delete(id)
+      const position = { x: center.x - (topic ? 58 : 83), y: center.y - (topic ? 58 : 30) }
+      if (topic) setNewTopicPosition(id, position)
+      else setNewNotePosition(id, position)
+      orbitSlots.value = orbitSlots.value.map(item => item === id ? null : item)
+      await nextTick()
+      flow.updateNode(id, { position })
+      resetBreathingOffset(id)
+      await nextTick()
+      return graphCardElement(id) ?? undefined
+    })
+  } finally { orbitFlightBusy.value = false }
 }
 function orbitHome(id: string) {
   const slot = orbitSlots.value.indexOf(id)
@@ -437,7 +558,7 @@ const { offset: breathingOffset, resetOffset: resetBreathingOffset } = useGraphB
       const reservedPosition = expansionReservations.value.get(node.id)
       const box = nodeBox(reservedPosition ? { ...current, position: reservedPosition } : current)
       const group = parentByNote.value.get(node.id)?.id ?? node.id
-      return { ...box, group, breathing: !closingNotes.has(node.id) && orbitFlightVisual.value?.id !== node.id }
+      return { ...box, group, breathing: !closingNotes.has(node.id) && orbitFlightVisual.value?.id !== node.id && orbitTransferId.value !== node.id }
     })
   },
   computed(() => cameraMoving.value || cleanupRunning.value),
@@ -762,7 +883,7 @@ function handleGraphWheel(event: WheelEvent) {
 }
 
 function nodeOffset(id: string) {
-  if (orbitFlightVisual.value?.id === id) return undefined
+  if (orbitFlightVisual.value?.id === id || orbitTransferId.value === id) return undefined
   let drift = breathingOffset(id)
   if (drift && !infiniteCanvas.value && !blackHoleActive.value) {
     const node = findNode(id)
@@ -1574,7 +1695,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             :unlinking="fadingEdgeNoteIds" :theme="theme" :palette="palette" :background="shownBackground" />
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />
-            <div class="topic-node-shell" :class="{ 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
+            <div class="topic-node-shell" :class="{ 'orbit-transfer-hidden': orbitTransferId === data.id, 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
               <button class="topic-node" :class="{ 'topic-completed': completedTopics.has(data.id), 'topic-selected': selectedTopicId === data.id, 'link-drop-target': noteLinkDrag?.targetId === data.id, 'linked-flash': recentlyLinkedTopicId === data.id }"
                 :data-topic-id="data.id" :aria-expanded="expanded.has(data.id)" @click.stop.prevent @dblclick.stop.prevent
                 @keydown.enter.prevent.stop="toggleTopicFromKeyboard(data.id)" @keydown.space.prevent.stop="toggleTopicFromKeyboard(data.id)">
@@ -1608,7 +1729,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           </template>
           <template #node-note="{ data }">
             <Handle type="target" :position="Position.Left" class="graph-handle" />
-            <div class="note-node-shell" :class="{ 'link-source-active': noteLinkDrag?.noteId === data.id, 'link-drop-target': noteLinkDrag?.targetId === data.id, 'merging-into-topic': mergingTargetId === data.id, 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-merge-title="`${mergingGroupTitle}\n2 заметки`" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
+            <div class="note-node-shell" :class="{ 'orbit-transfer-hidden': orbitTransferId === data.id, 'link-source-active': noteLinkDrag?.noteId === data.id, 'link-drop-target': noteLinkDrag?.targetId === data.id, 'merging-into-topic': mergingTargetId === data.id, 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-merge-title="`${mergingGroupTitle}\n2 заметки`" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
               <button class="note-node" :class="{ attachment: data.image, selected: activeNote?.id === data.id, completed: noteIsComplete(data.id) }"
                 :aria-pressed="activeNote?.id === data.id" @click="handleNoteClick(data, $event)" @dblclick.stop.prevent>
                 <span class="node-sheen" aria-hidden="true"></span>
@@ -1655,7 +1776,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             </div>
           </template>
         </VueFlow>
-        <OrbitDock v-if="orbitActive" ref="orbitDock" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :breathing="breathing" :focused-topic-id="orbitFlyingTopicId" :focused-opacity="orbitFlightVisual?.dockOpacity"
+        <OrbitDock v-if="orbitActive" ref="orbitDock" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :breathing="breathing" :focused-topic-id="orbitFlyingTopicId" :focused-opacity="orbitFlightVisual?.dockOpacity" :transfer-id="orbitTransferId" :transfer-busy="orbitFlightBusy"
           @select="selectOrbitItem" @drop="dropFromOrbit" />
         <LinkAnimation v-if="noteLinkDrag" class="note-link-preview-layer" :from="noteLinkDrag.from" :to="noteLinkDrag.point"
           :animation="linkAnimation" :speed="linkSpeed" :targeted="Boolean(noteLinkDrag.targetId)" :color-key="theme + palette" />

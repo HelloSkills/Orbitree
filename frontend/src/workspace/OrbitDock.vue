@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { orbitAnchors, orbitPath, type OrbitItem } from './orbit'
 
-const props = defineProps<{ items: (OrbitItem | null)[]; graphDragging: boolean; breathing: boolean; focusedTopicId?: string | null; focusedOpacity?: number }>()
+const props = defineProps<{ items: (OrbitItem | null)[]; graphDragging: boolean; breathing: boolean; focusedTopicId?: string | null; focusedOpacity?: number; transferId?: string | null; transferBusy?: boolean }>()
 const emit = defineEmits<{
   select: [id: string]
   drop: [id: string, slot: number | null, point: { x: number; y: number }]
@@ -10,7 +10,7 @@ const emit = defineEmits<{
 const scroller = ref<HTMLElement>()
 const anchors = ref<HTMLElement[]>([])
 const hover = ref<number | null>(null)
-const drag = ref<{ id: string; pointer: number; startX: number; startY: number; x: number; y: number; moved: boolean }>()
+const drag = ref<{ id: string; pointer: number; startX: number; startY: number; x: number; y: number; moved: boolean; offsetX: number; offsetY: number; width: number; height: number; background: string; borderColor: string; color: string; font: string }>()
 const active = computed(() => props.items.some(item => !item) && (props.graphDragging || Boolean(drag.value?.moved)))
 const ghost = computed(() => props.items.find(item => item?.id === drag.value?.id))
 function getAnchorCenter(index: number) {
@@ -44,10 +44,20 @@ function clearHover() { hover.value = null }
 defineExpose({ hitTest, clearHover, getAnchorCenter, getAnchorSize })
 
 function start(event: PointerEvent, item: OrbitItem) {
+  if (props.transferBusy) return
   if (event.button !== 0 || (event.target as Element).closest('.orbit-release')) return
   event.preventDefault()
   ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
-  drag.value = { id: item.id, pointer: event.pointerId, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, moved: false }
+  const card = event.currentTarget as HTMLElement
+  const bounds = card.getBoundingClientRect()
+  const appearance = getComputedStyle(card)
+  drag.value = {
+    id: item.id, pointer: event.pointerId, startX: event.clientX, startY: event.clientY,
+    x: event.clientX, y: event.clientY, moved: false,
+    offsetX: event.clientX - bounds.left, offsetY: event.clientY - bounds.top,
+    width: bounds.width, height: bounds.height, background: appearance.backgroundColor,
+    borderColor: appearance.borderColor, color: appearance.color, font: appearance.font,
+  }
 }
 function move(event: PointerEvent) {
   if (!drag.value || event.pointerId !== drag.value.pointer) return
@@ -86,7 +96,7 @@ onBeforeUnmount(cancel)
           class="orbit-anchor" :data-orbit-slot="index" :class="{ 'orbit-hover': active && hover === index, 'orbit-filled': items[index], 'orbit-source': drag?.moved && drag.id === items[index]?.id, 'orbit-focus-anchor': items[index]?.id === focusedTopicId }"
           :style="{ left: `${point.x}px`, top: `${point.y}px` }">
           <template v-if="items[index]">
-            <div class="orbit-card" :class="[`orbit-${items[index]!.kind}`, { 'orbit-completed': items[index]!.completed, 'orbit-chain-active': items[index]!.id === focusedTopicId }]"
+            <div class="orbit-card" :class="[`orbit-${items[index]!.kind}`, { 'orbit-transfer-hidden': items[index]!.id === transferId, 'orbit-completed': items[index]!.completed, 'orbit-chain-active': items[index]!.id === focusedTopicId }]"
               :style="{ opacity: items[index]!.id === focusedTopicId ? (focusedOpacity ?? 0.16) : undefined, transition: 'border-color 200ms' }"
               role="button" tabindex="0" :aria-label="`Закреп: ${items[index]!.title}. Перетащите для перестановки или возврата на поле`"
               :data-orbit-id="items[index]!.id" @pointerdown="start($event, items[index]!)" @pointermove="move" @pointerup="finish" @pointercancel="cancel"
@@ -104,7 +114,11 @@ onBeforeUnmount(cancel)
       </div>
     </div>
     <Teleport to="body">
-      <div v-if="drag?.moved && ghost" class="orbit-drag-ghost" :style="{ left: `${drag.x}px`, top: `${drag.y}px` }">{{ ghost.title }}</div>
+      <div v-if="drag?.moved && ghost" class="orbit-card orbit-drag-ghost" :class="`orbit-${ghost.kind}`" :data-orbit-drag-id="ghost.id" aria-hidden="true"
+        :style="{ left: `${drag.x - drag.offsetX}px`, top: `${drag.y - drag.offsetY}px`, width: `${drag.width}px`, height: `${drag.height}px`, background: drag.background, borderColor: drag.borderColor, color: drag.color, font: drag.font }">
+        <span class="orbit-card-title">{{ ghost.title }}</span>
+        <small v-if="ghost.kind === 'topic'">{{ ghost.count }} заметок</small>
+      </div>
     </Teleport>
   </aside>
 </template>
@@ -145,9 +159,6 @@ onBeforeUnmount(cancel)
 .orbit-card .orbit-release:hover, .orbit-card .orbit-release:focus-visible { background: var(--active); border-color: var(--success); color: var(--success); }
 @keyframes orbit-breathe { 0%, 100% { opacity: .68; } 50% { opacity: 1; } }
 @keyframes orbit-rock-travel { from { offset-distance: 0%; opacity: .25; } to { offset-distance: 100%; opacity: .7; } }
+.orbit-drag-ghost { position: fixed; z-index: 40; pointer-events: none; transition: none; transform: none; }
 @media (prefers-reduced-motion: reduce) { .orbit-breathing .orbit-curve, .orbit-rocks i { animation: none; } }
-</style>
-
-<style>
-.orbit-drag-ghost { position: fixed; z-index: 40; transform: translate(-50%, -50%); pointer-events: none; max-width: 150px; padding: 12px 18px; border: 1px solid #b8a5fc; border-radius: 28px; background: #272336dd; color: #f0eef9; font: 12px system-ui; box-shadow: 0 0 24px #b8a5fc24; }
 </style>

@@ -441,6 +441,17 @@
   backface-visibility: hidden;
 }
 .workspace-graph .vue-flow__node.dragging button { cursor: grabbing; }
+.orbit-transfer-hidden, .orbit-transfer-hidden * { visibility: hidden !important; pointer-events: none !important; }
+body.orbit-transfer-active .workspace-graph { pointer-events: none; }
+body.orbit-transfer-active .topic-node,
+body.orbit-transfer-active .note-node,
+body.orbit-transfer-active .orbit-card { box-shadow: none !important; outline: none !important; }
+body.orbit-transfer-active .node-sheen,
+body.orbit-transfer-active .node-tooltip,
+body.orbit-transfer-active .node-delete-action,
+body.orbit-transfer-active .topic-node-actions,
+body.orbit-transfer-active .note-completion-action,
+body.orbit-transfer-active .note-link-action { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
 .workspace-graph .vue-flow__node.dragging .note-completion-action { pointer-events: none; }
 .graph-is-dragging .note-node .node-tooltip { display: none; }
 .note-node.attachment { background: var(--attachment); border-color: var(--attachment-border, color-mix(in srgb, var(--edge) 65%, var(--surface))); border-radius: 13px; }
