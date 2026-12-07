@@ -14,6 +14,7 @@ import LinkAnimation from './LinkAnimation.vue'
 import BlackHole from './BlackHole.vue'
 import OrbitDock from './OrbitDock.vue'
 import CompletionMark from './CompletionMark.vue'
+import SmoothRing from './SmoothRing.vue'
 import { normalizeOrbitSlots, placeInOrbit, type OrbitItem } from './orbit'
 import TreeNoteRow from './TreeNoteRow.vue'
 import TreePin from './TreePin.vue'
@@ -1068,7 +1069,7 @@ function nodeMotionStyle(id: string) {
   const point = nodeOffset(id)
   if (!point) return
   if (!blackHoleActive.value) {
-    return { transform: `translate3d(${point.x}px, ${point.y}px, 0)` }
+    return { transform: `translate(${point.x}px, ${point.y}px)` }
   }
   const pull = blackHolePull.value
   const absorption = point.absorption
@@ -1842,6 +1843,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
               <button class="topic-node" :class="{ 'topic-completed': completedTopics.has(data.id), 'topic-selected': selectedTopicId === data.id, 'link-drop-target': noteLinkDrag?.targetId === data.id, 'linked-flash': recentlyLinkedTopicId === data.id }"
                 :data-topic-id="data.id" :aria-expanded="expanded.has(data.id)" @click.stop.prevent @dblclick.stop.prevent
                 @keydown.enter.prevent.stop="toggleTopicFromKeyboard(data.id)" @keydown.space.prevent.stop="toggleTopicFromKeyboard(data.id)">
+                <SmoothRing :diameter="116" :thickness="2" />
                 <span class="node-sheen" aria-hidden="true"></span>
                 <span class="topic-text">
                   <span class="topic-label" :style="topicTitleStyle(data.title)">{{ data.title }}</span>
@@ -1853,18 +1855,20 @@ function toggleDesktop(panel: 'tree' | 'detail') {
                   </svg>
                 </template>
                 <Transition name="topic-check">
-                  <span v-if="completedTopics.has(data.id)" class="topic-completion-badge" aria-label="Тема завершена"><CompletionMark /></span>
+                  <span v-if="completedTopics.has(data.id)" class="topic-completion-badge" aria-label="Тема завершена"><SmoothRing /><CompletionMark /></span>
                 </Transition>
-                <span v-if="recentlyLinkedTopicId === data.id" class="topic-link-success-ring" aria-hidden="true"></span>
+                <span v-if="recentlyLinkedTopicId === data.id" class="topic-link-success-ring" aria-hidden="true"><SmoothRing :diameter="130" :thickness="2" /></span>
               </button>
               <div class="topic-node-actions">
                 <button v-if="!wormholeOpen" type="button" class="node-delete-action topic-delete-action nodrag nopan"
                   :aria-label="`Удалить группу ${data.title}`" title="Удалить группу"
                   @pointerdown.stop @mousedown.stop @click.stop="removeTopic(data)">
+                <SmoothRing :diameter="28" />
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 13h11l1-13M9 7V4h6v3" /></svg>
                 </button>
                 <button v-if="!wormholeOpen" class="topic-add-note nodrag nopan" type="button" :aria-label="`Добавить заметку в ${data.title}`"
                   @pointerdown.stop @mousedown.stop @click.stop="beginCreateNote(data.id, $event)">
+                <SmoothRing :diameter="30" />
                   <span class="node-add-icon" aria-hidden="true"></span>
                 </button>
               </div>
@@ -1891,29 +1895,34 @@ function toggleDesktop(panel: 'tree' | 'detail') {
               <button v-if="!wormholeOpen" type="button" class="note-completion-action nodrag nopan"
                 :aria-label="completed.has(data.id) ? 'Вернуть заметку в работу' : 'Завершить заметку'"
                 :aria-pressed="completed.has(data.id)" @pointerdown.stop @mousedown.stop @click.stop="toggleNoteComplete(data.id)">
+                <SmoothRing :diameter="28" />
                 <CompletionMark />
               </button>
-              <span v-else class="note-completion-badge" aria-label="Заметка завершена"><CompletionMark /></span>
+              <span v-else class="note-completion-badge" aria-label="Заметка завершена"><SmoothRing /><CompletionMark /></span>
               <button v-if="!wormholeOpen && parentByNote.has(data.id)" type="button"
                 class="note-link-action note-unlink-action nodrag nopan" :aria-label="`Отсоединить заметку ${data.title} от группы`"
                 title="Отсоединить от группы" @pointerdown.stop.prevent @mousedown.stop.prevent
                 @click.stop.prevent="unlinkNote(parentByNote.get(data.id)!.id, data.id)">
+                <SmoothRing :diameter="26" />
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.72M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.72-1.72" /><path d="m5 5 14 14" /></svg>
               </button>
               <button v-else-if="!wormholeOpen && standaloneIds.has(data.id)" type="button"
                 class="note-link-action nodrag nopan" :aria-label="`Связать заметку ${data.title} с группой или заметкой`"
                 title="Зажмите и перетащите к группе или заметке" @pointerdown.stop.prevent="startNoteLink($event, data)" @click.stop.prevent>
+                <SmoothRing :diameter="26" />
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.72M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.72-1.72" /></svg>
               </button>
               <button v-if="!wormholeOpen" type="button" class="node-delete-action note-delete-action nodrag nopan"
                 :aria-label="`Удалить заметку ${data.title}`" title="Удалить заметку"
                 @pointerdown.stop @mousedown.stop @click.stop="removeNote(data)">
+                <SmoothRing :diameter="28" />
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 13h11l1-13M9 7V4h6v3" /></svg>
               </button>
               <button v-if="!wormholeOpen && standaloneIds.has(data.id)" type="button"
                 class="topic-add-note standalone-add-note nodrag nopan" :aria-label="`Превратить заметку ${data.title} в группу`"
                 title="Превратить заметку в группу" @pointerdown.stop @mousedown.stop
                 @click.stop="convertStandaloneToTopic(data)">
+                <SmoothRing :diameter="30" />
                 <span class="node-add-icon" aria-hidden="true"></span>
               </button>
             </div>

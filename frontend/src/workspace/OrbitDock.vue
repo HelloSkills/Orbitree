@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { orbitAnchors, orbitPath, orbitPointAt, type OrbitItem } from './orbit'
 import CompletionMark from './CompletionMark.vue'
+import SmoothRing from './SmoothRing.vue'
 import OrbitDust from './OrbitDust.vue'
 
 const props = defineProps<{ items: (OrbitItem | null)[]; graphDragging: boolean; graphDragId?: string; breathing: boolean; focusedTopicId?: string | null; focusedOpacity?: number; transferIds?: string[]; transferBusy?: boolean; swapIds?: string[] }>()
@@ -15,7 +16,7 @@ const dust = ref<InstanceType<typeof OrbitDust>>()
 const dustFormation = ref(0)
 const anchors = ref<HTMLElement[]>([])
 const hover = ref<number | null>(null)
-const drag = ref<{ id: string; pointer: number; startX: number; startY: number; x: number; y: number; moved: boolean; offsetX: number; offsetY: number; width: number; height: number; background: string; borderColor: string; color: string; font: string; success: string; badgeBackground: string }>()
+const drag = ref<{ id: string; pointer: number; startX: number; startY: number; x: number; y: number; moved: boolean; offsetX: number; offsetY: number; width: number; height: number; background: string; borderColor: string; color: string; font: string; success: string; badgeBackground: string; ringColor: string }>()
 const active = computed(() => Boolean(drag.value?.moved) || (props.graphDragging && (props.items.some(item => !item) || props.graphDragId === props.focusedTopicId)))
 const ghost = computed(() => props.items.find(item => item?.id === drag.value?.id))
 function getAnchorCenter(index: number) {
@@ -71,6 +72,7 @@ function start(event: PointerEvent, item: OrbitItem) {
     width: bounds.width, height: bounds.height, background: appearance.backgroundColor,
     borderColor: appearance.borderColor, color: appearance.color, font: appearance.font,
     success: appearance.getPropertyValue('--success').trim(),
+    ringColor: getComputedStyle(card.querySelector('.smooth-ring circle') ?? card).stroke,
     badgeBackground: getComputedStyle(card.querySelector('.orbit-completion-badge') ?? card).backgroundColor,
   }
 }
@@ -118,15 +120,17 @@ onBeforeUnmount(cancel)
               :data-orbit-id="items[index]!.id" @pointerdown="start($event, items[index]!)" @pointermove="move" @pointerup="finish" @pointercancel="cancel"
               @keydown.enter.self.prevent="emit('select', items[index]!.id)" @keydown.space.self.prevent="emit('select', items[index]!.id)"
               @keydown.up.self.prevent="emit('drop', items[index]!.id, index - 1, { x: 0, y: 0 })" @keydown.down.self.prevent="emit('drop', items[index]!.id, index + 1, { x: 0, y: 0 })">
+              <SmoothRing v-if="items[index]!.kind === 'topic'" :diameter="92" />
               <span class="orbit-card-title">{{ items[index]!.title }}</span>
               <small v-if="items[index]!.kind === 'topic'">{{ items[index]!.count }} заметок</small>
-              <span v-if="items[index]!.completed" class="orbit-completion-badge" aria-hidden="true"><CompletionMark /></span>
+              <span v-if="items[index]!.completed" class="orbit-completion-badge" aria-hidden="true"><SmoothRing /><CompletionMark /></span>
               <button type="button" class="node-delete-action orbit-release" :aria-label="`Вернуть ${items[index]!.title} на поле`" title="Вернуть на поле" @pointerdown.stop @click.stop="release(items[index]!, $event)">
+                <SmoothRing :diameter="20" />
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6" /></svg>
               </button>
             </div>
           </template>
-          <span v-else class="orbit-empty" :aria-label="`Свободное место ${index + 1}`"></span>
+          <span v-else class="orbit-empty" :aria-label="`Свободное место ${index + 1}`"><SmoothRing :diameter="16" /></span>
         </div>
         </div>
         <OrbitDust ref="dust" @formation="dustFormation = $event" />
@@ -134,10 +138,11 @@ onBeforeUnmount(cancel)
     </div>
     <Teleport to="body">
       <div v-if="drag?.moved && ghost" class="orbit-card orbit-drag-ghost" :class="`orbit-${ghost.kind}`" :data-orbit-drag-id="ghost.id" aria-hidden="true"
-        :style="{ left: `${drag.x - drag.offsetX}px`, top: `${drag.y - drag.offsetY}px`, width: `${drag.width}px`, height: `${drag.height}px`, background: drag.background, borderColor: drag.borderColor, color: drag.color, font: drag.font }">
+        :style="{ left: `${drag.x - drag.offsetX}px`, top: `${drag.y - drag.offsetY}px`, width: `${drag.width}px`, height: `${drag.height}px`, background: drag.background, borderColor: drag.borderColor, color: drag.color, font: drag.font, '--ring-color': drag.ringColor }">
+        <SmoothRing v-if="ghost.kind === 'topic'" :diameter="92" />
         <span class="orbit-card-title">{{ ghost.title }}</span>
         <small v-if="ghost.kind === 'topic'">{{ ghost.count }} заметок</small>
-        <span v-if="ghost.completed" class="orbit-completion-badge" :style="{ color: drag.success, background: drag.badgeBackground }"><CompletionMark /></span>
+        <span v-if="ghost.completed" class="orbit-completion-badge" :style="{ color: drag.success, background: drag.badgeBackground }"><SmoothRing /><CompletionMark /></span>
       </div>
     </Teleport>
   </aside>
@@ -168,12 +173,19 @@ onBeforeUnmount(cancel)
 .orbit-hover .orbit-empty { width: 32px; height: 32px; opacity: 1; background: color-mix(in srgb, var(--accent) 14%, var(--canvas)); border-color: var(--accent); box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 18%, transparent); }
 .orbit-card { position: relative; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 146px; height: 52px; padding: 8px 10px; border: 1px solid var(--node-border); border-radius: 26px; background: color-mix(in srgb, var(--note-fill) 85%, transparent); color: var(--text); font: inherit; font-size: 12px; cursor: grab; touch-action: none; user-select: none; box-shadow: 0 3px 20px #0002; transition: border-color 200ms, opacity 200ms; }
 .orbit-topic { width: 92px; height: 92px; border-radius: 50%; background: color-mix(in srgb, var(--topic) 85%, transparent); border-color: var(--topic-open-border); }
+.orbit-topic { --ring-color: var(--topic-open-border); border-color: transparent !important; }
+.orbit-topic.orbit-completed { --ring-color: var(--success); }
+.orbit-topic.orbit-chain-active, .orbit-hover .orbit-topic { --ring-color: var(--accent); }
+.orbit-empty { position: relative; --ring-color: color-mix(in srgb, var(--accent) 35%, transparent); border-color: transparent !important; }
+.orbit-hover .orbit-empty { --ring-color: var(--accent); }
 .orbit-card-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; text-align: center; line-height: 16px; max-width: 100%; }
 .orbit-card small { color: var(--muted); font-size: 10px; }
 .orbit-completed { border-color: var(--success); }
 .orbit-card.orbit-completed { background: color-mix(in srgb, var(--success) 12%, var(--canvas)); }
 .orbit-completion-badge { position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; border: 1px solid currentColor; border-radius: 50%; background: var(--surface); color: var(--success); font-size: 11px; font-weight: 700; line-height: 1; pointer-events: none; z-index: 1; }
 .orbit-topic .orbit-completion-badge { right: 0; bottom: 2px; font-size: 14px; background: var(--surface); }
+.orbit-completion-badge { --ring-color: currentColor; border-color: transparent; }
+.orbit-topic, .orbit-empty, .orbit-completion-badge, .orbit-card .orbit-release { border-width: 0 !important; }
 .orbit-hover .orbit-card { border-color: var(--accent); }
 .orbit-swap-target .orbit-card {
   border-color: var(--accent);
@@ -185,6 +197,8 @@ onBeforeUnmount(cancel)
 .orbit-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .orbit-card .orbit-release { top: 50%; right: -10px; width: 20px; height: 20px; min-width: 20px; min-height: 20px; transform: translateY(-50%); }
 .orbit-card .orbit-release svg { width: 11px; height: 11px; }
+.orbit-card .orbit-release { --ring-color: var(--border); border-color: transparent !important; }
+.orbit-card .orbit-release:hover, .orbit-card .orbit-release:focus-visible { --ring-color: var(--success); }
 .orbit-card:hover .orbit-release, .orbit-card:focus-within .orbit-release { opacity: 1; pointer-events: auto; }
 .orbit-card .orbit-release:hover, .orbit-card .orbit-release:focus-visible { background: var(--active); border-color: var(--success); color: var(--success); }
 @keyframes orbit-breathe { 0%, 100% { opacity: .68; } 50% { opacity: 1; } }

@@ -256,6 +256,10 @@
 .topic-node { position: relative; width: 116px; height: 116px; flex-direction: column; gap: 5px; padding: 12px; border-radius: 50%; background: var(--topic); }
 .topic-node { --node-hover-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent), 0 0 20px color-mix(in srgb, var(--accent) 24%, transparent); }
 .topic-node.topic-selected { border-color: var(--accent); }
+.topic-node { --ring-color: var(--node-border, var(--border)); border-color: transparent !important; }
+.topic-node.topic-selected { --ring-color: var(--accent); }
+.topic-node[aria-expanded="true"] { --ring-color: var(--topic-open-border, var(--accent)); }
+.topic-node.topic-completed, .topic-node.link-drop-target, .topic-node.linked-flash { --ring-color: var(--success); }
 .topic-node[aria-expanded="true"] { border-color: var(--topic-open-border, var(--accent)); background: var(--topic-open, color-mix(in srgb, var(--accent) 32%, var(--surface))); }
 .topic-node::before {
   content: ''; position: absolute; inset: 1px; border-radius: inherit; pointer-events: none;
@@ -308,6 +312,7 @@
   background: var(--surface); color: var(--success); font-weight: 700; line-height: 1;
 }
 .topic-completion-badge, .note-completion-badge { pointer-events: none; }
+.topic-completion-badge, .note-completion-badge { --ring-color: currentColor; border-color: transparent; }
 .topic-completion-badge {
   right: 0; bottom: 2px; width: 28px; height: 28px; box-sizing: border-box; font-size: 14px; z-index: 1;
 }
@@ -431,16 +436,23 @@
 .workspace-graph .vue-flow__transformationpane {
   will-change: transform;
 }
-/* Composite each entire card, including its text and controls, as one stable
-   layer. Toggling layers on drag or repainting fractional breathing offsets
-   makes glyphs snap independently of their card. */
+/* Keep idle outlines in the vector paint path instead of forcing a separate
+   bitmap layer for every card beneath the camera's fractional zoom. */
 .workspace-graph .topic-node-shell,
 .workspace-graph .note-node-shell {
-  transform: translate3d(0, 0, 0);
-  will-change: transform;
-  backface-visibility: hidden;
+  transform: translate(0, 0);
 }
 .workspace-graph .vue-flow__node.dragging button { cursor: grabbing; }
+.workspace button.topic-add-note { --ring-color: var(--accent); border-color: transparent !important; }
+.workspace button.topic-add-note:hover, .workspace button.topic-add-note:focus-visible { --ring-color: var(--success); }
+.workspace button.node-delete-action, .workspace button.note-completion-action { --ring-color: var(--border); border-color: transparent !important; }
+.workspace button.node-delete-action:hover { --ring-color: #c85c67; }
+.workspace button.note-completion-action:hover, .workspace button.note-completion-action[aria-pressed="true"] { --ring-color: var(--success); }
+.workspace button.note-link-action { --ring-color: currentColor; border-color: transparent !important; }
+.topic-link-success-ring { --ring-color: var(--success); border-color: transparent; }
+.topic-node, .topic-completion-badge, .note-completion-badge, .topic-link-success-ring,
+.workspace button.topic-add-note, .workspace button.node-delete-action,
+.workspace button.note-completion-action, .workspace button.note-link-action { border-width: 0 !important; }
 .orbit-transfer-hidden, .orbit-transfer-hidden * { visibility: hidden !important; pointer-events: none !important; }
 body.orbit-transfer-active .workspace-graph { pointer-events: none; }
 body.orbit-transfer-active .topic-node,
