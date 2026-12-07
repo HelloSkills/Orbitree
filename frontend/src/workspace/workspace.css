@@ -353,14 +353,6 @@
 .workspace button.note-link-action svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .note-node-shell.link-source-active .note-node .note-text { opacity: .16; }
 .note-link-preview-layer { position: absolute; z-index: 12; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.note-link-preview-layer path {
-  fill: none; stroke: var(--graph-accent, var(--accent)); stroke-width: 2; stroke-dasharray: 5 6; stroke-linecap: round;
-  animation: note-link-dash 700ms linear infinite;
-}
-.note-link-preview-layer path.is-targeted { stroke: var(--graph-success, var(--success)); }
-.note-link-preview-layer circle { fill: var(--graph-surface, var(--surface)); stroke: var(--graph-accent, var(--accent)); stroke-width: 2; }
-.note-link-preview-layer circle.is-targeted { stroke: var(--graph-success, var(--success)); fill: color-mix(in srgb, var(--graph-success, var(--success)) 22%, var(--graph-surface, var(--surface))); }
-@keyframes note-link-dash { to { stroke-dashoffset: -11; } }
 .topic-node.link-drop-target {
   border-color: var(--success);
   animation: topic-link-near 1.25s ease-in-out infinite alternate;
@@ -602,7 +594,7 @@
 .workspace-demo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .appearance { position: relative; }
 .appearance-short { display: none; }
-.appearance-menu button {
+.appearance-menu button, .appearance-look button, .appearance-physics .chain-animation-options button {
   min-height: 38px; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 8px 10px;
 }
 .appearance-trigger { white-space: nowrap; }
@@ -625,11 +617,11 @@
 .appearance-speed > span { display: flex; justify-content: space-between; }
 .appearance-speed input { width: 100%; margin: 0; }
 .chain-animation-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.appearance-menu .chain-animation-options button {
+.appearance-menu .chain-animation-options button, .appearance-physics .chain-animation-options button {
   display: grid; justify-items: start; gap: 5px; min-height: 48px; padding: 6px 8px;
   font-size: 11px; line-height: 1.2; text-align: start;
 }
-.appearance-menu .chain-animation-options button[aria-pressed="true"] { border-color: var(--accent); background: var(--active); color: var(--text); }
+.appearance-menu .chain-animation-options button[aria-pressed="true"], .appearance-physics .chain-animation-options button[aria-pressed="true"] { border-color: var(--accent); background: var(--active); color: var(--text); }
 .chain-animation-preview { position: relative; display: block; width: 42px; height: 9px; overflow: hidden; }
 .chain-animation-preview::before { content: ''; position: absolute; inset: 4px 0 auto; height: 1px; background: var(--edge); opacity: .75; }
 .chain-animation-preview i { position: absolute; top: 2px; left: 0; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 5px var(--accent); }
@@ -641,7 +633,7 @@
 .appearance-modes { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
 .appearance-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .appearance-options button { display: grid; gap: 5px; padding: 6px; font-size: 12px; align-content: center; text-align: center; }
-.appearance-menu button[aria-pressed="true"] { border-color: var(--accent); background: var(--active); }
+.appearance-menu button[aria-pressed="true"], .appearance-look button[aria-pressed="true"] { border-color: var(--accent); background: var(--active); }
 .appearance-palettes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .appearance-palettes button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px; text-align: center; font-size: 12px; line-height: 16px; }
 .palette-swatch {

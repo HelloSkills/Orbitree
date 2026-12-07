@@ -1,4 +1,5 @@
 import { onMounted, ref } from 'vue'
+import { linkAnimations, type LinkAnimationKind } from './linkAnimation'
 
 type Theme = 'dark' | 'light'
 export const backgrounds = [
@@ -25,10 +26,11 @@ export type ChainAnimation = typeof chainAnimations[number]['id']
 
 const settingsKey = 'orbitree:appearance'
 const defaultEdgeSpeed = 20
+const defaultLinkSpeed = 30
 const defaultBreathingStrength = 40
 
-function normalizeEdgeSpeed(value: number) {
-  return Number.isFinite(value) ? Math.max(1, Math.min(100, Math.round(value))) : defaultEdgeSpeed
+function normalizeSpeed(value: number, fallback: number) {
+  return Number.isFinite(value) ? Math.max(1, Math.min(100, Math.round(value))) : fallback
 }
 
 export function useAppearance() {
@@ -38,6 +40,8 @@ export function useAppearance() {
   const error = ref('')
   const chainAnimation = ref<ChainAnimation>('pulse')
   const edgeSpeed = ref(defaultEdgeSpeed)
+  const linkAnimation = ref<LinkAnimationKind>('helix')
+  const linkSpeed = ref(defaultLinkSpeed)
   const breathing = ref(true)
   const breathingStrength = ref(defaultBreathingStrength)
   const magneticField = ref(true)
@@ -51,6 +55,7 @@ export function useAppearance() {
       localStorage.setItem(settingsKey, JSON.stringify({
         theme: theme.value, palette: palette.value, background: background.value,
         chainAnimation: chainAnimation.value, edgeSpeed: edgeSpeed.value,
+        linkAnimation: linkAnimation.value, linkSpeed: linkSpeed.value,
         breathing: breathing.value, breathingStrength: breathingStrength.value, magneticField: magneticField.value,
         infiniteCanvas: infiniteCanvas.value,
         blackHoleEnabled: savedBlackHole,
@@ -86,7 +91,19 @@ export function useAppearance() {
 
   function setEdgeSpeed(value: number) {
     error.value = ''
-    edgeSpeed.value = normalizeEdgeSpeed(value)
+    edgeSpeed.value = normalizeSpeed(value, defaultEdgeSpeed)
+    save()
+  }
+
+  function setLinkAnimation(value: LinkAnimationKind) {
+    error.value = ''
+    linkAnimation.value = value
+    save()
+  }
+
+  function setLinkSpeed(value: number) {
+    error.value = ''
+    linkSpeed.value = normalizeSpeed(value, defaultLinkSpeed)
     save()
   }
 
@@ -126,7 +143,7 @@ export function useAppearance() {
     try {
       const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Partial<{
         theme: Theme; palette: AppearancePalette; background: Background; chainAnimation: ChainAnimation
-        animatedEdges: boolean; edgeSpeed: number
+        animatedEdges: boolean; edgeSpeed: number; linkAnimation: LinkAnimationKind; linkSpeed: number
         breathing: boolean; breathingStrength: number; magneticField: boolean; infiniteCanvas: boolean; blackHoleEnabled: boolean
       }>
       if (saved.theme === 'light' || saved.theme === 'dark') theme.value = saved.theme
@@ -137,7 +154,10 @@ export function useAppearance() {
       const savedChainAnimation = chainAnimations.find(item => item.id === saved.chainAnimation)
       if (savedChainAnimation) chainAnimation.value = savedChainAnimation.id
       else if (typeof saved.animatedEdges === 'boolean') chainAnimation.value = saved.animatedEdges ? 'dashed' : 'standard'
-      if (typeof saved.edgeSpeed === 'number') edgeSpeed.value = normalizeEdgeSpeed(saved.edgeSpeed)
+      if (typeof saved.edgeSpeed === 'number') edgeSpeed.value = normalizeSpeed(saved.edgeSpeed, defaultEdgeSpeed)
+      const savedLink = linkAnimations.find(item => item.id === saved.linkAnimation)
+      if (savedLink) linkAnimation.value = savedLink.id
+      if (typeof saved.linkSpeed === 'number') linkSpeed.value = normalizeSpeed(saved.linkSpeed, defaultLinkSpeed)
       if (typeof saved.breathing === 'boolean') breathing.value = saved.breathing
       if (typeof saved.magneticField === 'boolean') magneticField.value = saved.magneticField
       if (typeof saved.infiniteCanvas === 'boolean') infiniteCanvas.value = saved.infiniteCanvas
@@ -155,6 +175,7 @@ export function useAppearance() {
 
   return {
     theme, palette, background, error, chainAnimation, edgeSpeed, breathing, breathingStrength,
+    linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed,
     magneticField, infiniteCanvas, setInfiniteCanvas, setTheme, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
     setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled, setBlackHoleEnabled,
   }

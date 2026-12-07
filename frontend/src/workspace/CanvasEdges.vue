@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Position, useVueFlow, type Edge, type GraphNode, type XYPosition } from '@vue-flow/core'
+import { standardEdgeStrokes } from './standardEdgeStrokes'
 import type { AppearanceBackground, AppearancePalette, AppearanceTheme, ChainAnimation } from './useAppearance'
 
 const props = defineProps<{
@@ -220,9 +221,9 @@ function stroke(ctx: CanvasRenderingContext2D, path: Path2D, color: string | Can
 function paintTrack(ctx: CanvasRenderingContext2D, path: Path2D, alpha: number) {
   // These shared strokes approximate the SVG shadow directly in the bitmap.
   if (props.animation === 'standard') {
-    stroke(ctx, path, edgeColor, 7, alpha * 0.065)
-    stroke(ctx, path, edgeColor, 3.2, alpha * 0.20)
-    stroke(ctx, path, track, 1.46, alpha * 0.90)
+    for (const layer of standardEdgeStrokes) {
+      stroke(ctx, path, layer.color === 'track' ? track : edgeColor, layer.width, alpha * layer.opacity)
+    }
   } else {
     stroke(ctx, path, glow, 6, alpha * 0.055)
     stroke(ctx, path, glow, 3.5, alpha * 0.13)

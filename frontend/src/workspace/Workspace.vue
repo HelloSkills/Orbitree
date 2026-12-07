@@ -3,8 +3,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Handle, Position, VueFlow, type CoordinateExtent, type FlowEvents, type TransitionOptions, type ViewportTransform, type XYPosition } from '@vue-flow/core'
 import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
 import { useWorkspaceData } from './useWorkspaceData'
-import AppearanceSettings from './AppearanceSettings.vue'
+import AppearanceDrawer from './AppearanceDrawer.vue'
 import CanvasEdges from './CanvasEdges.vue'
+import LinkAnimation from './LinkAnimation.vue'
 import GraphBackground from './GraphBackground.vue'
 import BlackHole from './BlackHole.vue'
 import TreeNoteRow from './TreeNoteRow.vue'
@@ -23,11 +24,13 @@ import './workspace.css'
 import './graph-palettes.css'
 
 const props = defineProps<{ userId?: number; userName?: string; initData?: string }>()
+const workspaceGrid = ref<HTMLDivElement | null>(null)
 const { visibleTopics, archivedTopics, visibleStandaloneNotes, archivedStandaloneNotes, archivedCount, archiveCompleted, forgetArchivedItems, storedLocally } = useWormhole(props.userId)
 const {
   theme, palette, background, error, chainAnimation, edgeSpeed, breathing, breathingStrength,
-  magneticField, infiniteCanvas, setInfiniteCanvas, setTheme, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
-  setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled, setBlackHoleEnabled,
+  magneticField, infiniteCanvas, blackHoleEnabled, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed,
+  setTheme, setPalette, setBackground,
+  setInfiniteCanvas, setBreathing, setBreathingStrength, setMagneticField, setChainAnimation, setEdgeSpeed,
 } = useAppearance()
 const edgeAnimationDuration = computed(() => {
   const slowDuration = 6
@@ -260,17 +263,6 @@ function findLinkTarget(clientX: number, clientY: number): { id: string; point: 
   if (!id || !visibleTopics.value.some(topic => topic.id === id)) return
   return { id, point: graphPoint(clientX, clientY) }
 }
-
-const noteLinkPreviewPath = computed(() => {
-  const drag = noteLinkDrag.value
-  if (!drag) return ''
-  const dx = drag.point.x - drag.from.x
-  const dy = drag.point.y - drag.from.y
-  const bend = 0.18 / (1 + Math.hypot(dx, dy) / 360)
-  const controlX = drag.from.x + dx * 0.52 - dy * bend
-  const controlY = drag.from.y + dy * 0.52 + dx * bend
-  return `M ${drag.from.x} ${drag.from.y} Q ${controlX} ${controlY} ${drag.point.x} ${drag.point.y}`
-})
 
 function startNoteLink(event: PointerEvent, note: DemoNote) {
   if (wormholeOpen.value || blackHoleActive.value || gathering.value || branchAnimating.value) return
@@ -1016,7 +1008,7 @@ function togglePanelPin(panel: 'tree' | 'detail') {
 function handleWorkspaceGridPointer(event: PointerEvent) {
   if (!(event.target instanceof Element)) return
   const target = event.target
-  if (target.closest('.graph-controls')) return
+  if (target.closest('.graph-controls, .appearance-drawer')) return
   detailDismissedOnPointer = false
   if (target.closest('.note-node')) {
     if (isMobileWorkspace()) {
@@ -1103,17 +1095,22 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           </button>
         </div>
       </div>
-      <AppearanceSettings :theme="theme" :palette="palette" :background="background" :error="error"
-        :chain-animation="chainAnimation" :edge-speed="edgeSpeed" :breathing="breathing" :breathing-strength="breathingStrength"
-        :magnetic-field="magneticField" @magnetic-field="setMagneticField"
+      <AppearanceDrawer :target="workspaceGrid" :error="error"
+        :theme="theme" @theme="setTheme"
+        :palette="palette" @palette="setPalette"
+        :background="background" @background="setBackground" :graph-background="shownBackground"
+        :chain-animation="chainAnimation" @chain-animation="setChainAnimation"
+        :edge-speed="edgeSpeed" @edge-speed="setEdgeSpeed" :edge-animation-duration="edgeAnimationDuration"
+        :link-animation="linkAnimation" @link-animation="setLinkAnimation"
+        :link-speed="linkSpeed" @link-speed="setLinkSpeed" :color-key="theme + palette"
         :infinite-canvas="infiniteCanvas" @infinite-canvas="setInfiniteCanvas"
-        :black-hole-enabled="blackHoleEnabled" @black-hole-enabled="setBlackHoleEnabled"
-        @theme="setTheme" @palette="setPalette" @background="setBackground"
-        @chain-animation="setChainAnimation" @edge-speed="setEdgeSpeed" @breathing="setBreathing" @breathing-strength="setBreathingStrength" />
+        :breathing="breathing" @breathing="setBreathing"
+        :breathing-strength="breathingStrength" @breathing-strength="setBreathingStrength"
+        :magnetic-field="magneticField" @magnetic-field="setMagneticField" />
       </div>
     </div>
 
-    <div class="workspace-grid" @pointerdown.capture="handleWorkspaceGridPointer" @click.capture="handleWorkspaceGridClickCapture">
+    <div ref="workspaceGrid" class="workspace-grid" @pointerdown.capture="handleWorkspaceGridPointer" @click.capture="handleWorkspaceGridClickCapture">
       <div class="workspace-tree">
         <div class="workspace-tree-content">
         <div class="tree-panel-heading">
@@ -1291,11 +1288,8 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             </div>
           </template>
         </VueFlow>
-        <svg v-if="noteLinkDrag" class="note-link-preview-layer" aria-hidden="true">
-          <path :d="noteLinkPreviewPath" :class="{ 'is-targeted': noteLinkDrag.targetId }" />
-          <circle :cx="noteLinkDrag.point.x" :cy="noteLinkDrag.point.y" r="5"
-            :class="{ 'is-targeted': noteLinkDrag.targetId }" />
-        </svg>
+        <LinkAnimation v-if="noteLinkDrag" class="note-link-preview-layer" :from="noteLinkDrag.from" :to="noteLinkDrag.point"
+          :animation="linkAnimation" :speed="linkSpeed" :targeted="Boolean(noteLinkDrag.targetId)" :color-key="theme + palette" />
         <div v-if="blackHoleCenter" class="black-hole-layer">
           <BlackHole :center="blackHoleCenter.screen" :strength="blackHolePull" />
         </div>
