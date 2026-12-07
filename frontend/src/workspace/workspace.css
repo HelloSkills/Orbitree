@@ -43,12 +43,7 @@
 .brand-name, .workspace-demo { line-height: 1; }
 .workspace-demo, .panel-title, .tree-count { color: var(--muted); font-size: 12px; }
 .workspace-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
-.panel-control { display: inline-flex; box-sizing: border-box; height: 42px; align-items: stretch; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
-.workspace .panel-control > button { box-sizing: border-box; height: 40px; min-height: 40px; padding-block: 0; border: 0; border-radius: 0; background: transparent; }
-.workspace .panel-trigger, .workspace .mobile-panel-trigger { flex: 1; padding-inline: 11px; }
-.workspace .panel-control > .panel-pin { display: grid; flex: 0 0 36px; place-items: center; padding: 8px; color: var(--muted); border-left: 1px solid color-mix(in srgb, var(--muted) 24%, transparent); }
-.workspace .panel-pin svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.workspace .panel-pin[aria-pressed="true"] { color: var(--accent); background: var(--active); }
+.workspace .panel-trigger, .workspace .mobile-panel-trigger { flex: 0 0 auto; padding-inline: 11px; }
 .workspace-actions button, .fit-button, .complete-button, .image-overlay button, .appearance-trigger {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 42px; padding: 8px 12px; text-align: center;
@@ -107,6 +102,7 @@
 .workspace .tree-panel-actions button:hover:not(:disabled) { background: var(--active); color: var(--text); }
 .workspace .tree-panel-actions button:disabled { cursor: default; opacity: .4; }
 .tree-panel-actions svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.workspace .tree-panel-actions .tree-panel-pin[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--active); }
 .tree-group { margin-bottom: 8px; }
 .tree-topic-row { display: flex; align-items: center; gap: 6px; width: 100%; border-radius: 8px; transition: background-color 180ms ease; }
 .tree-topic-row:hover, .tree-topic-row:focus-within { background: var(--hover, color-mix(in srgb, var(--accent) 9%, var(--surface))); }
@@ -583,7 +579,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   border-radius: 7px; background: var(--surface); color: var(--text); font: inherit;
 }
 .graph-create-draft span { color: var(--muted); font-size: 11px; }
-.graph-create-draft .draft-help { height: 48px; min-height: 0; overflow: auto; line-height: 16px; }
+.graph-create-draft .draft-help { min-height: 0; overflow: visible; line-height: 16px; }
 .graph-create-draft input:focus { border-color: var(--accent); outline: none; }
 .detail-input:focus, .detail-editor:focus { border-color: var(--accent); outline: none; }
 .detail-editor {
@@ -652,8 +648,6 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   .mobile-actions { display: flex; }
   .workspace-drawer { --drawer-width: min(340px, calc(100vw - 48px)); }
   .workspace-actions button, .fit-button, .complete-button { min-height: 40px; }
-  .panel-control { height: 40px; }
-  .workspace .panel-control > button { height: 38px; min-height: 38px; }
 }
 @media (hover: none) {
   .workspace button.topic-add-note { opacity: 1; pointer-events: auto; }
@@ -800,11 +794,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   .workspace-tools { flex-wrap: nowrap; gap: 4px; margin-inline-start: auto; }
   .workspace-actions { gap: 4px; }
   .workspace-bar button { min-height: var(--mobile-toolbar-height); height: var(--mobile-toolbar-height); padding: 5px 7px; font-size: 13px; line-height: 18px; white-space: nowrap; border-radius: 6px; }
-  .workspace-bar .panel-control { height: var(--mobile-toolbar-height); border-radius: 6px; }
-  .workspace-bar .panel-control > button { height: calc(var(--mobile-toolbar-height) - 2px); min-height: calc(var(--mobile-toolbar-height) - 2px); padding-inline: 7px; line-height: 18px; }
-  .workspace-bar .panel-control > .panel-pin { flex-basis: 28px; width: 28px; padding: 5px; }
-  .workspace-bar .panel-pin svg { width: 14px; height: 14px; }
-  .workspace-bar .appearance-trigger { padding-inline: 7px; }
+  .workspace .panel-trigger, .workspace .mobile-panel-trigger { padding-inline: 7px; line-height: 18px; }
   .workspace-bar .wormhole-tab-count { min-width: 18px; height: 18px; font-size: 11px; padding-inline: 2px; }
   .workspace-graph { display: block; }
   .workspace-graph > .vue-flow { width: 100%; height: 100%; }
@@ -827,7 +817,6 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 @media (max-width: 540px) and (orientation: portrait) {
   .workspace-bar { --mobile-toolbar-height: 34px; padding-top: calc(var(--app-safe-top) + 9px); padding-bottom: 5px; }
   .workspace-bar button { padding: 4px 6px; font-size: 12px; }
-  .workspace-bar .panel-control > button { padding-inline: 6px; }
   .graph-controls { padding-inline: calc(var(--app-safe-left) + 22px) calc(var(--app-safe-right) + 22px); }
   .graph-actions .fit-button { height: 28px; min-height: 28px; padding: 2px 3px; font-size: 9.5px; }
 }
@@ -855,6 +844,5 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   .workspace-bar { gap: 4px; padding-inline: calc(var(--app-safe-left) + 4px) calc(var(--app-safe-right) + 4px); }
   .workspace-brand { font-size: 11px; }
   .workspace-tools, .workspace-actions { gap: 3px; }
-  .workspace-bar button, .workspace-bar .panel-control > button { padding-inline: 4px; font-size: 11px; }
-  .workspace-bar .panel-control > .panel-pin { flex-basis: 24px; width: 24px; }
+  .workspace-bar button { padding-inline: 4px; font-size: 11px; }
 }

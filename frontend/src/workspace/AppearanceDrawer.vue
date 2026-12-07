@@ -191,33 +191,26 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
                   <div v-else-if="tab.id === 'physics'" class="appearance-physics">
                     <section>
                       <h3>Связи графа</h3>
-                      <div>
-                        <Transition name="dropdownOpacity">
-                          <div v-show="chainAnimation !== 'standard'" :inert="chainAnimation === 'standard'"
-                            class="dropdown-opacity appearance-speed-dropdown appearance-speed-dropdown-above">
-                            <label class="appearance-speed">
-                              <span>Скорость <span>{{ edgeSpeed }}%</span></span>
-                              <input type="range" min="1" max="100" step="1" :value="edgeSpeed" :aria-valuetext="`${edgeSpeed}%`"
-                                @input="emit('edgeSpeed', ($event.currentTarget as HTMLInputElement).valueAsNumber)">
-                            </label>
-                          </div>
-                        </Transition>
-                        <div class="chain-animation-options" role="group" aria-label="Стиль связей"
-                          :style="{ '--chain-preview-duration': `${edgeAnimationDuration}s` }">
-                          <button v-for="item in chainAnimations" :key="item.id" type="button" :aria-pressed="chainAnimation === item.id"
-                            @click="emit('chainAnimation', item.id)">
-                            <span>{{ item.label }}</span>
-                            <svg v-if="item.id === 'standard'" class="standard-chain-preview" :data-palette="palette"
-                              :data-background="graphBackground" viewBox="0 0 160 12" preserveAspectRatio="none" aria-hidden="true">
-                              <g fill="none" stroke-linecap="round">
-                                <path v-for="layer in standardEdgeStrokes" :key="layer.width" d="M 4 6 H 156"
-                                  :stroke="layer.color === 'track' ? 'var(--standard-preview-track)' : 'var(--graph-edge)'"
-                                  :stroke-width="layer.width" :stroke-opacity="layer.opacity" vector-effect="non-scaling-stroke" />
-                              </g>
-                            </svg>
-                            <span v-else class="chain-animation-preview" :data-animation="item.id" aria-hidden="true"><i></i></span>
-                          </button>
-                        </div>
+                      <label class="appearance-speed">
+                        <span>Скорость <span>{{ edgeSpeed }}%</span></span>
+                        <input type="range" min="1" max="100" step="1" :value="edgeSpeed" :aria-valuetext="`${edgeSpeed}%`"
+                          @input="emit('edgeSpeed', ($event.currentTarget as HTMLInputElement).valueAsNumber)">
+                      </label>
+                      <div class="chain-animation-options" role="group" aria-label="Стиль связей"
+                        :style="{ '--chain-preview-duration': `${edgeAnimationDuration}s` }">
+                        <button v-for="item in chainAnimations" :key="item.id" type="button" :aria-pressed="chainAnimation === item.id"
+                          @click="emit('chainAnimation', item.id)">
+                          <span>{{ item.label }}</span>
+                          <svg v-if="item.id === 'standard'" class="standard-chain-preview" :data-palette="palette"
+                            :data-background="graphBackground" viewBox="0 0 160 12" preserveAspectRatio="none" aria-hidden="true">
+                            <g fill="none" stroke-linecap="round">
+                              <path v-for="layer in standardEdgeStrokes" :key="layer.width" d="M 4 6 H 156"
+                                :stroke="layer.color === 'track' ? 'var(--standard-preview-track)' : 'var(--graph-edge)'"
+                                :stroke-width="layer.width" :stroke-opacity="layer.opacity" vector-effect="non-scaling-stroke" />
+                            </g>
+                          </svg>
+                          <span v-else class="chain-animation-preview" :data-animation="item.id" aria-hidden="true"><i></i></span>
+                        </button>
                       </div>
                     </section>
                     <section>
@@ -619,10 +612,6 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
 
 .appearance-speed-dropdown input {
   height: 16px;
-}
-
-.appearance-speed-dropdown-above {
-  padding-block-end: 9px;
 }
 
 .appearance-speed-dropdown-below {
