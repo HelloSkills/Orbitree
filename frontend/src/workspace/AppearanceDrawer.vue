@@ -370,6 +370,7 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
   justify-content: center;
   min-width: 0;
   min-height: 48px;
+  overflow: clip;
   padding: 8px;
   border: 0;
   border-inline-end: 1px solid var(--border);
@@ -551,7 +552,9 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
 }
 
 .appearance-physics .chain-animation-preview[data-animation="dashed"]::before {
-  background: repeating-linear-gradient(90deg, var(--accent) 0 5px, transparent 5px 11px);
+  --chain-dash-step: 11px;
+  left: calc(0px - var(--chain-dash-step));
+  background: repeating-linear-gradient(90deg, var(--accent) 0 5px, transparent 5px var(--chain-dash-step)) no-repeat;
 }
 
 .appearance-physics .chain-animation-preview[data-animation="dashed"] i {
@@ -593,7 +596,7 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
 }
 
 @keyframes chain-preview-dashes {
-  to { background-position: 11px 0; }
+  to { transform: translateX(var(--chain-dash-step)); }
 }
 
 @keyframes chain-preview-pulse {
