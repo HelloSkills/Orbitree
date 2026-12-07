@@ -2,14 +2,17 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { orbitAnchors, orbitPath, orbitPointAt, type OrbitItem } from './orbit'
 import CompletionMark from './CompletionMark.vue'
+import OrbitDust from './OrbitDust.vue'
 
-const props = defineProps<{ items: (OrbitItem | null)[]; graphDragging: boolean; graphDragId?: string; breathing: boolean; focusedTopicId?: string | null; focusedOpacity?: number; transferId?: string | null; transferBusy?: boolean; swapIds?: string[] }>()
+const props = defineProps<{ items: (OrbitItem | null)[]; graphDragging: boolean; graphDragId?: string; breathing: boolean; focusedTopicId?: string | null; focusedOpacity?: number; transferIds?: string[]; transferBusy?: boolean; swapIds?: string[] }>()
 const emit = defineEmits<{
   select: [id: string]
   drop: [id: string, slot: number | null, point: { x: number; y: number }]
 }>()
 const scroller = ref<HTMLElement>()
 const rail = ref<HTMLElement>()
+const dust = ref<InstanceType<typeof OrbitDust>>()
+const dustFormation = ref(0)
 const anchors = ref<HTMLElement[]>([])
 const hover = ref<number | null>(null)
 const drag = ref<{ id: string; pointer: number; startX: number; startY: number; x: number; y: number; moved: boolean; offsetX: number; offsetY: number; width: number; height: number; background: string; borderColor: string; color: string; font: string; success: string; badgeBackground: string }>()
@@ -50,7 +53,8 @@ function getOrbitPoint(index: number) {
   const point = orbitPointAt(index)
   return { x: bounds.left + point.x * bounds.width / 210, y: bounds.top + point.y * bounds.height / 700 }
 }
-defineExpose({ hitTest, clearHover, getAnchorCenter, getAnchorSize, getOrbitPoint })
+function releaseFrame(progress: number, time: number) { dust.value?.releaseFrame(progress, time) }
+defineExpose({ hitTest, clearHover, getAnchorCenter, getAnchorSize, getOrbitPoint, releaseFrame })
 
 function start(event: PointerEvent, item: OrbitItem) {
   if (props.transferBusy) return
@@ -96,6 +100,7 @@ onBeforeUnmount(cancel)
   <aside class="orbit-dock" :class="{ 'orbit-active': active, 'orbit-breathing': breathing, 'orbit-graph-drag': graphDragging }" aria-label="Орбита: пять закрепов">
     <div ref="scroller" class="orbit-scroll">
       <div ref="rail" class="orbit-rail">
+        <div class="orbit-structure" :style="{ opacity: dustFormation }">
         <svg class="orbit-curve" viewBox="0 0 210 700" aria-hidden="true">
           <path class="orbit-halo" :d="orbitPath" />
           <path class="orbit-line" :d="orbitPath" />
@@ -107,7 +112,7 @@ onBeforeUnmount(cancel)
           class="orbit-anchor" :data-orbit-slot="index" :class="{ 'orbit-hover': active && hover === index, 'orbit-swap-target': drag?.moved && hover === index && items[index] && drag.id !== items[index]?.id, 'orbit-filled': items[index], 'orbit-source': drag?.moved && drag.id === items[index]?.id, 'orbit-focus-anchor': items[index]?.id === focusedTopicId }"
           :style="{ left: `${point.x}px`, top: `${point.y}px` }">
           <template v-if="items[index]">
-            <div class="orbit-card" :class="[`orbit-${items[index]!.kind}`, { 'orbit-transfer-hidden': items[index]!.id === transferId || swapIds?.includes(items[index]!.id), 'orbit-completed': items[index]!.completed, 'orbit-chain-active': items[index]!.id === focusedTopicId }]"
+            <div class="orbit-card" :class="[`orbit-${items[index]!.kind}`, { 'orbit-transfer-hidden': transferIds?.includes(items[index]!.id) || swapIds?.includes(items[index]!.id), 'orbit-completed': items[index]!.completed, 'orbit-chain-active': items[index]!.id === focusedTopicId }]"
               :style="{ opacity: items[index]!.id === focusedTopicId ? (focusedOpacity ?? 0.16) : undefined, transition: 'border-color 200ms, box-shadow 180ms ease-out' }"
               role="button" tabindex="0" :aria-label="`Закреп: ${items[index]!.title}.${items[index]!.completed ? ' Завершено.' : ''} Перетащите для перестановки или возврата на поле`"
               :data-orbit-id="items[index]!.id" @pointerdown="start($event, items[index]!)" @pointermove="move" @pointerup="finish" @pointercancel="cancel"
@@ -123,6 +128,8 @@ onBeforeUnmount(cancel)
           </template>
           <span v-else class="orbit-empty" :aria-label="`Свободное место ${index + 1}`"></span>
         </div>
+        </div>
+        <OrbitDust ref="dust" @formation="dustFormation = $event" />
       </div>
     </div>
     <Teleport to="body">
@@ -138,6 +145,7 @@ onBeforeUnmount(cancel)
 
 <style scoped>
 .orbit-dock { position: absolute; z-index: 8; inset: 0 auto 0 0; width: 210px; max-width: 24%; pointer-events: none; }
+.orbit-structure { position: absolute; inset: 0; z-index: 1; }
 .orbit-scroll { height: 100%; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #9c8ac322 transparent; pointer-events: none; display: flex; flex-direction: column; }
 .orbit-card { pointer-events: auto; }
 .orbit-chain-active { opacity: .16; border-color: var(--accent) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent), 0 0 22px color-mix(in srgb, var(--accent) 24%, transparent); }
