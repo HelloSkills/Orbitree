@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Position, useVueFlow, type Edge, type GraphNode, type XYPosition } from '@vue-flow/core'
 import { standardEdgeStrokes } from './standardEdgeStrokes'
-import type { AppearanceBackground, AppearancePalette, AppearanceTheme, ChainAnimation } from './useAppearance'
+import type { AppearanceBackground, AppearancePalette, ChainAnimation } from './useAppearance'
 
 const props = defineProps<{
   edges: Edge[]
@@ -11,7 +11,6 @@ const props = defineProps<{
   duration: number
   cameraMoving: boolean
   unlinking: ReadonlySet<string>
-  theme: AppearanceTheme
   palette: AppearancePalette
   background: AppearanceBackground
 }>()
@@ -130,7 +129,7 @@ let stops: Array<[number, string]> = []
 
 function readColors() {
   if (!container.value) return
-  // Resolve theme tokens (including light-dark and color-mix) in the graph's CSS context.
+  // Resolve palette tokens and color mixes in the graph's CSS context.
   const probe = document.createElement('span')
   container.value.append(probe)
   const color = (value: string) => {
@@ -444,7 +443,6 @@ const drawingInputs = computed(() => ({
   animation: props.animation,
   duration: props.duration,
   unlinking: Array.from(props.unlinking),
-  theme: props.theme,
   palette: props.palette,
   background: props.background,
 }))
@@ -455,7 +453,7 @@ watch([drawingInputs, () => viewport.value.x, () => viewport.value.y, () => view
   ([inputs, x, y, zoom, moving], [previous, previousX, previousY, previousZoom]) => {
     if (moving && inputs === previous && zoom === previousZoom && pan(x, y)) return
     if (!panAnchor && inputs === previous && x === previousX && y === previousY && zoom === previousZoom) return
-    if (inputs.theme !== previous.theme || inputs.palette !== previous.palette || inputs.background !== previous.background) readColors()
+    if (inputs.palette !== previous.palette || inputs.background !== previous.background) readColors()
     if (inputs !== previous) syncTimes(unlinkStartedAt, inputs.unlinking)
     repaint()
   }, { flush: 'post' })

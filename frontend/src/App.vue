@@ -22,6 +22,7 @@ const { profile, status, errorMessage, login } = useTelegramLogin(initData)
 
 <style>
 :root {
+  color-scheme: dark;
   /* Device cutouts and Telegram controls occupy separate bands. */
   --app-safe-top: calc(max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)) + max(var(--app-fullscreen-top, 0px), var(--tg-content-safe-area-inset-top, 0px)));
   --app-device-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px));
@@ -52,7 +53,7 @@ body {
   margin: 0;
   font-family: system-ui, sans-serif;
   background: #12121e;
-  color: var(--tg-theme-text-color, #17171b);
+  color: #f0eef9;
 }
 
 .app {

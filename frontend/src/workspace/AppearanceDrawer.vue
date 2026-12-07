@@ -4,11 +4,10 @@ import LinkAnimation from './LinkAnimation.vue'
 import { linkAnimations, type LinkAnimationKind } from './linkAnimation'
 import { standardEdgeStrokes } from './standardEdgeStrokes'
 import { useAppearanceTabSwipe } from './useAppearanceTabSwipe'
-import { backgrounds, chainAnimations, palettes, type AppearanceBackground, type AppearancePalette, type AppearanceTheme, type ChainAnimation } from './useAppearance'
+import { backgrounds, chainAnimations, palettes, type AppearanceBackground, type AppearancePalette, type ChainAnimation } from './useAppearance'
 
 defineProps<{
   target: HTMLDivElement | null
-  theme: AppearanceTheme
   palette: AppearancePalette
   background: AppearanceBackground
   graphBackground: AppearanceBackground
@@ -27,7 +26,6 @@ defineProps<{
   error: string
 }>()
 const emit = defineEmits<{
-  theme: [AppearanceTheme]
   palette: [AppearancePalette]
   background: [AppearanceBackground]
   infiniteCanvas: [boolean]
@@ -43,8 +41,8 @@ const emit = defineEmits<{
 
 const tabs = [
   { id: 'look', label: 'Внешний вид' },
-  { id: 'physics', label: 'Физика' },
-  { id: 'features', label: 'Возможности' },
+  { id: 'physics', label: 'Анимация' },
+  { id: 'features', label: 'Физика' },
 ]
 
 const open = ref(false)
@@ -141,13 +139,16 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
                     <path d="M12 3a9 9 0 1 0 0 18h1.1a1.6 1.6 0 0 0 1.1-2.7 1.6 1.6 0 0 1 1.1-2.7H17a4 4 0 0 0 4-4v-.1A9 9 0 0 0 12 3Z" />
                     <path d="M7.5 11h.01M10 7.5h.01M14.4 7.5h.01M17.5 10.6h.01" stroke-width="2.7" />
                   </template>
-                  <template v-else-if="tab.id === 'physics'">
+                  <template v-else-if="tab.id === 'features'">
                     <ellipse cx="12" cy="12" rx="9" ry="3.8" />
                     <ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(60 12 12)" />
                     <ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(-60 12 12)" />
                     <circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" />
                   </template>
-                  <path v-else d="M4 13h2a2 2 0 1 0 0-4H4V5h5V4a2 2 0 1 1 4 0v1h5v5h1a2 2 0 1 1 0 4h-1v5h-5v-1a2 2 0 1 0-4 0v1H4Z" />
+                  <template v-else>
+                    <path d="M4 11h16v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7Zm0 0L3 7l15-4 1 4L4 11Z" />
+                    <path d="m7 6 3 3m2-4.3 3 3" />
+                  </template>
                 </svg>
                 <span class="appearance-tab-label" aria-hidden="true">
                   <span class="appearance-tab-label-track"><span class="appearance-tab-label-text">{{ tab.label }}</span></span>
@@ -162,13 +163,6 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
                   :style="{ transform: swipeTransform(index), '--appearance-swipe-duration': `${swipeSettleDuration}ms` }"
                   role="tabpanel" :aria-labelledby="`appearance-tab-${tab.id}`" :inert="activeTab !== index || Boolean(swipe)">
                   <div v-if="tab.id === 'look'" class="appearance-look">
-                    <section>
-                      <h3>Тема</h3>
-                      <div class="appearance-modes">
-                        <button type="button" :aria-pressed="theme === 'light'" @click="emit('theme', 'light')">Светлая</button>
-                        <button type="button" :aria-pressed="theme === 'dark'" @click="emit('theme', 'dark')">Тёмная</button>
-                      </div>
-                    </section>
                     <section>
                       <h3>Тема графа</h3>
                       <div class="appearance-palettes">
@@ -370,6 +364,7 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
   justify-content: center;
   min-width: 0;
   min-height: 48px;
+  overflow: clip;
   padding: 8px;
   border: 0;
   border-inline-end: 1px solid var(--border);
@@ -496,12 +491,6 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
   padding-block-start: 20px;
 }
 
-.appearance-look .appearance-modes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
 .appearance-look .appearance-palettes button {
   justify-content: flex-start;
   gap: 9px;
@@ -551,7 +540,9 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
 }
 
 .appearance-physics .chain-animation-preview[data-animation="dashed"]::before {
-  background: repeating-linear-gradient(90deg, var(--accent) 0 5px, transparent 5px 11px);
+  --chain-dash-step: 11px;
+  left: calc(0px - var(--chain-dash-step));
+  background: repeating-linear-gradient(90deg, var(--accent) 0 5px, transparent 5px var(--chain-dash-step)) no-repeat;
 }
 
 .appearance-physics .chain-animation-preview[data-animation="dashed"] i {
@@ -593,7 +584,7 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
 }
 
 @keyframes chain-preview-dashes {
-  to { background-position: 11px 0; }
+  to { transform: translateX(var(--chain-dash-step)); }
 }
 
 @keyframes chain-preview-pulse {
