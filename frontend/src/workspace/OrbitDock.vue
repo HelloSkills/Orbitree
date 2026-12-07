@@ -18,9 +18,31 @@ const dust = ref<InstanceType<typeof OrbitDust>>()
 const dustFormation = ref(1)
 const anchors = ref<HTMLElement[]>([])
 const hover = ref<number | null>(null)
+const dragPoint = ref<{ x: number; y: number } | null>(null)
 const drag = ref<{ id: string; pointer: number; startX: number; startY: number; x: number; y: number; moved: boolean; offsetX: number; offsetY: number; width: number; height: number; background: string; borderColor: string; color: string; font: string; success: string; badgeBackground: string; ringColor: string }>()
 const active = computed(() => Boolean(drag.value?.moved) || (props.graphDragging && (props.items.some(item => !item) || props.graphDragId === props.focusedTopicId)))
 const ghost = computed(() => props.items.find(item => item?.id === drag.value?.id))
+const attraction = computed(() => {
+  const slot = hover.value
+  const movingId = drag.value?.moved ? drag.value.id : props.graphDragging ? props.graphDragId : undefined
+  const pointer = dragPoint.value
+  if (slot === null || !movingId || !pointer || props.items[slot]?.id === movingId) return null
+  const graphNode = Array.from(document.querySelectorAll<HTMLElement>('.vue-flow__node[data-id]'))
+    .find(element => element.dataset.id === movingId)
+  const sourceCard = graphNode?.querySelector<HTMLElement>('.topic-node, .note-node')
+    ?? Array.from(document.querySelectorAll<HTMLElement>('[data-orbit-id]')).find(element => element.dataset.orbitId === movingId)
+  const sourceBounds = sourceCard?.getBoundingClientRect()
+  const targetBounds = anchors.value[slot]?.getBoundingClientRect()
+  if (!sourceBounds || !targetBounds) return null
+  return {
+    sourceX: sourceBounds.left + sourceBounds.width / 2,
+    sourceY: sourceBounds.top + sourceBounds.height / 2,
+    targetX: targetBounds.left + targetBounds.width / 2,
+    targetY: targetBounds.top + targetBounds.height / 2,
+    radius: Math.max(sourceBounds.width, sourceBounds.height) / 2,
+    color: getComputedStyle(rail.value ?? sourceCard ?? document.documentElement).getPropertyValue('--accent').trim() || '#b59aff',
+  }
+})
 function getAnchorCenter(index: number) {
   const bounds = anchors.value[index]?.querySelector('.orbit-card')?.getBoundingClientRect()
   return bounds ? { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 } : undefined
@@ -33,6 +55,7 @@ function hitTest(x: number, y: number, graphItemId?: string) {
   const bounds = scroller.value?.getBoundingClientRect()
   if (!bounds || x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) {
     hover.value = null
+    dragPoint.value = null
     return null
   }
   if (y > bounds.bottom - 35) scroller.value!.scrollTop += 12
@@ -47,9 +70,10 @@ function hitTest(x: number, y: number, graphItemId?: string) {
   })
   if (nearest !== null && graphItemId && props.items[nearest] && props.items[nearest]?.id !== graphItemId) nearest = null
   hover.value = nearest
+  dragPoint.value = nearest === null ? null : { x, y }
   return nearest
 }
-function clearHover() { hover.value = null }
+function clearHover() { hover.value = null; dragPoint.value = null }
 function getOrbitPoint(index: number) {
   const bounds = rail.value?.getBoundingClientRect()
   if (!bounds) return
@@ -149,7 +173,7 @@ onBeforeUnmount(cancel)
           <span v-else class="orbit-empty" :aria-label="`Свободное место ${index + 1}`"><SmoothRing :diameter="16" /></span>
         </div>
         </div>
-        <OrbitDust ref="dust" @formation="dustFormation = $event" />
+        <OrbitDust ref="dust" :attraction="attraction" @formation="dustFormation = $event" />
       </div>
     </div>
     <Teleport to="body">
