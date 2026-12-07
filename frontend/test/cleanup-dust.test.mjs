@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { prepareCleanupDecorations, prepareCleanupDust } from '../src/workspace/cleanupDust.ts'
+import { cleanupTextBaseline, prepareCleanupDecorations, prepareCleanupDust } from '../src/workspace/cleanupDust.ts'
 
-function fixture(t, { reducedMotion = false, missingContext = false, badge = false } = {}) {
+function fixture(t, { reducedMotion = false, missingContext = false, badge = false, text = false } = {}) {
   const mockGlobal = (key, value) => {
     const previous = Object.getOwnPropertyDescriptor(globalThis, key)
     Object.defineProperty(globalThis, key, { value, writable: true, configurable: true })
@@ -16,21 +16,29 @@ function fixture(t, { reducedMotion = false, missingContext = false, badge = fal
   const style = () => ({ setProperty(key, value) { this[key] = value }, removeProperty(key) { delete this[key] } })
   t.mock.method(performance, 'now', () => now)
   mockGlobal('window', { devicePixelRatio: 1, matchMedia: () => ({ matches: reducedMotion }) })
-  mockGlobal('getComputedStyle', () => ({ opacity: '1', backgroundColor: '#222', borderTopWidth: '1', borderTopColor: '#aaa', borderTopLeftRadius: '20px' }))
+  mockGlobal('getComputedStyle', () => ({ opacity: '1', backgroundColor: '#222', borderTopWidth: '1', borderTopColor: '#aaa', borderTopLeftRadius: '20px', fontStyle: 'normal', fontWeight: '400', fontSize: '16px', fontFamily: 'Arial' }))
+  mockGlobal('Node', { TEXT_NODE: 3 })
   mockGlobal('requestAnimationFrame', callback => { frames.set(++nextFrame, callback); return nextFrame })
   mockGlobal('cancelAnimationFrame', id => frames.delete(id))
-  mockGlobal('document', { createElement() {
+  mockGlobal('document', { createRange() {
+    let start = 0, end = 0
+    const box = () => ({ left: 15 + start * 8, top: 16, width: (end - start) * 8, height: 18 })
+    return { setStart(_node, value) { start = value }, setEnd(_node, value) { end = value }, getBoundingClientRect: box, getClientRects: () => [box()] }
+  }, createElement() {
     const canvas = { width: 0, height: 0, style: style(), setAttribute() {}, remove() { this.removed = true } }
     const ctx = {
-      scale() {}, translate() {}, save() {}, restore() {}, ellipse() {}, moveTo() {}, lineTo() {}, beginPath() {}, rect() {}, roundRect() {}, fill() {}, stroke() {}, clearRect() {}, fillRect() {},
-      drawImage(image) { canvas.painted = true; canvas.sourceImage = image },
+      scale() {}, translate() {}, save() {}, restore() {}, clip() {}, ellipse() {}, moveTo() {}, lineTo() {}, beginPath() {}, rect() {}, roundRect() {}, fill() {}, stroke() {}, clearRect() {}, fillRect() {},
+      drawImage(image, ...args) { canvas.painted = true; canvas.sourceImage = image; (canvas.draws ??= []).push(args) },
+      measureText: () => ({ fontBoundingBoxAscent: 14, fontBoundingBoxDescent: 4 }),
+      fillText(...args) { (canvas.text ??= []).push(args) },
       getImageData: () => ({ data: new Uint8ClampedArray(canvas.width * canvas.height * 4).fill(255) }),
     }
     canvas.getContext = () => missingContext && canvases.length > 1 ? null : ctx
     canvases.push(canvas)
     return canvas
   } })
-  const card = { getBoundingClientRect: () => rect, offsetWidth: 100, querySelectorAll: () => [] }
+  const label = { firstChild: { nodeType: 3, textContent: 'Hello' }, getBoundingClientRect: () => ({ left: 15, top: 16, width: 40, height: 18, bottom: 34 }) }
+  const card = { getBoundingClientRect: () => rect, offsetWidth: 100, querySelectorAll: () => text ? [label] : [] }
   const circle = { querySelector: () => ({}), getBoundingClientRect: () => ({ left: 90, top: 50, right: 118, bottom: 78, width: 28, height: 28 }) }
   const source = { style: style(), querySelector: () => card, querySelectorAll: () => badge ? [circle] : [] }
   const graph = {
@@ -41,7 +49,7 @@ function fixture(t, { reducedMotion = false, missingContext = false, badge = fal
     },
   }
   return {
-    source, graph,
+    source, graph, canvases,
     animation: prepareCleanupDust([{ id: 'note', element: source }], graph),
     tick(time) {
       now = time
@@ -51,6 +59,27 @@ function fixture(t, { reducedMotion = false, missingContext = false, badge = fal
     },
   }
 }
+
+test('canvas text retains the DOM font baseline without squeezing the line', t => {
+  const { canvases } = fixture(t, { text: true })
+  assert.deepEqual(canvases[0].text, [['Hello', 15, 30]])
+  assert.equal(cleanupTextBaseline(16, 18, 14, 4), 30)
+})
+
+test('particles do not shrink while live text is being handed to the canvas', async t => {
+  t.mock.method(Math, 'random', () => 0)
+  const { graph, animation, tick } = fixture(t)
+  const played = animation.play()
+  tick(240)
+  for (const draw of graph.canvas.draws) {
+    const [, , sourceWidth, sourceHeight, , , width, height] = draw
+    assert.equal(width, sourceWidth)
+    assert.equal(height, sourceHeight)
+  }
+  tick(10000)
+  await played
+  animation.dispose()
+})
 
 for (const reducedMotion of [false, true]) {
   test(`dust replaces live nodes continuously and keeps them hidden until removal (reduced=${reducedMotion})`, async t => {

@@ -13,6 +13,8 @@ defineProps<{
   background: AppearanceBackground
   graphBackground: AppearanceBackground
   infiniteCanvas: boolean
+  orbitAvailable: boolean
+  orbitEnabled: boolean
   breathing: boolean
   breathingStrength: number
   magneticField: boolean
@@ -29,6 +31,7 @@ const emit = defineEmits<{
   palette: [AppearancePalette]
   background: [AppearanceBackground]
   infiniteCanvas: [boolean]
+  orbitEnabled: [boolean]
   breathing: [boolean]
   breathingStrength: [number]
   magneticField: [boolean]
@@ -243,6 +246,13 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
                         <span>Бесконечный холст</span>
                       </label>
                     </div>
+                    <div v-if="orbitAvailable">
+                      <label class="appearance-toggle orbit-setting">
+                        <input type="checkbox" role="switch" :checked="orbitEnabled" @change="emit('orbitEnabled', ($event.currentTarget as HTMLInputElement).checked)">
+                        <span class="appearance-switch-track" aria-hidden="true"></span>
+                        <span>Орбита для закрепления групп и заметок</span>
+                      </label>
+                    </div>
                     <div>
                       <label class="appearance-toggle">
                         <input type="checkbox" role="switch" :checked="breathing" @change="emit('breathing', ($event.currentTarget as HTMLInputElement).checked)">
@@ -288,6 +298,8 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
 
 .appearance-drawer {
   --drawer-offscreen: translateX(100%);
+  --drawer-safe-left: 0px;
+  --drawer-safe-right: var(--app-safe-right, 0px);
   position: absolute;
   inset-block: 0;
   right: 0;
@@ -307,6 +319,7 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
 .appearance-tabs {
   display: flex;
   flex: none;
+  padding-inline: var(--drawer-safe-left) var(--drawer-safe-right);
 }
 
 .appearance-panels {
@@ -319,6 +332,8 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
 .appearance-panel {
   position: absolute;
   inset: 0;
+  padding-inline: var(--drawer-safe-left) var(--drawer-safe-right);
+  padding-block-end: var(--app-safe-bottom, 0px);
   overflow: hidden auto;
   overscroll-behavior: contain;
   background: var(--surface);
@@ -434,6 +449,7 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
 
   .appearance-drawer {
     --drawer-offscreen: translateY(100%);
+    --drawer-safe-left: var(--app-safe-left, 0px);
     width: 100%;
     border-left: 0;
   }

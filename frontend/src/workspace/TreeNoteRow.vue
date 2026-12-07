@@ -26,9 +26,9 @@ function save() {
   <div class="tree-note-row" :draggable="!readonly && !editing" :data-note-id="note.id" :data-pinned="pinned">
     <input v-if="editing" ref="input" v-model="title" class="tree-topic-rename-input" :aria-label="`Название заметки ${note.title}`"
       maxlength="180" @keydown.enter.stop.prevent="save" @keydown.esc.stop.prevent="editing = false" @blur="save">
-    <button v-else class="tree-note" :aria-pressed="active" :title="note.title" @click="emit('select', $event)">
+    <button v-else class="tree-note" :aria-pressed="active" @click="emit('select', $event)">
       <span class="note-symbol" :class="{ 'is-completed': completed }">{{ completed ? '✓' : note.image ? '▧' : '·' }}</span>
-      <span class="tree-note-label">{{ note.title }}</span>
+      <span class="tree-note-label" :class="{ 'is-completed': completed }">{{ note.title }}</span>
     </button>
     <template v-if="!readonly && !editing">
       <TreePin :pinned="pinned" :title="`заметку ${note.title}`" @toggle="emit('pin')" />
@@ -39,5 +39,6 @@ function save() {
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 13h11l1-13M9 7V4h6v3" /></svg>
       </button>
     </template>
+    <span class="tree-note-count-slot" aria-hidden="true"></span>
   </div>
 </template>

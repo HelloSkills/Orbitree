@@ -23,6 +23,7 @@ test('workspace requires Telegram signature and saves user data', async () => {
       topics: [{ id: 'topic-1', title: 'План', notes: [{ id: 'note-1', title: 'Шаг', text: 'Текст' }] }],
       completed: ['note-1'], positions: { 'topic-1': { x: 120, y: 80 } }, savedAt: 123,
       standaloneNotes: [{ id: 'solo-1', title: 'Отдельно', text: '' }],
+      orbitSlots: ['topic-1', null, 'solo-1', null, null],
       treePreferences: { pinned: ['note-1', 'topic-1'], order: { topics: ['topic-1'], 'topic:topic-1': ['note-1'], standalone: ['solo-1'] } },
     }
     const saved = await app.inject({ method: 'PUT', url: '/api/workspace/', headers, payload: data })

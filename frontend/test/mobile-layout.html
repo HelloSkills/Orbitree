@@ -1,0 +1,145 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Orbitree mobile layout checks</title>
+<style>
+  body { margin: 12px; background: #282832; color: white; font: 13px system-ui; }
+  #screens { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+  h2 { font-size: 14px; }
+  iframe { border: 0; transform: scale(.65); transform-origin: top left; }
+  .screen { overflow: hidden; }
+  pre { white-space: pre-wrap; }
+</style>
+<h1>Mobile page coverage and toolbar checks</h1>
+<p>Serve this fixture on the same origin as the built app. Native Telegram container margins are outside these checks.</p>
+<pre id="report">Measuring…</pre>
+<div id="screens"></div>
+<script>
+  const cases = [
+    ['Telegram iOS portrait', 402, 874, 62, 34, 0, 0, true],
+    ['Telegram iOS landscape', 874, 402, 0, 21, 62, 62, true],
+    ['Telegram Android portrait', 360, 800, 24, 24, 0, 0, true],
+    ['Small portrait', 320, 640, 24, 24, 0, 0, true],
+    ['Telegram Android landscape', 800, 360, 0, 24, 24, 0, true],
+    ['Browser portrait', 402, 720, 59, 34, 0, 0, false],
+    ['Browser landscape', 874, 270, 0, 21, 44, 44, false],
+  ]
+  const reports = []
+  const settle = () => new Promise(resolve => setTimeout(resolve, 350))
+  for (const [name, width, height, top, bottom, left, right, telegram] of cases) {
+    const section = document.createElement('section')
+    const title = document.createElement('h2')
+    title.textContent = `${name} ${width}×${height}`
+    const box = document.createElement('div')
+    box.className = 'screen'
+    box.style.cssText = `width:${width * .65}px;height:${height * .65}px`
+    const frame = document.createElement('iframe')
+    frame.width = width
+    frame.height = height
+    frame.src = '/'
+    box.append(frame)
+    section.append(title, box)
+    document.querySelector('#screens').append(section)
+    frame.onload = async () => {
+      const doc = frame.contentDocument
+      const root = doc.documentElement
+      root.dataset.telegramApp = String(telegram)
+      root.dataset.telegramFullscreen = String(telegram)
+      for (const [edge, value] of Object.entries({ top, bottom, left, right })) {
+        root.style.setProperty(`--tg-safe-area-inset-${edge}`, `${value}px`)
+      }
+      root.style.setProperty('--tg-content-safe-area-inset-top', telegram ? '48px' : '0px')
+      // Outside Telegram, an SDK variable must not dictate browser height.
+      if (!telegram) root.style.setProperty('--tg-viewport-height', '20px')
+      // Include a counter while checking the narrowest toolbar, even when the
+      // isolated browser workspace has no archived notes.
+      const archive = doc.querySelector('.wormhole-tab')
+      if (!archive.querySelector('.wormhole-tab-count')) {
+        const badge = doc.createElement('span')
+        badge.className = 'wormhole-tab-count'
+        badge.textContent = '999'
+        archive.append(badge)
+      }
+      await doc.fonts.ready
+      setTimeout(async () => {
+        const rect = selector => doc.querySelector(selector).getBoundingClientRect()
+        const visibleButtons = selector => [...doc.querySelectorAll(selector)]
+          .map(element => ({ element, box: element.getBoundingClientRect() })).filter(({ box }) => box.width > 0)
+        const app = rect('.workspace')
+        const graph = rect('.workspace-graph')
+        const canvas = rect('.vue-flow')
+        const brand = rect('.workspace-brand')
+        const actions = visibleButtons('.graph-actions button')
+        const headerButtons = visibleButtons('.workspace-bar button')
+        const portrait = height > width
+        const expectedGap = portrait ? bottom + 6 : telegram ? Math.max(3, bottom / 4 + 1.5) : Math.max(6, bottom / 2 + 3)
+        const actualGap = height - Math.max(...actions.map(({ box }) => box.bottom))
+        const check = {
+          name,
+          pageCoversViewport: Math.abs(app.left) < 1 && Math.abs(app.top) < 1
+            && Math.abs(app.right - width) < 1 && Math.abs(app.bottom - height) < 1,
+          graphCoversWidth: Math.abs(graph.left) < 1 && Math.abs(graph.right - width) < 1,
+          canvasBehindFooter: Math.abs(canvas.bottom - graph.bottom) < 1,
+          headerOneRow: headerButtons.every(({ box }) =>
+            Math.abs((box.top + box.bottom - brand.top - brand.bottom) / 2) < 2),
+          headerButtonsInside: headerButtons.every(({ box }) => box.left >= left && box.right <= width - right + 1),
+          headerNoOverlap: Math.min(...headerButtons.map(({ box }) => box.left)) >= brand.right + 2,
+          headerLabelsFit: headerButtons.every(({ element }) => element.scrollWidth <= element.clientWidth + 1),
+          headerClickHeight: headerButtons.every(({ box }) => box.height >= (portrait ? 31.5 : 33.5)),
+          footerSideInsets: actions.every(({ box }) =>
+            box.left >= left + (portrait ? 21 : 11) && box.right <= width - right - (portrait ? 21 : 11)),
+          footerBottomGap: Math.abs(actualGap - expectedGap) < 1,
+          footerButtonHeight: actions.every(({ box }) => Math.abs(box.height - (portrait ? 28 : 30)) < 1),
+          labelsFit: actions.every(({ element }) => element.scrollWidth <= element.clientWidth + 1),
+          noPageScroll: root.scrollHeight <= height && root.scrollWidth <= width,
+          stableTextSize: frame.contentWindow.getComputedStyle(root).getPropertyValue('-webkit-text-size-adjust') === '100%',
+          measuredBottomGap: Math.round(actualGap * 10) / 10,
+        }
+        const trigger = doc.querySelector('.appearance-trigger')
+        const appearanceDrawer = () => doc.querySelector('#orbitree-appearance-drawer')
+        const appearancePanel = () => appearanceDrawer().querySelector('.appearance-panel:not([inert])')
+        trigger.click()
+        await settle()
+        const drawer = appearanceDrawer()
+        // Several app frames animate concurrently. Wait for Vue's enter
+        // transition, rather than measuring an intermediate translated frame.
+        for (let attempt = 0; attempt < 30 && drawer.classList.contains('appearance-drawer-slide-enter-active'); attempt++) {
+          await new Promise(resolve => setTimeout(resolve, 50))
+        }
+        const drawerBox = drawer.getBoundingClientRect()
+        check.drawerRightOffset = Math.round((drawerBox.right - width) * 10) / 10
+        check.drawerTopOffset = Math.round((drawerBox.top - rect('.workspace-bar').bottom) * 10) / 10
+        check.drawerAtEdge = Math.abs(drawerBox.right - width) < 1
+          && Math.abs(drawerBox.top - rect('.workspace-bar').bottom) < 1
+        const panel = appearancePanel()
+        const content = panel.querySelector('section')
+        check.drawerContentSafe = drawerBox.right - content.getBoundingClientRect().right >= right + 15.5
+        panel.scrollTop = panel.scrollHeight
+        await settle()
+        trigger.click()
+        await settle()
+        trigger.click()
+        await settle()
+        check.drawerReopensAtStart = appearancePanel().scrollTop === 0
+        frame.width = height
+        frame.height = width
+        await settle()
+        const resizedDrawerBox = appearanceDrawer().getBoundingClientRect()
+        check.drawerFollowsResize = Math.abs(resizedDrawerBox.right - height) < 1
+          && Math.abs(resizedDrawerBox.top - rect('.workspace-bar').bottom) < 1
+        frame.width = width
+        frame.height = height
+        await settle()
+        trigger.click()
+        await settle()
+        doc.querySelector('.create-trigger').click()
+        const draftInput = doc.querySelector('.graph-create-draft input')
+        check.creationAutofocus = doc.activeElement === draftInput
+        await settle()
+        check.mobileInputFont = parseFloat(frame.contentWindow.getComputedStyle(draftInput).fontSize) >= 16
+        draftInput.dispatchEvent(new frame.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        reports.push(check)
+        document.querySelector('#report').textContent = reports.map(result => JSON.stringify(result)).join('\n')
+      }, 600)
+    }
+  }
+</script>

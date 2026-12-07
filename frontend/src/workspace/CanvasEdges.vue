@@ -79,6 +79,10 @@ const graphCurves = computed(() => {
   const curves: Curve[] = []
   for (const edge of props.edges) {
     if (edge.hidden) continue
+    // A delayed child is still inside its group. Its connection appears with it,
+    // rather than stretching back to the child's initial position during flight.
+    const targetNode = findNode(edge.target)
+    if (typeof targetNode?.style === 'object' && Number(targetNode.style.opacity) === 0) continue
     const source = getEndpoint(edge.source, 'source', edge.sourceHandle)
     const target = getEndpoint(edge.target, 'target', edge.targetHandle)
     if (!source || !target) continue
@@ -138,6 +142,21 @@ function readColors() {
   glow = color('var(--orbit-edge-glow)')
   highlight = color('color-mix(in srgb, var(--edge) 48%, var(--secondary))')
   const stop = (token: string, percent: number) => color('color-mix(in srgb, ' + token + ' ' + percent + '%, transparent)')
+  if (props.palette === 'aqua') {
+    stops = [
+      [0, stop('var(--edge)', 30)], [0.23, stop('var(--edge)', 40)],
+      [0.29, stop('white', 88)], [0.3333, stop('white', 100)],
+      [0.37, stop('white', 88)], [0.44, stop('var(--edge)', 38)],
+      [1, stop('var(--edge)', 30)],
+    ]
+  } else if (props.palette === 'scarlet') {
+    stops = [
+      [0, stop('var(--edge)', 30)], [0.23, stop('var(--edge)', 45)],
+      [0.29, stop('var(--accent)', 80)], [0.3333, stop('var(--accent)', 100)],
+      [0.37, stop('var(--accent)', 82)], [0.44, stop('var(--edge)', 40)],
+      [1, stop('var(--edge)', 30)],
+    ]
+  } else {
   stops = [
     [0, stop('var(--edge)', 42)],
     [0.24, stop('var(--edge)', 48)],
@@ -147,6 +166,7 @@ function readColors() {
     [0.43, stop('var(--edge)', 46)],
     [1, stop('var(--edge)', 42)],
   ]
+  }
   probe.remove()
 }
 
@@ -239,7 +259,15 @@ function pulse(ctx: CanvasRenderingContext2D, curve: Curve, phase: number, alpha
   const y = curve.sourceY + phase * dy
   const gradient = ctx.createLinearGradient(x - dx, y - dy, x + 2 * dx, y + 2 * dy)
   for (const [at, color] of stops) gradient.addColorStop(at, color)
-  stroke(ctx, singlePath(curve), gradient, 2.6, alpha)
+  if (props.palette === 'aqua' || props.palette === 'scarlet') {
+    ctx.save()
+    ctx.shadowColor = props.palette === 'scarlet' ? 'rgba(255, 48, 56, 0.92)' : 'rgba(255, 255, 255, 0.95)'
+    ctx.shadowBlur = 9
+    stroke(ctx, singlePath(curve), gradient, 2.6, Math.min(1, alpha * 1.2))
+    ctx.restore()
+  } else {
+    stroke(ctx, singlePath(curve), gradient, 2.6, alpha)
+  }
 }
 function dashed(ctx: CanvasRenderingContext2D, path: Path2D, phase: number, sheen: number, alpha: number) {
   ctx.setLineDash([5, 6])
@@ -263,7 +291,9 @@ function paintMotion(ctx: CanvasRenderingContext2D, now: number) {
   const cycles = (now - animationStart) / (Math.max(props.duration, 0.01) * 1000)
   const phase = reduced.value ? 0.5 : cycles % 1
   const sheen = reduced.value ? 0 : (1 - Math.cos(cycles / 1.6 * Math.PI * 2)) / 2
-  const energyAlpha = 0.72 - 0.16 * Math.cos(phase * Math.PI * 2)
+  // Fade the moving highlight at both ends so the phase wrap is invisible.
+  const loopFade = reduced.value ? 1 : Math.sin(phase * Math.PI) ** 0.7
+  const energyAlpha = (0.72 - 0.16 * Math.cos(phase * Math.PI * 2)) * loopFade
 
   if (props.animation === 'pulse') {
     for (const curve of animated) pulse(ctx, curve, phase, energyAlpha)

@@ -1,13 +1,21 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { Handle, Position, VueFlow, type CoordinateExtent, type FlowEvents, type TransitionOptions, type ViewportTransform, type XYPosition } from '@vue-flow/core'
 import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
+import { graphZoomMin } from './graphZoom'
 import { useWorkspaceData } from './useWorkspaceData'
 import AppearanceDrawer from './AppearanceDrawer.vue'
+import DrawerPanel from './DrawerPanel.vue'
 import CanvasEdges from './CanvasEdges.vue'
-import LinkAnimation from './LinkAnimation.vue'
 import GraphBackground from './GraphBackground.vue'
+import AutoGrowTextarea from './AutoGrowTextarea.vue'
+import NoteLinks from './NoteLinks.vue'
+import LinkAnimation from './LinkAnimation.vue'
 import BlackHole from './BlackHole.vue'
+import OrbitDock from './OrbitDock.vue'
+import CompletionMark from './CompletionMark.vue'
+import SmoothRing from './SmoothRing.vue'
+import { normalizeOrbitSlots, placeInOrbit, type OrbitItem } from './orbit'
 import TreeNoteRow from './TreeNoteRow.vue'
 import TreePin from './TreePin.vue'
 import { useTreeOrder } from './useTreeOrder'
@@ -16,9 +24,11 @@ import { useGraphBreathing } from './useGraphBreathing'
 import { useBlackHole } from './useBlackHole'
 import { prepareCleanupDecorations, prepareCleanupDust } from './cleanupDust'
 import { useWormhole } from './useWormhole'
-import { nodeBox } from './graphCollision'
+import { clampGraphBox, graphEdgeInset, nodeBox } from './graphCollision'
 import { frameGather } from './graphGather'
+import { setTelegramSurfaceColors } from '../WebApp'
 import { useWorkspaceGraph } from './useWorkspaceGraph'
+import { nextGroupTitle } from './groupTitle'
 import '@vue-flow/core/dist/style.css'
 import './workspace.css'
 import './graph-palettes.css'
@@ -27,10 +37,10 @@ const props = defineProps<{ userId?: number; userName?: string; initData?: strin
 const workspaceGrid = ref<HTMLDivElement | null>(null)
 const { visibleTopics, archivedTopics, visibleStandaloneNotes, archivedStandaloneNotes, archivedCount, archiveCompleted, forgetArchivedItems, storedLocally } = useWormhole(props.userId)
 const {
-  theme, palette, background, error, chainAnimation, edgeSpeed, breathing, breathingStrength,
-  magneticField, infiniteCanvas, blackHoleEnabled, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed,
-  setTheme, setPalette, setBackground,
-  setInfiniteCanvas, setBreathing, setBreathingStrength, setMagneticField, setChainAnimation, setEdgeSpeed,
+  theme, palette, background, error, chainAnimation, edgeSpeed, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed, breathing, breathingStrength,
+  magneticField, infiniteCanvas, setInfiniteCanvas, setTheme, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
+  setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled,
+  orbitEnabled, setOrbitEnabled,
 } = useAppearance()
 const edgeAnimationDuration = computed(() => {
   const slowDuration = 6
@@ -42,11 +52,29 @@ const gridColor = computed(() => {
   if (background.value === 'plain' && theme.value === 'light') return '#66718b65'
   return ({
     standard: '#e7e1ff45', neon: '#69edff43', monochrome: '#ffffff38',
-    ocean: '#69e2d543', amethyst: '#ffabd23f', jade: '#c2eabb40',
+    ocean: '#69e2d543', amethyst: '#ffabd23f', aqua: '#68e6e044', scarlet: '#ff303843',
   } as const)[palette.value]
 })
 
-const { completed, savedPositions, saveError, loaded, treePreferences } = useWorkspaceData(props.userId, props.initData)
+const { completed, savedPositions, saveError, loaded, treePreferences, orbitSlots } = useWorkspaceData(props.userId, props.initData)
+const orbitIds = computed(() => new Set(orbitSlots.value.filter((id): id is string => Boolean(id))))
+const orbitProtectedIds = computed(() => new Set([
+  ...orbitIds.value,
+  ...topics.filter(topic => orbitIds.value.has(topic.id)).flatMap(topic => topic.notes.map(note => note.id)),
+]))
+const orbitProtectedRoots = computed(() => new Set(topics.filter(topic =>
+  orbitIds.value.has(topic.id) || topic.notes.some(note => orbitIds.value.has(note.id))).map(topic => topic.id)))
+const orbitMedia = window.matchMedia('(min-width: 1021px) and (hover: hover) and (pointer: fine)')
+const orbitDesktop = ref(orbitMedia.matches)
+function updateOrbitDesktop() { orbitDesktop.value = orbitMedia.matches }
+onMounted(() => orbitMedia.addEventListener('change', updateOrbitDesktop))
+onBeforeUnmount(() => orbitMedia.removeEventListener('change', updateOrbitDesktop))
+watch([loaded, () => [...topics.flatMap(topic => [topic.id, ...topic.notes.map(note => note.id)]), ...standaloneNotes.map(note => note.id)].join('|')], () => {
+  if (!loaded.value) return
+  const valid = new Set([...topics.flatMap(topic => [topic.id, ...topic.notes.map(note => note.id)]), ...standaloneNotes.map(note => note.id)])
+  const next = normalizeOrbitSlots(orbitSlots.value.map(id => id && valid.has(id) ? id : null))
+  if (next.some((id, index) => id !== orbitSlots.value[index])) orbitSlots.value = next
+})
 const parentByNote = computed(() => {
   const parents = new Map<string, DemoTopic>()
   for (const topic of topics) {
@@ -68,8 +96,8 @@ const redoStack: DeletedEntry[] = []
 const completedTopics = computed(() => new Set(
   [...archivedTopics.value, ...topics.filter(topic => topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id)))].map(topic => topic.id),
 ))
-const clearableTopics = computed(() => visibleTopics.value.filter(topic => topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id))))
-const clearableStandaloneNotes = computed(() => visibleStandaloneNotes.value.filter(note => completed.has(note.id)))
+const clearableTopics = computed(() => visibleTopics.value.filter(topic => !orbitProtectedRoots.value.has(topic.id) && topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id))))
+const clearableStandaloneNotes = computed(() => visibleStandaloneNotes.value.filter(note => !orbitProtectedIds.value.has(note.id) && completed.has(note.id)))
 const activeNote = ref<DemoNote | undefined>(visibleTopics.value[0]?.notes[0])
 watch(loaded, ready => {
   if (!ready) return
@@ -80,6 +108,27 @@ watch(loaded, ready => {
 const wormholeOpen = ref(false)
 const shownTopics = computed(() => wormholeOpen.value ? archivedTopics.value : visibleTopics.value)
 const shownStandaloneNotes = computed(() => wormholeOpen.value ? archivedStandaloneNotes.value : visibleStandaloneNotes.value)
+const orbitActive = computed(() => orbitDesktop.value && orbitEnabled.value && !wormholeOpen.value)
+const orbitDisabling = ref(false)
+const orbitDock = ref<InstanceType<typeof OrbitDock>>()
+const orbitFlyingTopicId = ref<string | null>(null)
+const orbitFlightBusy = ref(false)
+const orbitReturningTopicId = ref<string | null>(null)
+const orbitFlightDuration = 735
+const orbitExpandDuration = 0.77
+const orbitCollapseDuration = 0.65
+const graphTopics = computed(() => !orbitActive.value ? shownTopics.value : shownTopics.value
+  .filter(topic => !orbitIds.value.has(topic.id) || topic.id === orbitFlyingTopicId.value || topic.id === orbitReturningTopicId.value).map(topic => topic.notes.some(note => orbitIds.value.has(note.id))
+    ? { ...topic, notes: topic.notes.filter(note => !orbitIds.value.has(note.id)) } : topic))
+const graphStandaloneNotes = computed(() => !orbitActive.value ? shownStandaloneNotes.value
+  : shownStandaloneNotes.value.filter(note => !orbitIds.value.has(note.id)))
+const orbitItems = computed<(OrbitItem | null)[]>(() => orbitSlots.value.map(id => {
+  if (!id) return null
+  const topic = visibleTopics.value.find(item => item.id === id)
+  if (topic) return { id, title: topic.title, kind: 'topic', count: topic.notes.length, completed: topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id)) }
+  const note = [...visibleTopics.value.flatMap(topic => topic.notes), ...visibleStandaloneNotes.value].find(item => item.id === id)
+  return note ? { id, title: note.title, kind: 'note', completed: completed.has(id) } : null
+}))
 const shownBackground = computed(() => wormholeOpen.value ? 'space' : background.value)
 const savedViews: { main?: ViewportTransform; wormhole?: ViewportTransform } = {}
 const treeVisible = ref(false)
@@ -98,14 +147,11 @@ const deleteScope = ref<'board' | 'archive'>('board')
 const cleanupDissolvingIds = ref(new Set<string>())
 let pasteShortcutExpiresAt = 0
 const selectedTopicId = ref('')
-const createMenuOpen = ref(false)
 const renamingTopicId = ref('')
 const topicRenameSurface = ref<'tree' | 'detail'>('tree')
 const topicTitleDraft = ref('')
 const draft = ref<{ kind: 'topic' | 'note'; topicId?: string; title: string; screen: XYPosition; position: XYPosition }>()
 const draftImage = ref<string>()
-const draftNoteOption = ref<HTMLButtonElement>()
-const draftTopicOption = ref<HTMLButtonElement>()
 let pendingTopicPointer: { id: string; pointerId: number; x: number; y: number } | undefined
 let pendingNotePointer: { note: DemoNote; pointerId: number; x: number; y: number; moved: boolean; dismissDetail: boolean } | undefined
 const noteLinkDrag = ref<{
@@ -118,12 +164,482 @@ const noteLinkDrag = ref<{
 const recentlyLinkedTopicId = ref('')
 let linkFlashTimer: ReturnType<typeof setTimeout> | undefined
 const unlinkingNoteIds = ref(new Set<string>())
+const fadingEdgeNoteIds = computed(() => new Set([...unlinkingNoteIds.value, ...cleanupDissolvingIds.value]))
+const mergingTargetId = ref('')
+const mergingGroupTitle = ref('')
 const draftInput = ref<HTMLInputElement>()
+const draftForm = ref<HTMLFormElement>()
+let draftViewportWidth = 0
 const graphElement = ref<HTMLElement>()
+const graphControls = ref<HTMLElement>()
+function getGraphUsableSize() {
+  const graph = graphElement.value
+  if (!graph) return undefined
+  const controls = graphControls.value
+  const covered = controls ? graph.getBoundingClientRect().bottom - controls.getBoundingClientRect().top : 0
+  return { width: graph.clientWidth, height: Math.max(1, graph.clientHeight - covered) }
+}
+async function syncTelegramColors() {
+  await nextTick()
+  const graph = graphElement.value
+  const header = graph?.closest('.workspace')?.querySelector('.workspace-bar')
+  if (!graph || !header) return
+  const canvasColor = getComputedStyle(graph).backgroundColor
+  document.body.style.backgroundColor = canvasColor
+  setTelegramSurfaceColors(getComputedStyle(header).backgroundColor === 'rgba(0, 0, 0, 0)'
+    ? getComputedStyle(graph.closest('.workspace')!).backgroundColor : getComputedStyle(header).backgroundColor, canvasColor)
+}
+watch([theme, palette, wormholeOpen], syncTelegramColors, { flush: 'post' })
+onMounted(syncTelegramColors)
 const {
-  flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics,
-  toggleTopic, animateNewNote, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, forgetNodePositions, moveGraphCenterTo,
-} = useWorkspaceGraph(magneticField, shownTopics, savedPositions, loaded, shownStandaloneNotes)
+  flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics, resumePhysicsAfterRelease, animateNoteMerge,
+  toggleTopic: toggleGraphTopic, animateNewNote, animateNoteLink, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, forgetNodePositions, moveGraphCenterTo,
+} = useWorkspaceGraph(magneticField, graphTopics, savedPositions, loaded, graphStandaloneNotes,
+  computed(() => [...treeTopics.value, ...treeStandaloneNotes.value]
+    .map(item => item.id)), getGraphUsableSize, orbitProtectedIds, computed(() => !infiniteCanvas.value), () => ({
+      left: graphExtent.value[0][0], top: graphExtent.value[0][1],
+      right: graphExtent.value[1][0], bottom: graphExtent.value[1][1],
+    }))
+watch(orbitActive, active => {
+  if (active || !orbitFlyingTopicId.value) return
+  if (expanded.has(orbitFlyingTopicId.value)) toggleTopic(orbitFlyingTopicId.value)
+  orbitFlyingTopicId.value = null})
+
+type OrbitGraphDrag = Parameters<typeof startDrag>[0] & { event: MouseEvent | TouchEvent }
+function orbitPointer(event: MouseEvent | TouchEvent) {
+  const point = 'changedTouches' in event ? event.changedTouches[0] ?? event.touches[0] : event
+  return point ? { x: point.clientX, y: point.clientY } : undefined
+}
+function startOrbitGraphDrag(event: OrbitGraphDrag) { startDrag(event) }
+function moveOrbitGraphDrag(event: OrbitGraphDrag) {
+  dragNode(event)
+  const point = orbitPointer(event.event)
+  if (orbitActive.value && point) orbitDock.value?.hitTest(point.x, point.y, event.node.id)
+}
+function endOrbitGraphDrag(event: OrbitGraphDrag) {
+  endDrag(event)
+  const point = orbitPointer(event.event)
+  const slot = orbitActive.value && point ? orbitDock.value?.hitTest(point.x, point.y, event.node.id) : null
+  if (slot != null) dockOnOrbit(event.node.id, slot, true)
+  orbitDock.value?.clearHover()
+}
+function orbitCardElement(id: string) {
+  return Array.from(document.querySelectorAll<HTMLElement>('[data-orbit-id]')).find(element => element.dataset.orbitId === id)
+}
+function graphCardElement(id: string) {
+  const node = Array.from(graphElement.value?.querySelectorAll<HTMLElement>('.vue-flow__node[data-id]') ?? [])
+    .find(element => element.dataset.id === id)
+  return node?.querySelector<HTMLElement>('.topic-node, .note-node')
+}
+const orbitTransferIds = ref<string[]>([])
+const orbitSwapIds = ref<string[]>([])
+const transferFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+function transferSnapshot(element: HTMLElement) {
+  const clone = element.cloneNode(true) as HTMLElement
+  clone.classList.remove('orbit-transfer-hidden')
+  const originals = [element, ...Array.from(element.querySelectorAll<HTMLElement>('*'))]
+  const copies = [clone, ...Array.from(clone.querySelectorAll<HTMLElement>('*'))]
+  originals.forEach((original, index) => {
+    const computed = getComputedStyle(original)
+    const copy = copies[index]
+    for (let i = 0; i < computed.length; i++) {
+      const property = computed.item(i)
+      copy.style.setProperty(property, computed.getPropertyValue(property))
+    }
+    copy.removeAttribute('id')
+    copy.style.transition = 'none'
+    copy.style.animation = 'none'
+    copy.style.pointerEvents = 'none'
+    copy.style.visibility = 'visible'
+  })
+  clone.querySelectorAll('.node-sheen, .node-tooltip, .node-delete-action, .orbit-release').forEach(element => element.remove())
+  Object.assign(clone.style, {
+    position: 'absolute', left: '0', top: '0', margin: '0', visibility: 'visible', opacity: '1',
+    width: element.offsetWidth + 'px', height: element.offsetHeight + 'px',
+    transform: 'none', transformOrigin: '0 0', boxShadow: 'none', outline: 'none',
+    mixBlendMode: 'plus-lighter',
+  })
+  return { element: clone, width: element.offsetWidth, height: element.offsetHeight }
+}
+async function animateOrbitTransfer(id: string, prepareTarget: () => Promise<HTMLElement | undefined>) {
+  await animateOrbitTransfers([id], async () => new Map([[id, await prepareTarget()]]))
+}
+async function animateOrbitTransfers(ids: string[], prepareTargets: () => Promise<Map<string, HTMLElement | undefined>>, duration = 850, onProgress?: (progress: number, time: number) => void) {
+  const journeys = ids.flatMap(id => {
+    const dragged = Array.from(document.querySelectorAll<HTMLElement>('[data-orbit-drag-id]')).find(element => element.dataset.orbitDragId === id)
+    const source = dragged ?? graphCardElement(id) ?? orbitCardElement(id)
+    if (!source) return []
+    const from = source.getBoundingClientRect()
+    const initial = transferSnapshot(source)
+    const overlay = document.createElement('div')
+    Object.assign(overlay.style, { position: 'fixed', left: '0', top: '0', zIndex: '1000', pointerEvents: 'none',
+      transformOrigin: '50% 50%', willChange: 'transform', isolation: 'isolate' })
+    overlay.setAttribute('aria-hidden', 'true')
+    overlay.append(initial.element)
+    document.body.append(overlay)
+    const place = (rect: DOMRect, stretch: number) => {
+      overlay.style.width = rect.width + 'px'
+      overlay.style.height = rect.height + 'px'
+      overlay.style.transform = 'translate3d(' + rect.left + 'px,' + rect.top + 'px,0) scaleX(' + stretch + ')'
+      initial.element.style.transform = 'scale(' + rect.width / initial.width + ',' + rect.height / initial.height + ')'
+    }
+    place(from, 1)
+    return [{ id, from, initial, overlay, place }]
+  })
+  orbitTransferIds.value = ids
+  document.body.classList.add('orbit-transfer-active')
+  orbitDock.value?.clearHover()
+  try {
+    await nextTick()
+    const targets = await prepareTargets()
+    await nextTick()
+    await transferFrame()
+    stopPhysics()
+    ids.forEach(resetBreathingOffset)
+    await nextTick()
+    const moving = journeys.flatMap(journey => {
+      const target = targets.get(journey.id)
+      if (!target) return []
+      const destination = transferSnapshot(target)
+      destination.element.style.opacity = '0'
+      journey.overlay.append(destination.element)
+      return [{ ...journey, target, destination }]
+    })
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const started = performance.now()
+    onProgress?.(0, 0)
+    await new Promise<void>(resolve => {
+      if (!moving.length && !onProgress) { resolve(); return }
+      const frame = (now: number) => {
+        const t = reduced ? 1 : Math.min(1, (now - started) / duration)
+        const eased = t * t * t * (t * (t * 6 - 15) + 10)
+        onProgress?.(eased, t)
+        moving.forEach(({from, target, initial, destination, place}) => {
+          const end = target.getBoundingClientRect()
+          const rect = new DOMRect(from.left + (end.left - from.left) * eased, from.top + (end.top - from.top) * eased,
+            from.width + (end.width - from.width) * eased, from.height + (end.height - from.height) * eased)
+          place(rect, 1 + 0.08 * Math.sin(Math.PI * t) ** 2)
+          destination.element.style.transform = 'scale(' + rect.width / destination.width + ',' + rect.height / destination.height + ')'
+          const mix = Math.max(0, Math.min(1, (t - 0.3) / 0.7))
+          const fade = mix * mix * (3 - 2 * mix)
+          initial.element.style.opacity = String(1 - fade)
+          destination.element.style.opacity = String(fade)
+        })
+        if (t < 1) requestAnimationFrame(frame)
+        else resolve()
+      }
+      requestAnimationFrame(frame)
+    })
+    ids.forEach(resetBreathingOffset)
+    orbitTransferIds.value = []
+    await nextTick()
+  } finally {
+    orbitTransferIds.value = []
+    journeys.forEach(journey => journey.overlay.remove())
+    document.body.classList.remove('orbit-transfer-active')
+  }
+}
+async function animateOrbitReorder(id: string, slot: number, next: (string | null)[]) {
+  const from = orbitSlots.value.indexOf(id)
+  if (from < 0 || from === slot) return
+  const otherId = orbitSlots.value[slot]
+  const journeys = [{ id, from, to: slot }, ...(otherId ? [{ id: otherId, from: slot, to: from }] : [])]
+    .flatMap(journey => {
+      const card = orbitCardElement(journey.id)
+      if (!card) return []
+      const bounds = card.getBoundingClientRect()
+      const snapshot = transferSnapshot(card)
+      const layer = document.createElement('div')
+      Object.assign(layer.style, { position: 'fixed', left: '0', top: '0', width: bounds.width + 'px', height: bounds.height + 'px',
+        zIndex: '1000', pointerEvents: 'none', willChange: 'transform', isolation: 'isolate' })
+      snapshot.element.style.transform = 'scale(' + bounds.width / snapshot.width + ',' + bounds.height / snapshot.height + ')'
+      snapshot.element.style.opacity = journey.id === orbitFlyingTopicId.value ? '0.16' : '1'
+      layer.setAttribute('aria-hidden', 'true')
+      layer.append(snapshot.element)
+      document.body.append(layer)
+      const place = (progress: number) => {
+        const point = orbitDock.value?.getOrbitPoint(journey.from + (journey.to - journey.from) * progress)
+        if (point) layer.style.transform = 'translate3d(' + (point.x - bounds.width / 2) + 'px,' + (point.y - bounds.height / 2) + 'px,0)'
+      }
+      place(0)
+      return [{ ...journey, layer, place }]
+    })
+  orbitSwapIds.value = journeys.map(journey => journey.id)
+  document.body.classList.add('orbit-transfer-active')
+  orbitDock.value?.clearHover()
+  try {
+    await nextTick()
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const started = performance.now()
+    const duration = 600 + Math.abs(slot - from) * 120
+    await new Promise<void>(resolve => {
+      const frame = (now: number) => {
+        const t = reduced ? 1 : Math.min(1, (now - started) / duration)
+        const eased = t * t * t * (t * (t * 6 - 15) + 10)
+        journeys.forEach(journey => journey.place(eased))
+        if (t < 1) requestAnimationFrame(frame)
+        else resolve()
+      }
+      requestAnimationFrame(frame)
+    })
+    orbitSlots.value = next
+    await nextTick()
+    orbitSwapIds.value = []
+    await nextTick()
+  } finally {
+    journeys.forEach(journey => journey.layer.remove())
+    orbitSwapIds.value = []
+    document.body.classList.remove('orbit-transfer-active')
+  }
+}
+function detachOrbitNote(id: string) {
+  const parent = parentByNote.value.get(id)
+  if (!parent) return
+  const index = parent.notes.findIndex(note => note.id === id)
+  if (index < 0) return
+  preservePositionsOnNextRefresh()
+  const [note] = parent.notes.splice(index, 1)
+  standaloneNotes.push(note)
+  edges.value = edges.value.filter(edge => !(edge.source === parent.id && edge.target === id))
+}
+async function dockOnOrbit(id: string, slot: number, fromGraph = false) {
+  if (!orbitActive.value || orbitFlightBusy.value || branchAnimating.value || cleanupRunning.value) return
+  // A group on the canvas may use a free slot or return to its own reserved slot.
+  if (fromGraph && orbitSlots.value[slot] && orbitSlots.value[slot] !== id) return
+  const next = placeInOrbit(orbitSlots.value, id, slot)
+  const returningToOwnSlot = fromGraph && orbitFlyingTopicId.value === id && orbitSlots.value[slot] === id
+  if (!returningToOwnSlot && next.every((item, index) => item === orbitSlots.value[index])) return
+  orbitFlightBusy.value = true
+  cancelGather(); stopPhysics(); preservePositionsOnNextRefresh()
+  try {
+    if (!fromGraph && orbitSlots.value.includes(id)) {
+      await animateOrbitReorder(id, slot, next)
+      return
+    }
+    const topic = topics.find(item => item.id === id)
+    if (topic && expanded.has(id)) await toggleGraphTopic(id)
+    await animateOrbitTransfer(id, async () => {
+      if (orbitFlyingTopicId.value === id) orbitFlyingTopicId.value = null
+      detachOrbitNote(id)
+      expanded.delete(id)
+      orbitSlots.value = next
+      await nextTick()
+      return orbitCardElement(id)
+    })
+  } finally { orbitFlightBusy.value = false }
+}
+async function dropFromOrbit(id: string, slot: number | null, point: XYPosition) {
+  if (orbitFlightBusy.value || branchAnimating.value) return
+  if (slot !== null) { await dockOnOrbit(id, slot); return }
+  const box = graphElement.value?.getBoundingClientRect()
+  if (!box) return
+  orbitFlightBusy.value = true
+  cancelGather(); stopPhysics(); preservePositionsOnNextRefresh()
+  try {
+    await animateOrbitTransfer(id, async () => {
+      if (orbitFlyingTopicId.value === id) orbitFlyingTopicId.value = null
+      const center = flow.screenToFlowCoordinate({
+        x: Math.max(box.left + 100, Math.min(box.right - 100, point.x)),
+        y: Math.max(box.top + 80, Math.min(box.bottom - 100, point.y)),
+      })
+      // Older saved pins may still have a parent; releasing them must also produce a standalone note.
+      detachOrbitNote(id)
+      const topic = topics.find(item => item.id === id)
+      if (topic) expanded.delete(id)
+      const position = { x: center.x - (topic ? 58 : 83), y: center.y - (topic ? 58 : 30) }
+      if (topic) setNewTopicPosition(id, position)
+      else setNewNotePosition(id, position)
+      orbitSlots.value = orbitSlots.value.map(item => item === id ? null : item)
+      await nextTick()
+      flow.updateNode(id, { position })
+      resetBreathingOffset(id)
+      await nextTick()
+      return graphCardElement(id) ?? undefined
+    })
+    // Transfer freezes physics to keep its endpoint stable. Resume only after the real card is visible.
+    await nextTick()
+    resumePhysicsAfterRelease()
+  } finally { orbitFlightBusy.value = false }
+}
+async function changeOrbitEnabled(enabled: boolean) {
+  if (orbitDisabling.value) return
+  if (enabled) {
+    setOrbitEnabled(true)
+    await nextTick()
+    await orbitDock.value?.assemble()
+    return
+  }
+  orbitDisabling.value = true
+  try {
+    // Let an existing transfer finish before taking a snapshot of all pins.
+    while (!loaded.value || orbitFlightBusy.value || branchAnimating.value || draggingId.value) await transferFrame()
+    orbitFlightBusy.value = true
+    cancelGather(); stopPhysics()
+    const ids = orbitSlots.value.filter((id): id is string => Boolean(id))
+    const flyingId = orbitFlyingTopicId.value
+    if (flyingId && expanded.has(flyingId)) await toggleGraphTopic(flyingId)
+    const bounds = graphElement.value?.getBoundingClientRect()
+    const positions = new Map(ids.map((id, index) => {
+      const live = id === flyingId ? findNode(id)?.position : undefined
+      const topic = topics.find(item => item.id === id)
+      const halfWidth = topic ? 58 : 83
+      const halfHeight = topic ? 58 : 30
+      const anchor = orbitDock.value?.getAnchorCenter(orbitSlots.value.indexOf(id))
+      const center = bounds ? flow.screenToFlowCoordinate({
+        x: Math.max(bounds.left + 100, Math.min(bounds.right - 100, (anchor?.x ?? bounds.left + 125) + 140)),
+        y: Math.max(bounds.top + 80, Math.min(bounds.bottom - 100, anchor?.y ?? bounds.top + 100 + index * 140)),
+      }) : { x: 350, y: 120 + index * 150 }
+      return [id, live ? { ...live } : { x: center.x - halfWidth, y: center.y - halfHeight }] as const
+    }))
+    await animateOrbitTransfers(ids, async () => {
+      preservePositionsOnNextRefresh()
+      for (const id of ids) {
+        detachOrbitNote(id)
+        const position = positions.get(id)!
+        if (topics.some(topic => topic.id === id)) {
+          expanded.delete(id)
+          setNewTopicPosition(id, position)
+        } else setNewNotePosition(id, position)
+      }
+      orbitFlyingTopicId.value = null
+      orbitFlightVisual.value = {}
+      orbitSlots.value = orbitSlots.value.map(() => null)
+      await nextTick()
+      for (const [id, position] of positions) {
+        flow.updateNode(id, { position, draggable: true })
+        resetBreathingOffset(id)
+      }
+      savePositions()
+      await nextTick()
+      return new Map(ids.map(id => [id, graphCardElement(id) ?? undefined]))
+    }, 1500, (progress, time) => orbitDock.value?.releaseFrame(progress, time))
+    resumePhysicsAfterRelease()
+    setOrbitEnabled(false)
+    await nextTick()
+  } finally {
+    orbitDisabling.value = false
+    orbitFlightBusy.value = false
+  }
+}
+function orbitHome(id: string) {
+  const slot = orbitSlots.value.indexOf(id)
+  const anchor = slot >= 0 ? orbitDock.value?.getAnchorCenter(slot) : undefined
+  if (!anchor) return
+  const point = flow.screenToFlowCoordinate(anchor)
+  return { x: point.x - 58, y: point.y - 58 }
+}
+const orbitFlightVisual = shallowRef<Record<string, { scale: number; opacity: number; dockOpacity: number }>>({})
+async function flyOrbitTopic(id: string, destination: () => XYPosition | undefined, returning = false, enableDragOnComplete = true, durationOverride?: number) {
+  const node = findNode(id)
+  if (!node) return
+  // Breathing lives in a CSS transform, outside the graph coordinates. Carry
+  // that visible displacement into the flight before replacing the transform.
+  const drift = returning ? nodeOffset(id) : undefined
+  const start = { x: node.position.x + (drift?.x ?? 0), y: node.position.y + (drift?.y ?? 0) }
+  if (returning) resetBreathingOffset(id)
+  const began = performance.now()
+  const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : durationOverride ?? (returning ? 1050 : orbitFlightDuration)
+  await new Promise<void>(resolve => {
+    const frame = () => {
+      const t = duration ? Math.min(1, (performance.now() - began) / duration) : 1
+      // Returning starts and ends at rest; outward flight keeps its current push.
+      const eased = returning ? t * t * t * (t * (t * 6 - 15) + 10) : 1 - (1 - t) ** 3
+      const end = destination() ?? start
+      const dockWidth = orbitDock.value?.getAnchorSize(orbitSlots.value.indexOf(id)) ?? 92
+      const dockScale = dockWidth / (116 * flow.getViewport().zoom)
+      const blend = returning ? eased : 1 - eased
+      const handoff = returning ? Math.max(0, Math.min(1, (t - 0.72) / 0.28)) : 0
+      const fade = handoff * handoff * (3 - 2 * handoff)
+      orbitFlightVisual.value = { ...orbitFlightVisual.value, [id]: {
+        scale: 1 + (dockScale - 1) * blend,
+        opacity: 1 - fade, dockOpacity: 0.16 + 0.84 * fade,
+      } }
+      const position = {
+        x: start.x + (end.x - start.x) * eased,
+        y: start.y + (end.y - start.y) * eased,
+      }
+      flow.updateNode(id, { position, draggable: false })
+      setNewTopicPosition(id, position)
+      if (t < 1) requestAnimationFrame(frame)
+      else resolve()
+    }
+    frame()
+  })
+  if (enableDragOnComplete) flow.updateNode(id, { draggable: true })
+}
+async function returnOrbitTopic(id: string, switching = false) {
+  stopPhysics()
+  const destination = () => orbitHome(id)
+  if (switching && expanded.has(id)) {
+    const target = destination()
+    await Promise.all([
+      toggleGraphTopic(id, { closeDuration: 0.16, concurrent: true, rootTarget: target }),
+      flyOrbitTopic(id, destination, true, true, 240),
+    ])
+  } else {
+    if (expanded.has(id)) await toggleGraphTopic(id, { closeDuration: orbitCollapseDuration })
+    await flyOrbitTopic(id, destination, true)
+  }
+  if (orbitFlyingTopicId.value === id) orbitFlyingTopicId.value = null
+  if (orbitReturningTopicId.value === id) orbitReturningTopicId.value = null
+  await nextTick()
+  const { [id]: finished, ...remaining } = orbitFlightVisual.value
+  orbitFlightVisual.value = remaining
+}
+async function selectOrbitItem(id: string) {
+  const topic = topics.find(item => item.id === id)
+  if (!topic) {
+    const note = [...topics.flatMap(item => item.notes), ...standaloneNotes].find(item => item.id === id)
+    if (note) {
+      const alreadyOpen = activeNote.value?.id === id
+        && (isMobileWorkspace() ? mobilePanel.value === 'detail' : detailVisible.value)
+      if (alreadyOpen) {
+        if (!detailPinned.value) {
+          detailVisible.value = false
+          if (mobilePanel.value === 'detail') mobilePanel.value = 'graph'
+        }
+        return
+      }
+      selectNote(note)
+    }
+    return
+  }
+  if (orbitFlightBusy.value || branchAnimating.value) return
+  orbitFlightBusy.value = true
+  try {
+    cancelGather(); stopPhysics()
+    const previous = orbitFlyingTopicId.value
+    if (previous === id) { await returnOrbitTopic(previous); return }
+    const home = orbitHome(id)
+    if (!home) return
+    orbitReturningTopicId.value = previous
+    const returning = previous ? returnOrbitTopic(previous, true) : Promise.resolve()
+    expanded.delete(id)
+    setNewTopicPosition(id, home)
+    orbitFlyingTopicId.value = id
+    selectedTopicId.value = id
+    treeVisible.value = false
+    await nextTick()
+    flow.updateNode(id, { position: home })
+    const destination = { x: home.x + 330 / flow.getViewport().zoom, y: home.y }
+    await Promise.all([
+      flyOrbitTopic(id, () => destination, false, false),
+      toggleGraphTopic(id, { duration: orbitExpandDuration, rootTarget: destination, concurrent: Boolean(previous), initialDelay: previous ? 0 : undefined }),
+      returning,
+    ])
+    flow.updateNode(id, { draggable: true })
+    resetBreathingOffset(id)
+    const { [id]: finished, ...remaining } = orbitFlightVisual.value
+    orbitFlightVisual.value = remaining
+    await nextTick()
+    resumePhysicsAfterRelease()
+  } finally { orbitFlightBusy.value = false }
+}
+function toggleTopic(id: string) {
+  if (orbitFlightBusy.value) return
+  if (id === orbitFlyingTopicId.value) return selectOrbitItem(id)
+  return toggleGraphTopic(id)
+}
 const allShownTopicsExpanded = computed(() => shownTopics.value.length > 0 && shownTopics.value.every(topic => expanded.has(topic.id)))
 const allShownTopicsCollapsed = computed(() => shownTopics.value.every(topic => !expanded.has(topic.id)))
 const { dimensions, findNode, fitView, setCenter, viewport } = flow
@@ -135,7 +651,7 @@ function handleCameraMove({ event }: FlowEvents['move']) {
 function finishCameraMove() {
   cameraMoving.value = false
 }
-const zoomControlMin = 0.45
+const zoomControlMin = graphZoomMin
 const zoomControlMax = 1.62
 const graphContentBounds = ref<{ left: number; top: number; right: number; bottom: number }>()
 function refreshGraphContentBounds() {
@@ -199,12 +715,12 @@ const {
 }, () => {
   const center = blackHoleCenter.value?.world
   if (center) moveGraphCenterTo(center)
-  archiveCompleted(completed)
+  archiveCompleted(completed, orbitProtectedIds.value)
 })
 watch([gathering, blackHoleActive], ([isGathering, isBlackHoleActive]) => {
   if (!isGathering && !isBlackHoleActive) refreshGraphContentBounds()
 }, { flush: 'post' })
-const { offset: breathingOffset } = useGraphBreathing(
+const { offset: breathingOffset, resetOffset: resetBreathingOffset } = useGraphBreathing(
   breathing, breathingStrength, computed(() => Boolean(gathering.value || blackHoleActive.value)),
   () => {
     const closingNotes = new Set(topics
@@ -215,10 +731,10 @@ const { offset: breathingOffset } = useGraphBreathing(
       const reservedPosition = expansionReservations.value.get(node.id)
       const box = nodeBox(reservedPosition ? { ...current, position: reservedPosition } : current)
       const group = parentByNote.value.get(node.id)?.id ?? node.id
-      return { ...box, group, breathing: !closingNotes.has(node.id) }
+      return { ...box, group, breathing: !closingNotes.has(node.id) && !orbitFlightVisual.value[node.id] && !orbitTransferIds.value.includes(node.id) }
     })
   },
-  cameraMoving,
+  computed(() => cameraMoving.value || cleanupRunning.value),
 )
 
 function handleGraphPointer(event: PointerEvent) {
@@ -258,9 +774,11 @@ function graphPoint(clientX: number, clientY: number): XYPosition {
 }
 
 function findLinkTarget(clientX: number, clientY: number): { id: string; point: XYPosition } | undefined {
-  const node = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('.topic-node')
-  const id = node?.dataset.topicId
-  if (!id || !visibleTopics.value.some(topic => topic.id === id)) return
+  const node = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('.topic-node, .note-node-shell')
+  const id = node?.dataset.topicId ?? node?.dataset.cleanupNodeId
+  if (!id || id === noteLinkDrag.value?.noteId) return
+  if (!visibleTopics.value.some(topic => topic.id === id)
+    && !visibleStandaloneNotes.value.some(note => note.id === id)) return
   return { id, point: graphPoint(clientX, clientY) }
 }
 
@@ -319,6 +837,34 @@ function handleGraphPointerUp(event: PointerEvent) {
     const topic = visibleTopics.value.find(item => item.id === target?.id)
     const noteIndex = standaloneNotes.findIndex(item => item.id === linkDrag.noteId)
     noteLinkDrag.value = undefined
+    if (!topic && target && noteIndex >= 0 && !wormholeOpen.value) {
+      const source = standaloneNotes[noteIndex]
+      const other = visibleStandaloneNotes.value.find(note => note.id === target.id)
+      if (!other || source.id === other.id) return
+      mergingGroupTitle.value = nextGroupTitle(topics)
+      mergingTargetId.value = other.id
+      animateNoteMerge(source.id, other.id, async position => {
+        // CSS morphing starts after Vue renders the class, later than the GSAP
+        // clock. Wait for its actual final frame before replacing the card.
+        await nextTick()
+        const card = graphElement.value?.querySelector<HTMLElement>(`[data-cleanup-node-id="${CSS.escape(other.id)}"] .note-node`)
+        const morphs = card?.getAnimations().filter(animation => (animation as CSSAnimation).animationName === 'note-to-topic') ?? []
+        await Promise.allSettled(morphs.map(animation => animation.finished))
+        const sourceIndex = standaloneNotes.findIndex(note => note.id === source.id)
+        const targetIndex = standaloneNotes.findIndex(note => note.id === other.id)
+        mergingTargetId.value = ''
+        if (sourceIndex < 0 || targetIndex < 0) return
+        const group: DemoTopic = { id: crypto.randomUUID(), title: nextGroupTitle(topics), notes: [other, source] }
+        const drift = breathingOffset(other.id)
+        setNewTopicPosition(group.id, { x: position.x + (drift?.x ?? 0), y: position.y + (drift?.y ?? 0) })
+        standaloneNotes.splice(Math.max(sourceIndex, targetIndex), 1)
+        standaloneNotes.splice(Math.min(sourceIndex, targetIndex), 1)
+        topics.push(group)
+        selectedTopicId.value = group.id
+        savePositions()
+      })
+      return
+    }
     if (topic && noteIndex >= 0 && !wormholeOpen.value) {
       const note = standaloneNotes[noteIndex]
       animateNoteLink(note.id, topic.id, () => {
@@ -326,8 +872,8 @@ function handleGraphPointerUp(event: PointerEvent) {
         if (currentIndex < 0) return
         standaloneNotes.splice(currentIndex, 1)
         topic.notes.push(note)
+        if (expanded.has(topic.id)) animateNewNote(topic.id, note.id)
         selectedTopicId.value = topic.id
-        selectNote(note, false)
         savePositions()
         recentlyLinkedTopicId.value = topic.id
         if (linkFlashTimer) clearTimeout(linkFlashTimer)
@@ -368,7 +914,6 @@ function setAllTopicsExpanded(open: boolean) {
 function openDeleteAllConfirmation(scope: 'board' | 'archive' = 'board') {
   if (!loaded.value || cleanupRunning.value || wormholeOpen.value !== (scope === 'archive') || blackHoleActive.value || gathering.value || branchAnimating.value
     || (scope === 'archive' ? !archivedCount.value : !visibleTopics.value.length && !visibleStandaloneNotes.value.length)) return
-  createMenuOpen.value = false
   deleteScope.value = scope
   deleteAllDialog.value?.showModal()
 }
@@ -401,15 +946,14 @@ function deleteBoardItems(targets: DemoTopic[], standaloneTargets: DemoNote[]) {
 
 async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
   if (!loaded.value || cleanupRunning.value || wormholeOpen.value !== (mode === 'purge-archive') || blackHoleActive.value || gathering.value || branchAnimating.value) return
-  const targets = [...(mode === 'purge-archive' ? archivedTopics.value : mode === 'delete' ? visibleTopics.value : clearableTopics.value)]
-  const standaloneTargets = [...(mode === 'purge-archive' ? archivedStandaloneNotes.value : mode === 'delete' ? visibleStandaloneNotes.value : clearableStandaloneNotes.value)]
+  const targets = [...(mode === 'purge-archive' ? archivedTopics.value : mode === 'delete' ? visibleTopics.value : clearableTopics.value)].filter(topic => !orbitProtectedRoots.value.has(topic.id))
+  const standaloneTargets = [...(mode === 'purge-archive' ? archivedStandaloneNotes.value : mode === 'delete' ? visibleStandaloneNotes.value : clearableStandaloneNotes.value)].filter(note => !orbitProtectedIds.value.has(note.id))
   if (!targets.length && !standaloneTargets.length) return
 
   cleanupRunning.value = true
   cleanupMode.value = mode
   cancelGather()
   stopPhysics()
-  createMenuOpen.value = false
   noteLinkDrag.value = undefined
   pendingNotePointer = undefined
   cleanupDissolvingIds.value = new Set()
@@ -419,7 +963,6 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
   try {
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (!reduceMotion) {
-      await prepareTopicsForCleanup(targets)
       await nextTick()
       await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
 
@@ -436,24 +979,23 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
         // The dust sprite contains the card itself, not its action buttons or
         // hover glow. Fade those first and hold them hidden during the hand-off.
         decorations = prepareCleanupDecorations(dustTargets)
-        await decorations.finished
         dust = prepareCleanupDust(dustTargets, graph)
 
         if (dust) {
           const ids = dust.ids
           cleanupDissolvingIds.value = ids
-          edges.value = edges.value.filter(edge => !ids.has(edge.source) && !ids.has(edge.target))
           await nextTick()
           await dust.play()
         }
       }
     }
 
+    preservePositionsOnNextRefresh()
     if (mode === 'delete' || mode === 'purge-archive') {
       deleteBoardItems(targets, standaloneTargets)
       if (mode === 'purge-archive') forgetArchivedItems(new Set([...targets.map(topic => topic.id), ...standaloneTargets.map(note => note.id)]))
     } else {
-      archiveCompleted(completed)
+      archiveCompleted(completed, orbitProtectedIds.value)
     }
     const remainingNotes = [...shownTopics.value.flatMap(topic => topic.notes), ...shownStandaloneNotes.value]
     if (activeNote.value && !remainingNotes.includes(activeNote.value)) {
@@ -514,7 +1056,22 @@ function handleGraphWheel(event: WheelEvent) {
 }
 
 function nodeOffset(id: string) {
-  const drift = breathingOffset(id)
+  if (orbitFlightVisual.value[id] || orbitTransferIds.value.includes(id)) return undefined
+  let drift = breathingOffset(id)
+  if (drift && !infiniteCanvas.value && !blackHoleActive.value) {
+    const node = findNode(id)
+    const camera = viewport.value
+    if (node && camera.zoom) {
+      const box = nodeBox(node)
+      const [[left, top], [right, bottom]] = graphExtent.value
+      const inset = graphEdgeInset / camera.zoom
+      const bounded = clampGraphBox({ ...box, x: box.x + drift.x, y: box.y + drift.y }, {
+        left: Math.min(box.x, left + inset), top: Math.min(box.y, top + inset),
+        right: Math.max(box.x + box.width, right - inset), bottom: Math.max(box.y + box.height, bottom - inset),
+      })
+      drift = { x: bounded.x - box.x, y: bounded.y - box.y }
+    }
+  }
   if (!blackHoleActive.value) return drift ? { ...drift, absorption: 0, contact: 0 } : undefined
   const node = findNode(id)
   const index = nodes.value.findIndex(item => item.id === id)
@@ -534,10 +1091,14 @@ function nodeOffset(id: string) {
 }
 
 function nodeMotionStyle(id: string) {
+  const flight = orbitFlightVisual.value[id]
+  if (flight) return {
+    transform: `scale(${flight.scale})`, transformOrigin: '58px 58px', opacity: flight.opacity,
+  }
   const point = nodeOffset(id)
   if (!point) return
   if (!blackHoleActive.value) {
-    return { transform: `translate3d(${point.x}px, ${point.y}px, 0)` }
+    return { transform: `translate(${point.x}px, ${point.y}px)` }
   }
   const pull = blackHolePull.value
   const absorption = point.absorption
@@ -562,11 +1123,67 @@ function screenPoint(event?: MouseEvent): XYPosition {
 }
 
 function isMobileWorkspace() {
-  return window.matchMedia('(max-width: 1020px)').matches
+  return window.matchMedia('(max-width: 1020px), (pointer: coarse)').matches
 }
 
-async function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: MouseEvent) {
+function isMobileDraft() {
+  return isMobileWorkspace() || window.matchMedia('(pointer: coarse)').matches
+}
+
+function positionMobileDraft() {
+  if (!draft.value || !draftForm.value) return
+  const header = graphElement.value?.closest('.workspace')?.querySelector('.workspace-bar')
+  const style = header ? getComputedStyle(header) : undefined
+  const left = parseFloat(style?.paddingLeft ?? '12')
+  const right = parseFloat(style?.paddingRight ?? '12')
+  draftViewportWidth = document.documentElement.clientWidth
+  draftForm.value.style.display = ''
+  draftForm.value.style.removeProperty('--draft-available-height')
+  const formHeight = draftForm.value.offsetHeight
+  const visibleHeight = window.visualViewport?.height ?? window.innerHeight
+  const portrait = window.innerHeight > draftViewportWidth
+  const minTop = portrait && header ? header.getBoundingClientRect().bottom + 12
+    : Math.max(8, parseFloat(style?.paddingTop ?? '8') + 4)
+  draft.value.screen = {
+    x: (left + draftViewportWidth - right) / 2,
+    // Reserve the lower part for the keyboard before focusing. This places the
+    // form near the centre of the remaining area without a second jump when
+    // the keyboard animates in. Subsequent height changes only limit overflow.
+    y: minTop + Math.max(0, (visibleHeight * 0.64 - minTop - formHeight) / 2),
+  }
+  draftForm.value.style.left = `${draft.value.screen.x}px`
+  draftForm.value.style.top = `${draft.value.screen.y}px`
+}
+
+function updateDraftViewport() {
+  if (!draft.value || !draftForm.value || !isMobileDraft()) return
+  if (Math.abs(document.documentElement.clientWidth - draftViewportWidth) > 1) positionMobileDraft()
+  const visual = window.visualViewport
+  const bottom = visual ? visual.offsetTop + visual.height : window.innerHeight
+  draftForm.value.style.setProperty('--draft-available-height', `${Math.max(80, bottom - draft.value.screen.y - 12)}px`)
+}
+
+function focusDraftTitle() {
+  const input = draftInput.value
+  if (!draft.value || !input || !draftForm.value) return
+  // The form stays mounted so iOS focus is synchronous with the user's gesture.
+  // Waiting for Vue's nextTick here can suppress the software keyboard.
+  draftForm.value.style.display = ''
+  if (input.value !== draft.value.title) input.value = draft.value.title
+  input.focus({ preventScroll: true })
+}
+
+function updateDraftTitle(event: Event) {
+  if (draft.value) draft.value.title = (event.target as HTMLInputElement).value
+}
+
+function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: MouseEvent) {
   if (wormholeOpen.value || cleanupRunning.value) return
+  clearTimeout(reframeTimer)
+  cancelGather()
+  stopPhysics()
+  // Stop a pending camera transition at its current position before editing.
+  void flow.setViewport(flow.getViewport())
   mobilePanel.value = 'graph'
   const point = screenPoint(event)
   const graphBox = graphElement.value?.getBoundingClientRect()
@@ -575,9 +1192,14 @@ async function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: Mou
     y: Math.max(12, Math.min(point.y, (graphBox?.height ?? 360) - 100)),
   }
   draft.value = { kind, topicId, title: '', screen, position: flow.screenToFlowCoordinate({ x: point.x + (graphBox?.left ?? 0), y: point.y + (graphBox?.top ?? 0) }) }
-  createMenuOpen.value = false
-  await nextTick()
-  ;(kind === 'note' ? draftNoteOption.value : draftTopicOption.value)?.focus()
+  if (isMobileDraft()) {
+    positionMobileDraft()
+    updateDraftViewport()
+  } else if (draftForm.value) {
+    draftForm.value.style.left = `${screen.x}px`
+    draftForm.value.style.top = `${screen.y}px`
+  }
+  focusDraftTitle()
 }
 
 function selectDraftKind(kind: 'topic' | 'note') {
@@ -601,20 +1223,20 @@ function handleDraftKindKeydown(event: KeyboardEvent) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
   event.preventDefault()
   const kind = event.key === 'Home' || event.key === 'ArrowLeft' ? 'note' : 'topic'
-  selectDraftKind(kind)
-  void nextTick(() => (kind === 'note' ? draftNoteOption.value : draftTopicOption.value)?.focus())
+  setDraftKind(kind)
 }
 
-async function setDraftKind(kind: 'topic' | 'note') {
+function handleDraftInputKeydown(event: KeyboardEvent) {
+  if (!draft.value || draft.value.topicId || isMobileDraft() || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+  event.preventDefault()
+  setDraftKind(event.key === 'ArrowLeft' ? 'note' : 'topic')
+}
+
+function setDraftKind(kind: 'topic' | 'note') {
   if (!draft.value) return
   selectDraftKind(kind)
-  await nextTick()
-  draftInput.value?.focus()
-}
-
-function confirmDraftKind(kind: 'topic' | 'note') {
-  selectDraftKind(kind)
-  commitDraft()
+  focusDraftTitle()
 }
 
 function beginCreateNote(topicId?: string, event?: MouseEvent) {
@@ -640,8 +1262,7 @@ function commitDraft() {
   const item = draft.value
   if (!item) return
   const title = item.title.trim()
-  if (!title && item.kind === 'topic') { draft.value = undefined; draftImage.value = undefined; return }
-  if (!title && item.kind === 'note' && !draftImage.value) { draft.value = undefined; return }
+  if (!title) { focusDraftTitle(); return }
   if (item.kind === 'topic') {
     const topic: DemoTopic = { id: crypto.randomUUID(), title, notes: [] }
     setNewTopicPosition(topic.id, { x: item.position.x - 58, y: item.position.y - 58 })
@@ -665,24 +1286,19 @@ function commitDraft() {
     draftImage.value = undefined
   }
   draft.value = undefined
-}
-
-function handleDraftBlur(event: FocusEvent) {
-  if (!draft.value) return
-  if (event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest('.graph-create-draft')) return
-  if (draftImage.value) commitDraft()
-  else { draft.value = undefined; draftImage.value = undefined }
+  draftInput.value?.blur()
 }
 
 function cancelDraft() {
   if (!draft.value) return
   draft.value = undefined
   draftImage.value = undefined
+  draftInput.value?.blur()
 }
 
 function handleDraftOutsidePointer(event: PointerEvent) {
-  if (!draft.value || !isMobileWorkspace() || !(event.target instanceof Element)) return
-  if (event.target.closest('.graph-create-draft')) return
+  if (!draft.value || !(event.target instanceof Element)) return
+  if (draftForm.value && event.composedPath().includes(draftForm.value)) return
   cancelDraft()
 }
 
@@ -712,6 +1328,7 @@ function applyDelete(entry: DeletedEntry) {
 }
 
 function removeTopic(topic: DemoTopic) {
+  topic = topics.find(item => item.id === topic.id) ?? topic
   if (!window.confirm(`Удалить группу «${topic.title}» вместе со всеми заметками?`)) return
   const index = topics.findIndex(item => item.id === topic.id)
   if (index < 0) return
@@ -836,14 +1453,14 @@ function handleKeyboard(event: KeyboardEvent) {
     return
   }
   if (event.altKey || event.repeat || wormholeOpen.value || cleanupRunning.value || deleteAllDialog.value?.open) return
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') {
+  if ((event.ctrlKey || event.metaKey) && event.code === 'KeyV') {
     pasteShortcutExpiresAt = Date.now() + 1000
     return
   }
   const target = event.target
   if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, button, a, [role="button"], [role="menuitem"], [role="dialog"], .workspace-tree, .workspace-detail'))) return
   if (event.key === 'Enter') { event.preventDefault(); beginCreateNote(); return }
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+  if ((event.ctrlKey || event.metaKey) && event.code === 'KeyZ') {
     const action = event.shiftKey ? redoDelete : undoDelete
     const stack = event.shiftKey ? redoStack : undoStack
     if (!stack.length) return
@@ -896,12 +1513,16 @@ window.addEventListener('keydown', handleKeyboard, true)
 window.addEventListener('pointerdown', handleDraftOutsidePointer, true)
 window.addEventListener('paste', handlePaste)
 onMounted(() => {
+  window.addEventListener('resize', updateDraftViewport)
+  window.visualViewport?.addEventListener('resize', updateDraftViewport)
   window.addEventListener('blur', finishCameraMove)
   window.addEventListener('pointermove', updateNoteLinkDrag, true)
   window.addEventListener('pointerup', handleGraphPointerUp, true)
   window.addEventListener('pointercancel', cancelNoteLinkDrag, true)
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', updateDraftViewport)
+  window.visualViewport?.removeEventListener('resize', updateDraftViewport)
   window.removeEventListener('blur', finishCameraMove)
   window.removeEventListener('keydown', handleKeyboard, true)
   window.removeEventListener('pointerdown', handleDraftOutsidePointer, true)
@@ -933,7 +1554,7 @@ async function toggleWormhole() {
     const box = nodeBox(findNode(node.id) ?? node)
     return { ...box, start: box, end: box }
   })
-  const { width, height } = dimensions.value
+  const { width, height } = getGraphUsableSize() ?? dimensions.value
   if (boxes.length && width && height) void flow.setViewport(frameGather(boxes, 'end', width, height, 1.1))
 }
 
@@ -963,9 +1584,40 @@ function cameraTransition(duration: number): TransitionOptions {
 }
 
 function showWholeGraph() {
-  cancelGather()
-  void fitView({ padding: 0.2, maxZoom: 1.1, ...cameraTransition(820) })
+  if (gathering.value || branchAnimating.value) return
+  stopPhysics()
+  void fitView({ padding: graphFitPadding(), minZoom: zoomControlMin, maxZoom: 1.1, ...cameraTransition(820) })
 }
+
+function graphFitPadding() {
+  const available = getGraphUsableSize()
+  const covered = available ? dimensions.value.height - available.height : 0
+  return { top: '12%' as const, left: orbitActive.value ? '350px' as const : '12%' as const, right: '12%' as const, bottom: `${Math.max(0, covered) + 16}px` as `${number}px` }
+}
+
+// The background fills the canvas, including behind the floating toolbar.
+// Reframe after rotation/host resizing so the previous portrait camera cannot
+// leave nodes outside the much shorter landscape canvas.
+let reframeTimer: ReturnType<typeof setTimeout> | undefined
+function reframeAfterResize() {
+  if (!loaded.value || !dimensions.value.width || !dimensions.value.height) return
+  if (draft.value || document.activeElement?.matches('input, textarea, [contenteditable="true"]')) return
+  if (blackHoleActive.value || cleanupRunning.value || branchAnimating.value || gathering.value) {
+    reframeTimer = setTimeout(reframeAfterResize, 180)
+    return
+  }
+  stopPhysics()
+  void fitView({ padding: graphFitPadding(), minZoom: zoomControlMin, maxZoom: 1.1, duration: 0 })
+}
+watch([() => dimensions.value.width, () => dimensions.value.height, loaded], ([width, , ready], [previousWidth, , previouslyReady]) => {
+  clearTimeout(reframeTimer)
+  // Keyboard and browser bars change height only. Keep the user's camera on
+  // both opening and closing; reframe for initial load or a width/rotation change.
+  if (ready === previouslyReady && Math.abs(width - previousWidth) < 1) return
+  if (draft.value || document.activeElement?.matches('input, textarea, [contenteditable="true"]')) return
+  reframeTimer = setTimeout(reframeAfterResize, 180)
+}, { flush: 'post' })
+onBeforeUnmount(() => clearTimeout(reframeTimer))
 
 async function selectNoteFromTree(note: DemoNote, event: MouseEvent) {
   cancelGather()
@@ -978,7 +1630,7 @@ async function selectNoteFromTree(note: DemoNote, event: MouseEvent) {
   const x = target.x + (node?.dimensions.width || 166) / 2
   const y = target.y + (node?.dimensions.height || 60) / 2
   const view = viewport.value
-  const { width, height } = dimensions.value
+  const { width, height } = getGraphUsableSize() ?? dimensions.value
   const distance = Math.hypot(x * view.zoom + view.x - width / 2, y * view.zoom + view.y - height / 2)
   const duration = Math.min(1000, 460 + distance * 0.55)
   void setCenter(x, y, { ...cameraTransition(duration), zoom: Math.max(view.zoom, 0.82) })
@@ -1001,8 +1653,17 @@ function togglePanel(panel: 'tree' | 'detail') {
 }
 
 function togglePanelPin(panel: 'tree' | 'detail') {
-  if (panel === 'tree') treePinned.value = !treePinned.value
-  else detailPinned.value = !detailPinned.value
+  if (panel === 'tree') {
+    treePinned.value = !treePinned.value
+    if (!treePinned.value) return
+    treeVisible.value = true
+  } else {
+    detailPinned.value = !detailPinned.value
+    if (!detailPinned.value) return
+    if (!activeNote.value) activeNote.value = shownTopics.value.flatMap(topic => topic.notes)[0] ?? shownStandaloneNotes.value[0]
+    detailVisible.value = true
+  }
+  if (isMobileWorkspace()) mobilePanel.value = panel
 }
 
 function handleWorkspaceGridPointer(event: PointerEvent) {
@@ -1010,6 +1671,8 @@ function handleWorkspaceGridPointer(event: PointerEvent) {
   const target = event.target
   if (target.closest('.graph-controls, .appearance-drawer')) return
   detailDismissedOnPointer = false
+  // Orbit note selection commits on pointerup; do not dismiss its drawer on pointerdown.
+  if (target.closest('.orbit-note')) return
   if (target.closest('.note-node')) {
     if (isMobileWorkspace()) {
       if (mobilePanel.value === 'tree' && !treePinned.value) mobilePanel.value = 'graph'
@@ -1096,6 +1759,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         </div>
       </div>
       <AppearanceDrawer :target="workspaceGrid" :error="error"
+        :orbit-enabled="orbitEnabled && !orbitDisabling" :orbit-available="orbitDesktop" @orbit-enabled="changeOrbitEnabled"
         :theme="theme" @theme="setTheme"
         :palette="palette" @palette="setPalette"
         :background="background" @background="setBackground" :graph-background="shownBackground"
@@ -1111,7 +1775,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
     </div>
 
     <div ref="workspaceGrid" class="workspace-grid" @pointerdown.capture="handleWorkspaceGridPointer" @click.capture="handleWorkspaceGridClickCapture">
-      <div class="workspace-tree">
+      <DrawerPanel :open="isMobileWorkspace() ? mobilePanel === 'tree' : treeVisible" side="left" class="workspace-tree">
         <div class="workspace-tree-content">
         <div class="tree-panel-heading">
           <div class="panel-title">{{ wormholeOpen ? 'Завершённые группы' : 'Группы и заметки' }}</div>
@@ -1141,7 +1805,6 @@ function toggleDesktop(panel: 'tree' | 'detail') {
               <span class="tree-chevron" :class="{ open: expanded.has(topic.id) }">›</span>
               <span class="tree-topic-label">{{ topic.title }}</span>
               <span class="tree-topic-meta">
-                <span class="tree-count">{{ topic.notes.length }}</span>
                 <span class="tree-completion-slot">
                   <span v-if="completedTopics.has(topic.id)" class="tree-completion" aria-label="Тема завершена">✓</span>
                 </span>
@@ -1158,6 +1821,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
               @pointerdown.stop @mousedown.stop @click.stop="removeTopic(topic)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 13h11l1-13M9 7V4h6v3" /></svg>
             </button>
+            <span class="tree-count">{{ topic.notes.length }}</span>
           </div>
           <div class="tree-branch" :class="{ open: expanded.has(topic.id) }" :inert="!expanded.has(topic.id)">
             <div class="tree-branch-inner">
@@ -1193,7 +1857,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             {{ cleanupRunning && cleanupMode === 'delete' ? 'Удаляем…' : 'Удалить всё' }}
           </button>
         </div>
-      </div>
+      </DrawerPanel>
 
       <div ref="graphElement" class="workspace-graph" :data-background="shownBackground" :data-palette="palette"
         :class="{ 'graph-camera-moving': cameraMoving, 'graph-node-dragging': draggingId, 'graph-is-dragging': cameraMoving || draggingId || gathering || blackHoleActive || cleanupRunning,
@@ -1202,21 +1866,23 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         @wheel.capture="handleGraphWheel" @auxclick.capture="blockAuxClick" @dblclick="handleGraphDoubleClick">
         <VueFlow id="orbitree-workspace" v-model:nodes="nodes"
           :min-zoom="zoomControlMin" :max-zoom="zoomControlMax" :zoom-on-scroll="false"
+          :auto-pan-on-node-drag="infiniteCanvas"
           :translate-extent="infiniteCanvas ? infiniteGraphExtent : graphExtent"
           :node-extent="infiniteCanvas ? infiniteGraphExtent : graphExtent"
           :nodes-connectable="false" :elements-selectable="false"
           :delete-key-code="null" :node-drag-threshold="24" :zoom-on-double-click="false" fit-view-on-init
           @move="handleCameraMove" @move-end="finishCameraMove"
-          @node-drag-start="startDrag" @node-drag="dragNode" @node-drag-stop="endDrag">
+          @node-drag-start="startOrbitGraphDrag" @node-drag="moveOrbitGraphDrag" @node-drag-stop="endOrbitGraphDrag">
           <GraphBackground :background="shownBackground" :grid-color="gridColor" />
           <CanvasEdges :edges="edges" :node-offset="nodeOffset" :animation="chainAnimation" :duration="edgeAnimationDuration" :camera-moving="cameraMoving"
-            :unlinking="unlinkingNoteIds" :theme="theme" :palette="palette" :background="shownBackground" />
+            :unlinking="fadingEdgeNoteIds" :theme="theme" :palette="palette" :background="shownBackground" />
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />
-            <div class="topic-node-shell" :class="{ 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
+            <div class="topic-node-shell" :class="{ 'orbit-transfer-hidden': orbitTransferIds.includes(data.id), 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
               <button class="topic-node" :class="{ 'topic-completed': completedTopics.has(data.id), 'topic-selected': selectedTopicId === data.id, 'link-drop-target': noteLinkDrag?.targetId === data.id, 'linked-flash': recentlyLinkedTopicId === data.id }"
                 :data-topic-id="data.id" :aria-expanded="expanded.has(data.id)" @click.stop.prevent @dblclick.stop.prevent
                 @keydown.enter.prevent.stop="toggleTopicFromKeyboard(data.id)" @keydown.space.prevent.stop="toggleTopicFromKeyboard(data.id)">
+                <SmoothRing :diameter="116" :thickness="2" />
                 <span class="node-sheen" aria-hidden="true"></span>
                 <span class="topic-text">
                   <span class="topic-label" :style="topicTitleStyle(data.title)">{{ data.title }}</span>
@@ -1228,18 +1894,20 @@ function toggleDesktop(panel: 'tree' | 'detail') {
                   </svg>
                 </template>
                 <Transition name="topic-check">
-                  <span v-if="completedTopics.has(data.id)" class="topic-completion-badge" aria-label="Тема завершена">✓</span>
+                  <span v-if="completedTopics.has(data.id)" class="topic-completion-badge" aria-label="Тема завершена"><SmoothRing /><CompletionMark /></span>
                 </Transition>
-                <span v-if="recentlyLinkedTopicId === data.id" class="topic-link-success-ring" aria-hidden="true"></span>
+                <span v-if="recentlyLinkedTopicId === data.id" class="topic-link-success-ring" aria-hidden="true"><SmoothRing :diameter="130" :thickness="2" /></span>
               </button>
               <div class="topic-node-actions">
                 <button v-if="!wormholeOpen" type="button" class="node-delete-action topic-delete-action nodrag nopan"
                   :aria-label="`Удалить группу ${data.title}`" title="Удалить группу"
                   @pointerdown.stop @mousedown.stop @click.stop="removeTopic(data)">
+                <SmoothRing :diameter="28" />
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 13h11l1-13M9 7V4h6v3" /></svg>
                 </button>
                 <button v-if="!wormholeOpen" class="topic-add-note nodrag nopan" type="button" :aria-label="`Добавить заметку в ${data.title}`"
                   @pointerdown.stop @mousedown.stop @click.stop="beginCreateNote(data.id, $event)">
+                <SmoothRing :diameter="30" />
                   <span class="node-add-icon" aria-hidden="true"></span>
                 </button>
               </div>
@@ -1247,7 +1915,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           </template>
           <template #node-note="{ data }">
             <Handle type="target" :position="Position.Left" class="graph-handle" />
-            <div class="note-node-shell" :class="{ 'link-source-active': noteLinkDrag?.noteId === data.id, 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
+            <div class="note-node-shell" :class="{ 'orbit-transfer-hidden': orbitTransferIds.includes(data.id), 'link-source-active': noteLinkDrag?.noteId === data.id, 'link-drop-target': noteLinkDrag?.targetId === data.id, 'merging-into-topic': mergingTargetId === data.id, 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-merge-title="`${mergingGroupTitle}\n2 заметки`" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
               <button class="note-node" :class="{ attachment: data.image, selected: activeNote?.id === data.id, completed: noteIsComplete(data.id) }"
                 :aria-pressed="activeNote?.id === data.id" @click="handleNoteClick(data, $event)" @dblclick.stop.prevent>
                 <span class="node-sheen" aria-hidden="true"></span>
@@ -1255,39 +1923,52 @@ function toggleDesktop(panel: 'tree' | 'detail') {
                   <span v-if="data.image && !noteIsComplete(data.id)" class="note-symbol">▧</span>
                   <span class="node-label">{{ data.title }}</span>
                 </span>
+                <span v-if="mergingTargetId === data.id" class="merge-topic-content" aria-hidden="true">
+                  <span class="topic-text">
+                    <span class="topic-label" :style="topicTitleStyle(mergingGroupTitle)">{{ mergingGroupTitle }}</span>
+                    <small>{{ noteCount(2) }}</small>
+                  </span>
+                </span>
                 <span class="node-tooltip" role="tooltip"><strong>{{ data.title }}</strong><span>{{ data.text }}</span></span>
               </button>
               <button v-if="!wormholeOpen" type="button" class="note-completion-action nodrag nopan"
                 :aria-label="completed.has(data.id) ? 'Вернуть заметку в работу' : 'Завершить заметку'"
                 :aria-pressed="completed.has(data.id)" @pointerdown.stop @mousedown.stop @click.stop="toggleNoteComplete(data.id)">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" /></svg>
+                <SmoothRing :diameter="28" />
+                <CompletionMark />
               </button>
-              <span v-else class="note-completion-badge" aria-label="Заметка завершена">✓</span>
+              <span v-else class="note-completion-badge" aria-label="Заметка завершена"><SmoothRing /><CompletionMark /></span>
               <button v-if="!wormholeOpen && parentByNote.has(data.id)" type="button"
                 class="note-link-action note-unlink-action nodrag nopan" :aria-label="`Отсоединить заметку ${data.title} от группы`"
                 title="Отсоединить от группы" @pointerdown.stop.prevent @mousedown.stop.prevent
                 @click.stop.prevent="unlinkNote(parentByNote.get(data.id)!.id, data.id)">
+                <SmoothRing :diameter="26" />
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.72M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.72-1.72" /><path d="m5 5 14 14" /></svg>
               </button>
               <button v-else-if="!wormholeOpen && standaloneIds.has(data.id)" type="button"
-                class="note-link-action nodrag nopan" :aria-label="`Связать заметку ${data.title} с группой`"
-                title="Зажмите и перетащите к группе" @pointerdown.stop.prevent="startNoteLink($event, data)" @click.stop.prevent>
+                class="note-link-action nodrag nopan" :aria-label="`Связать заметку ${data.title} с группой или заметкой`"
+                title="Зажмите и перетащите к группе или заметке" @pointerdown.stop.prevent="startNoteLink($event, data)" @click.stop.prevent>
+                <SmoothRing :diameter="26" />
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.72M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.72-1.72" /></svg>
               </button>
               <button v-if="!wormholeOpen" type="button" class="node-delete-action note-delete-action nodrag nopan"
                 :aria-label="`Удалить заметку ${data.title}`" title="Удалить заметку"
                 @pointerdown.stop @mousedown.stop @click.stop="removeNote(data)">
+                <SmoothRing :diameter="28" />
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 13h11l1-13M9 7V4h6v3" /></svg>
               </button>
               <button v-if="!wormholeOpen && standaloneIds.has(data.id)" type="button"
                 class="topic-add-note standalone-add-note nodrag nopan" :aria-label="`Превратить заметку ${data.title} в группу`"
                 title="Превратить заметку в группу" @pointerdown.stop @mousedown.stop
                 @click.stop="convertStandaloneToTopic(data)">
+                <SmoothRing :diameter="30" />
                 <span class="node-add-icon" aria-hidden="true"></span>
               </button>
             </div>
           </template>
         </VueFlow>
+        <OrbitDock v-if="orbitActive" ref="orbitDock" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :graph-drag-id="draggingId" :breathing="breathing" :focused-topic-id="orbitFlyingTopicId" :returning-topic-id="orbitReturningTopicId" :flight-visuals="orbitFlightVisual" :transfer-ids="orbitTransferIds" :transfer-busy="orbitFlightBusy" :swap-ids="orbitSwapIds"
+          @select="selectOrbitItem" @drop="dropFromOrbit" />
         <LinkAnimation v-if="noteLinkDrag" class="note-link-preview-layer" :from="noteLinkDrag.from" :to="noteLinkDrag.point"
           :animation="linkAnimation" :speed="linkSpeed" :targeted="Boolean(noteLinkDrag.targetId)" :color-key="theme + palette" />
         <div v-if="blackHoleCenter" class="black-hole-layer">
@@ -1296,22 +1977,23 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <div v-if="!shownTopics.length && !shownStandaloneNotes.length && !blackHoleActive" class="graph-empty">
           {{ wormholeOpen ? 'Здесь появятся завершённые группы и заметки' : 'Дважды нажмите на поле, чтобы создать заметку' }}
         </div>
-        <form v-if="draft" class="graph-create-draft" :style="{ left: `${draft.screen.x}px`, top: `${draft.screen.y}px` }"
+        <form ref="draftForm" v-show="draft" class="graph-create-draft" :style="draft ? { left: `${draft.screen.x}px`, top: `${draft.screen.y}px` } : undefined"
+          @pointerdown.stop @mousedown.stop @dblclick.stop
           @submit.prevent="commitDraft">
-          <div class="draft-kind-switch" role="group" aria-label="Что создать" @keydown="handleDraftKindKeydown">
-            <button ref="draftNoteOption" type="button" class="draft-kind-option" :class="{ active: draft.kind === 'note' }"
-              :aria-pressed="draft.kind === 'note'" @keydown.enter.stop.prevent="confirmDraftKind('note')" @click="setDraftKind('note')">Заметка</button>
-            <button ref="draftTopicOption" type="button" class="draft-kind-option" :class="{ active: draft.kind === 'topic' }"
-              :aria-pressed="draft.kind === 'topic'" @keydown.enter.stop.prevent="confirmDraftKind('topic')" @click="setDraftKind('topic')">Группа</button>
-          </div>
-          <div v-if="draft.kind === 'note' && draftImage" class="draft-image-preview">
+          <input ref="draftInput" :value="draft?.title ?? ''" @input="updateDraftTitle" @keydown="handleDraftInputKeydown" maxlength="180" required enterkeyhint="done" placeholder="Название" aria-label="Название">
+          <div v-if="draft?.kind === 'note' && draftImage" class="draft-image-preview">
             <img :src="draftImage" alt="Предпросмотр добавленного скриншота">
             <span>Скриншот добавлен. Введите название</span>
           </div>
-          <input ref="draftInput" v-model="draft.title" maxlength="180" placeholder="Название" aria-label="Название" @blur="handleDraftBlur">
-          <span>{{ draft.kind === 'note' ? (draftImage ? 'Enter — создать заметку · Esc — отменить' : 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить') : 'Enter — создать группу · Esc — отменить' }}</span>
+          <div v-if="!draft?.topicId" class="draft-kind-switch" role="group" aria-label="Что создать" @keydown="handleDraftKindKeydown">
+            <button type="button" class="draft-kind-option" :class="{ active: draft?.kind === 'note' }"
+              :aria-pressed="draft?.kind === 'note'" @pointerdown.prevent @mousedown.prevent @click="setDraftKind('note')">Создать заметку</button>
+            <button type="button" class="draft-kind-option" :class="{ active: draft?.kind === 'topic' }"
+              :aria-pressed="draft?.kind === 'topic'" @pointerdown.prevent @mousedown.prevent @click="setDraftKind('topic')">Создать группу</button>
+          </div>
+          <span class="draft-help">{{ draft?.kind === 'note' ? (draftImage ? 'Enter — создать заметку · Esc — отменить' : 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить') : 'Enter — создать группу · Esc — отменить' }}<template v-if="!draft?.topicId && !isMobileDraft()"> · ←/→ — выбрать тип</template></span>
         </form>
-        <div class="graph-controls">
+        <div ref="graphControls" class="graph-controls">
           <div class="graph-zoom-control">
             <button class="graph-zoom-step" type="button" aria-label="Уменьшить масштаб" @click="nudgeGraphScale(-5)">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" /></svg>
@@ -1324,15 +2006,10 @@ function toggleDesktop(panel: 'tree' | 'detail') {
           </div>
           <div class="graph-actions">
             <div v-if="!wormholeOpen" class="create-menu-wrap">
-              <button class="fit-button create-trigger" type="button" :aria-expanded="createMenuOpen" @click="createMenuOpen = !createMenuOpen">+ Создать</button>
-              <div v-if="createMenuOpen" class="create-menu">
-                <button type="button" @click="beginCreate('topic')">Группа <kbd>G</kbd></button>
-                <button type="button" @click="beginCreateNote()">Заметка <kbd>N</kbd></button>
-                <span>Двойной клик по полю — новая заметка. Ctrl+V — скриншот в выбранную группу или отдельную заметку.</span>
-              </div>
+              <button class="fit-button create-trigger" type="button" @click="beginCreateNote()">+ Создать</button>
             </div>
             <button v-if="shownTopics.length || shownStandaloneNotes.length" class="fit-button" @click="showWholeGraph">Весь граф</button>
-            <button v-if="shownTopics.length" class="fit-button gather-button" :disabled="gathering" @click="gatherTopics" aria-label="Собрать темы">
+            <button v-if="shownTopics.length || shownStandaloneNotes.length" class="fit-button gather-button" :disabled="gathering || branchAnimating" @click="gatherTopics" aria-label="Собрать темы">
               {{ gathering ? 'Собираем…' : 'Собрать' }}
             </button>
             <div v-if="!wormholeOpen && (shownTopics.length || shownStandaloneNotes.length)" class="cleanup-action"
@@ -1356,8 +2033,10 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         </div>
       </div>
 
-      <div v-if="activeNote" class="workspace-detail">
-        <div v-if="activeTopic && renamingTopicId === activeTopic.id && topicRenameSurface === 'detail'" class="panel-title">
+      <DrawerPanel :open="Boolean(activeNote) && (isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible)" side="right" class="workspace-detail">
+        <template v-if="activeNote">
+        <div class="detail-panel-content">
+        <div v-if="activeTopic && renamingTopicId === activeTopic.id && topicRenameSurface === 'detail'" class="panel-title detail-topic-field">
           <input v-model="topicTitleDraft" class="detail-topic-rename-input" :aria-label="`Название группы ${activeTopic.title}`"
             maxlength="180" @keydown.enter.stop.prevent="saveTopicRename(activeTopic)"
             @keydown.esc.stop.prevent="cancelTopicRename" @blur="saveTopicRename(activeTopic)">
@@ -1365,17 +2044,23 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <button v-else-if="activeTopic && !wormholeOpen" type="button" class="panel-title detail-topic-title"
           :aria-label="`Переименовать группу ${activeTopic.title}`" title="Нажмите, чтобы переименовать группу"
           @click="startRenameTopic(activeTopic, 'detail')">{{ activeTopic.title }}</button>
-        <div v-else class="panel-title">{{ activeTopic?.title ?? 'Без группы' }}</div>
+        <div v-else class="panel-title detail-topic-placeholder">{{ activeTopic?.title ?? 'Без группы' }}</div>
         <input v-if="!wormholeOpen" v-model="activeNote.title" class="detail-title detail-input" maxlength="180" aria-label="Название заметки">
         <div v-else class="detail-title">{{ activeNote.title }}</div>
-        <textarea v-if="!wormholeOpen" v-model="activeNote.text" class="detail-text detail-editor" placeholder="Текст заметки" aria-label="Текст заметки" rows="6"></textarea>
+        <AutoGrowTextarea v-if="!wormholeOpen" v-model="activeNote.text" :note-id="activeNote.id" class="detail-text detail-editor" placeholder="Текст заметки" aria-label="Текст заметки" />
         <div v-else class="detail-text">{{ activeNote.text }}</div>
+        <NoteLinks :key="`links-${activeNote.id}`" v-model="activeNote.links" :readonly="wormholeOpen"
+          :active="isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible" />
         <button v-if="activeNote.image" class="image-preview" aria-label="Увеличить скриншот" @click="imageOpen = true">
           <img :src="activeNote.image" alt="Демонстрационный скриншот заметки">
         </button>
-        <button v-if="!wormholeOpen" class="complete-button" @click="toggleComplete">{{ completed.has(activeNote.id) ? 'Вернуть в работу' : 'Завершить' }}</button>
-        <button v-if="!wormholeOpen" class="detail-remove" type="button" @click="removeActiveNote">Удалить заметку</button>
-      </div>
+        </div>
+        <div v-if="!wormholeOpen" class="detail-panel-footer">
+          <button class="complete-button" @click="toggleComplete">{{ completed.has(activeNote.id) ? 'Вернуть в работу' : 'Завершить' }}</button>
+          <button class="detail-remove" type="button" @click="removeActiveNote">Удалить заметку</button>
+        </div>
+        </template>
+      </DrawerPanel>
     </div>
 
     <dialog ref="deleteAllDialog" class="delete-all-dialog" role="alertdialog" aria-labelledby="delete-all-title" aria-describedby="delete-all-description">

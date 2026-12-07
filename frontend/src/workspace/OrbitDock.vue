@@ -1,0 +1,209 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { orbitAnchors, orbitPath, orbitPointAt, type OrbitItem } from './orbit'
+import CompletionMark from './CompletionMark.vue'
+import SmoothRing from './SmoothRing.vue'
+import OrbitDust from './OrbitDust.vue'
+
+const props = defineProps<{ items: (OrbitItem | null)[]; graphDragging: boolean; graphDragId?: string; breathing: boolean; focusedTopicId?: string | null; returningTopicId?: string | null; flightVisuals?: Record<string, { dockOpacity: number }>; transferIds?: string[]; transferBusy?: boolean; swapIds?: string[] }>()
+const emit = defineEmits<{
+  select: [id: string]
+  drop: [id: string, slot: number | null, point: { x: number; y: number }]
+}>()
+const scroller = ref<HTMLElement>()
+const rail = ref<HTMLElement>()
+const dust = ref<InstanceType<typeof OrbitDust>>()
+const dustFormation = ref(1)
+const anchors = ref<HTMLElement[]>([])
+const hover = ref<number | null>(null)
+const drag = ref<{ id: string; pointer: number; startX: number; startY: number; x: number; y: number; moved: boolean; offsetX: number; offsetY: number; width: number; height: number; background: string; borderColor: string; color: string; font: string; success: string; badgeBackground: string; ringColor: string }>()
+const active = computed(() => Boolean(drag.value?.moved) || (props.graphDragging && (props.items.some(item => !item) || props.graphDragId === props.focusedTopicId)))
+const ghost = computed(() => props.items.find(item => item?.id === drag.value?.id))
+function getAnchorCenter(index: number) {
+  const bounds = anchors.value[index]?.querySelector('.orbit-card')?.getBoundingClientRect()
+  return bounds ? { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 } : undefined
+}
+function getAnchorSize(index: number) {
+  return anchors.value[index]?.querySelector('.orbit-card')?.getBoundingClientRect().width
+}
+
+function hitTest(x: number, y: number, graphItemId?: string) {
+  const bounds = scroller.value?.getBoundingClientRect()
+  if (!bounds || x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) {
+    hover.value = null
+    return null
+  }
+  if (y > bounds.bottom - 35) scroller.value!.scrollTop += 12
+  else if (y < bounds.top + 35) scroller.value!.scrollTop -= 12
+  let nearest: number | null = null
+  let distance = 85
+  anchors.value.forEach((element, index) => {
+    if (!element) return
+    const box = element.getBoundingClientRect()
+    const next = Math.hypot(x - (box.left + box.width / 2), y - (box.top + box.height / 2))
+    if (next < distance) { distance = next; nearest = index }
+  })
+  if (nearest !== null && graphItemId && props.items[nearest] && props.items[nearest]?.id !== graphItemId) nearest = null
+  hover.value = nearest
+  return nearest
+}
+function clearHover() { hover.value = null }
+function getOrbitPoint(index: number) {
+  const bounds = rail.value?.getBoundingClientRect()
+  if (!bounds) return
+  const point = orbitPointAt(index)
+  return { x: bounds.left + point.x * bounds.width / 210, y: bounds.top + point.y * bounds.height / 700 }
+}
+function releaseFrame(progress: number, time: number) { dust.value?.releaseFrame(progress, time) }
+function assemble() { return dust.value?.assemble() }
+defineExpose({ hitTest, clearHover, getAnchorCenter, getAnchorSize, getOrbitPoint, releaseFrame, assemble })
+
+function start(event: PointerEvent, item: OrbitItem) {
+  if (props.transferBusy) return
+  if (event.button !== 0 || (event.target as Element).closest('.orbit-release')) return
+  event.preventDefault()
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  const card = event.currentTarget as HTMLElement
+  const bounds = card.getBoundingClientRect()
+  const appearance = getComputedStyle(card)
+  drag.value = {
+    id: item.id, pointer: event.pointerId, startX: event.clientX, startY: event.clientY,
+    x: event.clientX, y: event.clientY, moved: false,
+    offsetX: event.clientX - bounds.left, offsetY: event.clientY - bounds.top,
+    width: bounds.width, height: bounds.height, background: appearance.backgroundColor,
+    borderColor: appearance.borderColor, color: appearance.color, font: appearance.font,
+    success: appearance.getPropertyValue('--success').trim(),
+    ringColor: getComputedStyle(card.querySelector('.smooth-ring circle') ?? card).stroke,
+    badgeBackground: getComputedStyle(card.querySelector('.orbit-completion-badge') ?? card).backgroundColor,
+  }
+}
+function move(event: PointerEvent) {
+  if (!drag.value || event.pointerId !== drag.value.pointer) return
+  drag.value.x = event.clientX; drag.value.y = event.clientY
+  drag.value.moved ||= Math.hypot(event.clientX - drag.value.startX, event.clientY - drag.value.startY) > 6
+  if (drag.value.moved) hitTest(event.clientX, event.clientY)
+}
+function finish(event: PointerEvent) {
+  const current = drag.value
+  if (!current || event.pointerId !== current.pointer) return
+  if (current.moved) emit('drop', current.id, hitTest(event.clientX, event.clientY), { x: event.clientX, y: event.clientY })
+  else emit('select', current.id)
+  drag.value = undefined; clearHover()
+}
+function cancel() { drag.value = undefined; clearHover() }
+function release(item: OrbitItem, event: MouseEvent) {
+  const bounds = scroller.value!.getBoundingClientRect()
+  const card = (event.currentTarget as HTMLElement).closest('.orbit-card')!.getBoundingClientRect()
+  emit('drop', item.id, null, { x: bounds.right + 140, y: card.top + card.height / 2 })
+}
+onBeforeUnmount(cancel)
+</script>
+
+<template>
+  <aside class="orbit-dock" :class="{ 'orbit-active': active, 'orbit-breathing': breathing, 'orbit-graph-drag': graphDragging }" aria-label="Орбита: пять закрепов">
+    <div ref="scroller" class="orbit-scroll">
+      <div ref="rail" class="orbit-rail">
+        <div class="orbit-structure" :style="{ opacity: dustFormation }">
+        <svg class="orbit-curve" viewBox="0 0 210 700" aria-hidden="true">
+          <path class="orbit-halo" :d="orbitPath" />
+          <path class="orbit-line" :d="orbitPath" />
+        </svg>
+        <div class="orbit-rocks" :style="{ '--orbit-path': `path('${orbitPath}')` }" aria-hidden="true">
+          <i v-for="index in 22" :key="index" :style="{ '--rock-offset': `${(index % 5 - 2) * 7}px`, '--rock-size': `${2 + index % 4}px`, animationDelay: `${-index * 1.7}s`, animationDuration: `${18 + index % 7 * 3}s` }" />
+        </div>
+        <div v-for="(point, index) in orbitAnchors" :key="index" :ref="element => { if (element) anchors[index] = element as HTMLElement }"
+          class="orbit-anchor" :data-orbit-slot="index" :class="{ 'orbit-hover': active && hover === index, 'orbit-swap-target': drag?.moved && hover === index && items[index] && drag.id !== items[index]?.id, 'orbit-filled': items[index], 'orbit-source': drag?.moved && drag.id === items[index]?.id, 'orbit-focus-anchor': items[index]?.id === focusedTopicId }"
+          :style="{ left: `${point.x}px`, top: `${point.y}px` }">
+          <template v-if="items[index]">
+            <div class="orbit-card" :class="[`orbit-${items[index]!.kind}`, { 'orbit-transfer-hidden': transferIds?.includes(items[index]!.id) || swapIds?.includes(items[index]!.id), 'orbit-completed': items[index]!.completed, 'orbit-chain-active': items[index]!.id === focusedTopicId || items[index]!.id === returningTopicId }]"
+              :style="{ opacity: flightVisuals?.[items[index]!.id]?.dockOpacity ?? (items[index]!.id === focusedTopicId || items[index]!.id === returningTopicId ? 0.16 : undefined), transition: 'border-color 200ms, box-shadow 180ms ease-out' }"
+              role="button" tabindex="0" :aria-label="`Закреп: ${items[index]!.title}.${items[index]!.completed ? ' Завершено.' : ''} Перетащите для перестановки или возврата на поле`"
+              :data-orbit-id="items[index]!.id" @pointerdown="start($event, items[index]!)" @pointermove="move" @pointerup="finish" @pointercancel="cancel"
+              @keydown.enter.self.prevent="emit('select', items[index]!.id)" @keydown.space.self.prevent="emit('select', items[index]!.id)"
+              @keydown.up.self.prevent="emit('drop', items[index]!.id, index - 1, { x: 0, y: 0 })" @keydown.down.self.prevent="emit('drop', items[index]!.id, index + 1, { x: 0, y: 0 })">
+              <SmoothRing v-if="items[index]!.kind === 'topic'" :diameter="92" />
+              <span class="orbit-card-title">{{ items[index]!.title }}</span>
+              <small v-if="items[index]!.kind === 'topic'">{{ items[index]!.count }} заметок</small>
+              <span v-if="items[index]!.completed" class="orbit-completion-badge" aria-hidden="true"><SmoothRing /><CompletionMark /></span>
+              <button type="button" class="node-delete-action orbit-release" :aria-label="`Вернуть ${items[index]!.title} на поле`" title="Вернуть на поле" @pointerdown.stop @click.stop="release(items[index]!, $event)">
+                <SmoothRing :diameter="20" />
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6" /></svg>
+              </button>
+            </div>
+          </template>
+          <span v-else class="orbit-empty" :aria-label="`Свободное место ${index + 1}`"><SmoothRing :diameter="16" /></span>
+        </div>
+        </div>
+        <OrbitDust ref="dust" @formation="dustFormation = $event" />
+      </div>
+    </div>
+    <Teleport to="body">
+      <div v-if="drag?.moved && ghost" class="orbit-card orbit-drag-ghost" :class="`orbit-${ghost.kind}`" :data-orbit-drag-id="ghost.id" aria-hidden="true"
+        :style="{ left: `${drag.x - drag.offsetX}px`, top: `${drag.y - drag.offsetY}px`, width: `${drag.width}px`, height: `${drag.height}px`, background: drag.background, borderColor: drag.borderColor, color: drag.color, font: drag.font, '--ring-color': drag.ringColor }">
+        <SmoothRing v-if="ghost.kind === 'topic'" :diameter="92" />
+        <span class="orbit-card-title">{{ ghost.title }}</span>
+        <small v-if="ghost.kind === 'topic'">{{ ghost.count }} заметок</small>
+        <span v-if="ghost.completed" class="orbit-completion-badge" :style="{ color: drag.success, background: drag.badgeBackground }"><SmoothRing /><CompletionMark /></span>
+      </div>
+    </Teleport>
+  </aside>
+</template>
+
+<style scoped>
+.orbit-dock { position: absolute; z-index: 8; inset: 0 auto 0 0; width: 210px; max-width: 24%; pointer-events: none; }
+.orbit-structure { position: absolute; inset: 0; z-index: 1; }
+.orbit-scroll { height: 100%; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #9c8ac322 transparent; pointer-events: none; display: flex; flex-direction: column; }
+.orbit-card { pointer-events: auto; }
+.orbit-chain-active { opacity: .16; border-color: var(--accent) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent), 0 0 22px color-mix(in srgb, var(--accent) 24%, transparent); }
+.orbit-graph-drag .orbit-card { pointer-events: none; }
+.orbit-rail { position: relative; flex: 0 0 700px; width: 210px; margin: auto 0; }
+.orbit-curve { position: absolute; inset: 0; width: 210px; height: 700px; overflow: visible; pointer-events: none; }
+.orbit-line, .orbit-halo { fill: none; stroke: var(--accent); transition: opacity 350ms; }
+.orbit-line { stroke-width: 1; opacity: .22; }
+.orbit-halo { stroke-width: 8; opacity: .025; filter: blur(4px); }
+.orbit-breathing .orbit-curve { animation: orbit-breathe 6s ease-in-out infinite; }
+.orbit-active .orbit-line { opacity: .58; stroke-width: 1.4; }
+.orbit-active .orbit-halo { opacity: .09; }
+.orbit-rocks { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 500ms; }
+.orbit-active .orbit-rocks { opacity: .48; }
+.orbit-rocks i { position: absolute; width: var(--rock-size); height: calc(var(--rock-size) * .75); background: var(--muted); border-radius: 35% 65% 45% 28%; offset-path: var(--orbit-path); offset-rotate: auto; translate: var(--rock-offset) 0; animation: orbit-rock-travel linear infinite alternate paused; }
+.orbit-active .orbit-rocks i { animation-play-state: running; }
+.orbit-anchor { position: absolute; width: 154px; height: 110px; transform: translate(-50%, -50%); display: grid; place-items: center; }
+.orbit-empty { display: grid; place-items: center; width: 16px; height: 16px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 50%; background: color-mix(in srgb, var(--canvas) 35%, transparent); opacity: .55; transition: all 200ms; }
+.orbit-active .orbit-empty { opacity: .7; }
+.orbit-hover .orbit-empty { width: 32px; height: 32px; opacity: 1; background: color-mix(in srgb, var(--accent) 14%, var(--canvas)); border-color: var(--accent); box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 18%, transparent); }
+.orbit-card { position: relative; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 146px; height: 52px; padding: 8px 10px; border: 1px solid var(--node-border); border-radius: 26px; background: color-mix(in srgb, var(--note-fill) 85%, transparent); color: var(--text); font: inherit; font-size: 12px; cursor: grab; touch-action: none; user-select: none; box-shadow: 0 3px 20px #0002; transition: border-color 200ms, opacity 200ms; }
+.orbit-topic { width: 92px; height: 92px; border-radius: 50%; background: color-mix(in srgb, var(--topic) 85%, transparent); border-color: var(--topic-open-border); }
+.orbit-topic { --ring-color: var(--topic-open-border); border-color: transparent !important; }
+.orbit-topic.orbit-completed { --ring-color: var(--success); }
+.orbit-topic.orbit-chain-active, .orbit-hover .orbit-topic { --ring-color: var(--accent); }
+.orbit-empty { position: relative; --ring-color: color-mix(in srgb, var(--accent) 35%, transparent); border-color: transparent !important; }
+.orbit-hover .orbit-empty { --ring-color: var(--accent); }
+.orbit-card-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; text-align: center; line-height: 16px; max-width: 100%; }
+.orbit-card small { color: var(--muted); font-size: 10px; }
+.orbit-completed { border-color: var(--success); }
+.orbit-card.orbit-completed { background: color-mix(in srgb, var(--success) 12%, var(--canvas)); }
+.orbit-completion-badge { position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; border: 1px solid currentColor; border-radius: 50%; background: var(--surface); color: var(--success); font-size: 11px; font-weight: 700; line-height: 1; pointer-events: none; z-index: 1; }
+.orbit-topic .orbit-completion-badge { right: 0; bottom: 2px; font-size: 14px; background: var(--surface); }
+.orbit-completion-badge { --ring-color: currentColor; border-color: transparent; }
+.orbit-topic, .orbit-empty, .orbit-completion-badge, .orbit-card .orbit-release { border-width: 0 !important; }
+.orbit-hover .orbit-card { border-color: var(--accent); }
+.orbit-swap-target .orbit-card {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent),
+    0 0 18px color-mix(in srgb, var(--accent) 48%, transparent),
+    0 0 34px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.orbit-source .orbit-card { opacity: .25; }
+.orbit-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.orbit-card .orbit-release { top: 50%; right: -10px; width: 20px; height: 20px; min-width: 20px; min-height: 20px; transform: translateY(-50%); }
+.orbit-card .orbit-release svg { width: 11px; height: 11px; }
+.orbit-card .orbit-release { --ring-color: var(--border); border-color: transparent !important; }
+.orbit-card .orbit-release:hover, .orbit-card .orbit-release:focus-visible { --ring-color: var(--success); }
+.orbit-card:hover .orbit-release, .orbit-card:focus-within .orbit-release { opacity: 1; pointer-events: auto; }
+.orbit-card .orbit-release:hover, .orbit-card .orbit-release:focus-visible { background: var(--active); border-color: var(--success); color: var(--success); }
+@keyframes orbit-breathe { 0%, 100% { opacity: .68; } 50% { opacity: 1; } }
+@keyframes orbit-rock-travel { from { offset-distance: 0%; opacity: .25; } to { offset-distance: 100%; opacity: .7; } }
+.orbit-drag-ghost { position: fixed; z-index: 40; pointer-events: none; transition: none; transform: none; }
+@media (prefers-reduced-motion: reduce) { .orbit-breathing .orbit-curve, .orbit-rocks i { animation: none; } }
+</style>

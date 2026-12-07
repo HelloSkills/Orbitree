@@ -1,4 +1,5 @@
 import { onMounted, ref } from 'vue'
+import { themeScheme, type ThemeScheme } from './ThemeScheme'
 import { linkAnimations, type LinkAnimationKind } from './linkAnimation'
 
 type Theme = 'dark' | 'light'
@@ -7,15 +8,8 @@ export const backgrounds = [
   { id: 'plain', label: 'Без фона' },
 ] as const
 type Background = typeof backgrounds[number]['id']
-export const palettes = [
-  { id: 'standard', label: 'Стандартная' },
-  { id: 'neon', label: 'Неон' },
-  { id: 'monochrome', label: 'Чёрно-белая' },
-  { id: 'ocean', label: 'Тёмный океан' },
-  { id: 'amethyst', label: 'Аметистовый закат' },
-  { id: 'jade', label: 'Нефрит и янтарь' },
-] as const
-export type AppearancePalette = typeof palettes[number]['id']
+export const palettes = themeScheme
+export type AppearancePalette = ThemeScheme
 export type { Theme as AppearanceTheme, Background as AppearanceBackground }
 export const chainAnimations = [
   { id: 'standard', label: 'Стандарт' },
@@ -46,8 +40,9 @@ export function useAppearance() {
   const breathingStrength = ref(defaultBreathingStrength)
   const magneticField = ref(true)
   const infiniteCanvas = ref(false)
-  const testBlackHole = new URLSearchParams(window.location.search).get('blackhole') === '1'
-  const blackHoleEnabled = ref(testBlackHole)
+  const orbitEnabled = ref(false)
+  // Temporarily disabled, including saved preferences and the old test URL.
+  const blackHoleEnabled = ref(false)
   let savedBlackHole = false
 
   function save() {
@@ -58,6 +53,7 @@ export function useAppearance() {
         linkAnimation: linkAnimation.value, linkSpeed: linkSpeed.value,
         breathing: breathing.value, breathingStrength: breathingStrength.value, magneticField: magneticField.value,
         infiniteCanvas: infiniteCanvas.value,
+        orbitEnabled: orbitEnabled.value,
         blackHoleEnabled: savedBlackHole,
       }))
     } catch {
@@ -94,7 +90,6 @@ export function useAppearance() {
     edgeSpeed.value = normalizeSpeed(value, defaultEdgeSpeed)
     save()
   }
-
   function setLinkAnimation(value: LinkAnimationKind) {
     error.value = ''
     linkAnimation.value = value
@@ -134,17 +129,18 @@ export function useAppearance() {
 
   function setBlackHoleEnabled(value: boolean) {
     error.value = ''
-    blackHoleEnabled.value = value
-    savedBlackHole = value
+    blackHoleEnabled.value = false
+    savedBlackHole = false
     save()
   }
+  function setOrbitEnabled(value: boolean) { error.value = ''; orbitEnabled.value = value; save() }
 
   onMounted(async () => {
     try {
       const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Partial<{
         theme: Theme; palette: AppearancePalette; background: Background; chainAnimation: ChainAnimation
         animatedEdges: boolean; edgeSpeed: number; linkAnimation: LinkAnimationKind; linkSpeed: number
-        breathing: boolean; breathingStrength: number; magneticField: boolean; infiniteCanvas: boolean; blackHoleEnabled: boolean
+        breathing: boolean; breathingStrength: number; magneticField: boolean; infiniteCanvas: boolean; blackHoleEnabled: boolean; orbitEnabled: boolean
       }>
       if (saved.theme === 'light' || saved.theme === 'dark') theme.value = saved.theme
       const savedPalette = palettes.find(item => item.id === saved.palette)
@@ -161,10 +157,7 @@ export function useAppearance() {
       if (typeof saved.breathing === 'boolean') breathing.value = saved.breathing
       if (typeof saved.magneticField === 'boolean') magneticField.value = saved.magneticField
       if (typeof saved.infiniteCanvas === 'boolean') infiniteCanvas.value = saved.infiniteCanvas
-      if (typeof saved.blackHoleEnabled === 'boolean') {
-        savedBlackHole = saved.blackHoleEnabled
-        if (!testBlackHole) blackHoleEnabled.value = savedBlackHole
-      }
+      if (typeof saved.orbitEnabled === 'boolean') orbitEnabled.value = saved.orbitEnabled
       if (typeof saved.breathingStrength === 'number' && Number.isFinite(saved.breathingStrength)) {
         breathingStrength.value = Math.max(0, Math.min(100, Math.round(saved.breathingStrength)))
       }
@@ -174,9 +167,9 @@ export function useAppearance() {
   })
 
   return {
-    theme, palette, background, error, chainAnimation, edgeSpeed, breathing, breathingStrength,
-    linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed,
+    theme, palette, background, error, chainAnimation, edgeSpeed, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed, breathing, breathingStrength,
     magneticField, infiniteCanvas, setInfiniteCanvas, setTheme, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
     setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled, setBlackHoleEnabled,
+    orbitEnabled, setOrbitEnabled,
   }
 }

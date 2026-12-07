@@ -26,11 +26,16 @@ const translation = computed(() => {
 })
 const spaceStyle = computed(() => {
   const { x, y, zoom } = origin.value
-  const nebulaWidth = Math.min(Math.max(dimensions.value.width, 1) * 2.5, 6400 * zoom)
-  const nebulaHeight = Math.min(Math.max(dimensions.value.height, 1) * 2.5, 4600 * zoom)
+  // Stars must use the same scale as their camera offset at every zoom level.
+  // Clamping only their size makes the texture slide sideways below that scale.
+  const starZoom = zoom
+  // Fixed world dimensions: camera zoom scales the entire glow consistently.
+  // Viewport-dependent caps would change its shape and shift its bright center.
+  const nebulaWidth = 8000 * zoom
+  const nebulaHeight = 5750 * zoom
   return {
     backgroundPosition: `${margin.value + x}px ${margin.value + y}px, ${margin.value + x - nebulaWidth / 2}px ${margin.value + y - nebulaHeight / 2}px`,
-    backgroundSize: `${1600 * zoom}px ${960 * zoom}px, ${nebulaWidth}px ${nebulaHeight}px`,
+    backgroundSize: `${1600 * starZoom}px ${960 * starZoom}px, ${nebulaWidth}px ${nebulaHeight}px`,
   }
 })
 </script>

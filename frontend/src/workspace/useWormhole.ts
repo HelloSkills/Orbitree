@@ -25,13 +25,13 @@ export function useWormhole(userId?: number) {
   }))
   const archivedCount = computed(() => archivedTopics.value.length + archivedStandaloneNotes.value.length)
 
-  function archiveCompleted(completed: ReadonlySet<string>) {
+  function archiveCompleted(completed: ReadonlySet<string>, protectedIds: ReadonlySet<string> = new Set()) {
     const next = new Set(archived.value)
     for (const topic of visibleTopics.value) {
-      if (topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id))) next.add(topic.id)
+      if (!protectedIds.has(topic.id) && !topic.notes.some(note => protectedIds.has(note.id)) && topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id))) next.add(topic.id)
     }
     for (const note of visibleStandaloneNotes.value) {
-      if (completed.has(note.id)) next.add(note.id)
+      if (!protectedIds.has(note.id) && completed.has(note.id)) next.add(note.id)
     }
     if (next.size === archived.value.size) return
     archived.value = next
