@@ -527,7 +527,7 @@ function orbitHome(id: string) {
   return { x: point.x - 58, y: point.y - 58 }
 }
 const orbitFlightVisual = shallowRef<Record<string, { scale: number; opacity: number; dockOpacity: number }>>({})
-async function flyOrbitTopic(id: string, destination: () => XYPosition | undefined, returning = false, enableDragOnComplete = true, durationOverride?: number) {
+async function flyOrbitTopic(id: string, destination: () => XYPosition | undefined, returning = false, enableDragOnComplete = true) {
   const node = findNode(id)
   if (!node) return
   // Breathing lives in a CSS transform, outside the graph coordinates. Carry
@@ -536,12 +536,12 @@ async function flyOrbitTopic(id: string, destination: () => XYPosition | undefin
   const start = { x: node.position.x + (drift?.x ?? 0), y: node.position.y + (drift?.y ?? 0) }
   if (returning) resetBreathingOffset(id)
   const began = performance.now()
-  const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : durationOverride ?? (returning ? 1050 : orbitFlightDuration)
+  const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : orbitFlightDuration
   await new Promise<void>(resolve => {
     const frame = () => {
       const t = duration ? Math.min(1, (performance.now() - began) / duration) : 1
-      // Returning starts and ends at rest; outward flight keeps its current push.
-      const eased = returning ? t * t * t * (t * (t * 6 - 15) + 10) : 1 - (1 - t) ** 3
+      // Outbound and return flights share the same duration and easing profile.
+      const eased = 1 - (1 - t) ** 3
       const end = destination() ?? start
       const dockWidth = orbitDock.value?.getAnchorSize(orbitSlots.value.indexOf(id)) ?? 92
       const dockScale = dockWidth / (116 * flow.getViewport().zoom)
@@ -572,7 +572,7 @@ async function returnOrbitTopic(id: string, switching = false) {
     const target = destination()
     await Promise.all([
       toggleGraphTopic(id, { closeDuration: 0.16, concurrent: true, rootTarget: target }),
-      flyOrbitTopic(id, destination, true, true, 240),
+      flyOrbitTopic(id, destination, true),
     ])
   } else {
     if (expanded.has(id)) await toggleGraphTopic(id, { closeDuration: orbitCollapseDuration })
