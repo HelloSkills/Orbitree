@@ -32,7 +32,7 @@ function play(direction: 'assemble' | 'disperse', duration: number) {
       scatter.value = start + (end - start) * eased
       const tail = Math.max(0, Math.min(1, (t - 0.65) / 0.35))
       const fade = 1 - tail * tail * (3 - 2 * tail)
-      visibility.value = reduced ? 0 : direction === 'disperse' ? 0.665 * smooth(t / 0.2) * fade : Math.sin(Math.PI * scatter.value) * 0.475
+      visibility.value = reduced ? 0 : direction === 'disperse' ? 0.5 * smooth(scatter.value / 0.45) * fade : Math.sin(Math.PI * scatter.value) * 0.475
       emit('formation', 1 - scatter.value)
       if (t < 1) frame = requestAnimationFrame(tick)
       else { visibility.value = 0; finish = undefined; resolve() }
@@ -48,7 +48,8 @@ function releaseFrame(progress: number, time: number) {
   scatter.value = progress
   phase.value = time
   const tail = Math.max(0, Math.min(1, (time - 0.65) / 0.35))
-  visibility.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 0.665 * smooth(time / 0.2) * (1 - tail * tail * (3 - 2 * tail))
+  // Reveal the dust as it moves away from the arc, rather than lighting the whole arc at once.
+  visibility.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 0.5 * smooth(progress / 0.45) * (1 - tail * tail * (3 - 2 * tail))
   emit('formation', 1 - progress)
 }
 defineExpose({ releaseFrame })
