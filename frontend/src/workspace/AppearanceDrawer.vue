@@ -41,8 +41,8 @@ const emit = defineEmits<{
 
 const tabs = [
   { id: 'look', label: 'Внешний вид' },
-  { id: 'physics', label: 'Физика' },
-  { id: 'features', label: 'Возможности' },
+  { id: 'physics', label: 'Анимация' },
+  { id: 'features', label: 'Физика' },
 ]
 
 const open = ref(false)
@@ -139,13 +139,16 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
                     <path d="M12 3a9 9 0 1 0 0 18h1.1a1.6 1.6 0 0 0 1.1-2.7 1.6 1.6 0 0 1 1.1-2.7H17a4 4 0 0 0 4-4v-.1A9 9 0 0 0 12 3Z" />
                     <path d="M7.5 11h.01M10 7.5h.01M14.4 7.5h.01M17.5 10.6h.01" stroke-width="2.7" />
                   </template>
-                  <template v-else-if="tab.id === 'physics'">
+                  <template v-else-if="tab.id === 'features'">
                     <ellipse cx="12" cy="12" rx="9" ry="3.8" />
                     <ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(60 12 12)" />
                     <ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(-60 12 12)" />
                     <circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" />
                   </template>
-                  <path v-else d="M4 13h2a2 2 0 1 0 0-4H4V5h5V4a2 2 0 1 1 4 0v1h5v5h1a2 2 0 1 1 0 4h-1v5h-5v-1a2 2 0 1 0-4 0v1H4Z" />
+                  <template v-else>
+                    <path d="M4 11h16v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7Zm0 0L3 7l15-4 1 4L4 11Z" />
+                    <path d="m7 6 3 3m2-4.3 3 3" />
+                  </template>
                 </svg>
                 <span class="appearance-tab-label" aria-hidden="true">
                   <span class="appearance-tab-label-track"><span class="appearance-tab-label-text">{{ tab.label }}</span></span>
