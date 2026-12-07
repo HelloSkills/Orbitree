@@ -457,6 +457,7 @@ body.orbit-transfer-active .orbit-card { box-shadow: none !important; outline: n
 body.orbit-transfer-active .node-sheen,
 body.orbit-transfer-active .node-tooltip,
 body.orbit-transfer-active .node-delete-action,
+body.orbit-transfer-active .topic-add-note,
 body.orbit-transfer-active .topic-node-actions,
 body.orbit-transfer-active .note-completion-action,
 body.orbit-transfer-active .note-link-action { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }

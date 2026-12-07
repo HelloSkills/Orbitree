@@ -5,10 +5,12 @@ import CompletionMark from './CompletionMark.vue'
 import SmoothRing from './SmoothRing.vue'
 import OrbitDust from './OrbitDust.vue'
 
-const props = defineProps<{ items: (OrbitItem | null)[]; graphDragging: boolean; graphDragId?: string; breathing: boolean; focusedTopicId?: string | null; returningTopicId?: string | null; flightVisuals?: Record<string, { dockOpacity: number }>; transferIds?: string[]; transferBusy?: boolean; swapIds?: string[] }>()
+const props = defineProps<{ items: (OrbitItem | null)[]; graphDragging: boolean; graphDragId?: string; breathing: boolean; focusedTopicId?: string | null; returningTopicId?: string | null; flightVisuals?: Record<string, { dockOpacity: number }>; transferIds?: string[]; transferBusy?: boolean; swapIds?: string[]; addPulse?: { id: string; key: number } | null }>()
 const emit = defineEmits<{
   select: [id: string]
   drop: [id: string, slot: number | null, point: { x: number; y: number }]
+  addNote: [id: string, event: MouseEvent]
+  remove: [id: string]
 }>()
 const scroller = ref<HTMLElement>()
 const rail = ref<HTMLElement>()
@@ -60,7 +62,7 @@ defineExpose({ hitTest, clearHover, getAnchorCenter, getAnchorSize, getOrbitPoin
 
 function start(event: PointerEvent, item: OrbitItem) {
   if (props.transferBusy) return
-  if (event.button !== 0 || (event.target as Element).closest('.orbit-release')) return
+  if (event.button !== 0 || (event.target as Element).closest('.orbit-action, .orbit-release')) return
   event.preventDefault()
   ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
   const card = event.currentTarget as HTMLElement
@@ -100,7 +102,7 @@ onBeforeUnmount(cancel)
 </script>
 
 <template>
-  <aside class="orbit-dock" :class="{ 'orbit-active': active, 'orbit-breathing': breathing, 'orbit-graph-drag': graphDragging }" aria-label="Орбита: пять закрепов">
+  <aside class="orbit-dock" :class="{ 'orbit-active': active, 'orbit-breathing': breathing, 'orbit-graph-drag': graphDragging, 'orbit-actions-disabled': transferBusy }" aria-label="Орбита: пять закрепов">
     <div ref="scroller" class="orbit-scroll">
       <div ref="rail" class="orbit-rail">
         <div class="orbit-structure" :style="{ opacity: dustFormation }">
@@ -122,11 +124,24 @@ onBeforeUnmount(cancel)
               @keydown.enter.self.prevent="emit('select', items[index]!.id)" @keydown.space.self.prevent="emit('select', items[index]!.id)"
               @keydown.up.self.prevent="emit('drop', items[index]!.id, index - 1, { x: 0, y: 0 })" @keydown.down.self.prevent="emit('drop', items[index]!.id, index + 1, { x: 0, y: 0 })">
               <SmoothRing v-if="items[index]!.kind === 'topic'" :diameter="92" />
+              <span v-if="items[index]!.kind === 'topic' && addPulse?.id === items[index]!.id" :key="addPulse.key" class="orbit-add-ripple" aria-hidden="true">
+                <SmoothRing :diameter="112" :thickness="2" />
+              </span>
               <span class="orbit-card-title">{{ items[index]!.title }}</span>
               <small v-if="items[index]!.kind === 'topic'">{{ items[index]!.count }} заметок</small>
               <span v-if="items[index]!.completed" class="orbit-completion-badge" aria-hidden="true"><SmoothRing /><CompletionMark /></span>
+              <button v-if="items[index]!.kind === 'topic'" type="button" class="topic-add-note orbit-action orbit-add-note" :aria-label="`Добавить заметку в ${items[index]!.title}`"
+                title="Добавить заметку" @pointerdown.stop @mousedown.stop @click.stop="emit('addNote', items[index]!.id, $event)">
+                <SmoothRing :diameter="30" /><span class="node-add-icon" aria-hidden="true"></span>
+              </button>
+              <button type="button" class="node-delete-action orbit-action" :class="items[index]!.kind === 'topic' ? 'topic-delete-action orbit-delete-topic' : 'note-delete-action orbit-delete-note'"
+                :aria-label="items[index]!.kind === 'topic' ? `Удалить группу ${items[index]!.title}` : `Удалить заметку ${items[index]!.title}`"
+                :title="items[index]!.kind === 'topic' ? 'Удалить группу' : 'Удалить заметку'" @pointerdown.stop @mousedown.stop @click.stop="emit('remove', items[index]!.id)">
+                <SmoothRing :diameter="28" />
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 13h11l1-13M9 7V4h6v3" /></svg>
+              </button>
               <button type="button" class="node-delete-action orbit-release" :aria-label="`Вернуть ${items[index]!.title} на поле`" title="Вернуть на поле" @pointerdown.stop @click.stop="release(items[index]!, $event)">
-                <SmoothRing :diameter="20" />
+                <SmoothRing :diameter="28" />
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6" /></svg>
               </button>
             </div>
@@ -196,12 +211,22 @@ onBeforeUnmount(cancel)
 }
 .orbit-source .orbit-card { opacity: .25; }
 .orbit-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.orbit-card .orbit-release { top: 50%; right: -10px; width: 20px; height: 20px; min-width: 20px; min-height: 20px; transform: translateY(-50%); }
-.orbit-card .orbit-release svg { width: 11px; height: 11px; }
+.orbit-card .orbit-release { top: 50%; right: -14px; width: 28px; height: 28px; min-width: 28px; min-height: 28px; transform: translateY(-50%); }
+.orbit-card .orbit-release svg { width: 14px; height: 14px; }
 .orbit-card .orbit-release { --ring-color: var(--border); border-color: transparent !important; }
 .orbit-card .orbit-release:hover, .orbit-card .orbit-release:focus-visible { --ring-color: var(--success); }
 .orbit-card:hover .orbit-release, .orbit-card:focus-within .orbit-release { opacity: 1; pointer-events: auto; }
 .orbit-card .orbit-release:hover, .orbit-card .orbit-release:focus-visible { background: var(--active); border-color: var(--success); color: var(--success); }
+.orbit-card .orbit-add-note { top: -15px; left: 50%; right: auto; transform: translateX(-50%); }
+.orbit-card .orbit-delete-topic { left: 50%; right: auto; bottom: -12px; transform: translateX(-50%); }
+.orbit-card .orbit-delete-note { left: 50%; right: auto; bottom: -12px; transform: translateX(-50%); }
+.orbit-card:hover .orbit-add-note, .orbit-card:focus-within .orbit-add-note,
+.orbit-card:hover .orbit-delete-topic, .orbit-card:focus-within .orbit-delete-topic,
+.orbit-card:hover .orbit-delete-note, .orbit-card:focus-within .orbit-delete-note { opacity: 1; pointer-events: auto; }
+.orbit-actions-disabled .orbit-card .orbit-action, .orbit-actions-disabled .orbit-card .orbit-release { opacity: 0 !important; pointer-events: none !important; transition: none !important; }
+.orbit-card .orbit-action { z-index: 3; }
+.orbit-add-ripple { position: absolute; z-index: 2; inset: -10px; border-radius: 50%; color: var(--success); pointer-events: none; animation: orbit-add-ripple 720ms cubic-bezier(.16,.68,.26,1) both; }
+@keyframes orbit-add-ripple { 0% { opacity: .8; transform: scale(.78); } 75% { opacity: .3; } 100% { opacity: 0; transform: scale(1.3); } }
 @keyframes orbit-breathe { 0%, 100% { opacity: .68; } 50% { opacity: 1; } }
 @keyframes orbit-rock-travel { from { offset-distance: 0%; opacity: .25; } to { offset-distance: 100%; opacity: .7; } }
 .orbit-drag-ghost { position: fixed; z-index: 40; pointer-events: none; transition: none; transform: none; }

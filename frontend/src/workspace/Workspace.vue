@@ -113,6 +113,8 @@ const orbitDock = ref<InstanceType<typeof OrbitDock>>()
 const orbitFlyingTopicId = ref<string | null>(null)
 const orbitFlightBusy = ref(false)
 const orbitReturningTopicId = ref<string | null>(null)
+const orbitGroupPulse = ref<{ id: string; key: number } | null>(null)
+let orbitGroupPulseKey = 0
 const orbitFlightDuration = 735
 const orbitExpandDuration = 0.77
 const orbitCollapseDuration = 0.65
@@ -250,7 +252,7 @@ function transferSnapshot(element: HTMLElement) {
     copy.style.pointerEvents = 'none'
     copy.style.visibility = 'visible'
   })
-  clone.querySelectorAll('.node-sheen, .node-tooltip, .node-delete-action, .orbit-release').forEach(element => element.remove())
+  clone.querySelectorAll('.node-sheen, .node-tooltip, .node-delete-action, .topic-add-note, .orbit-action, .orbit-release').forEach(element => element.remove())
   Object.assign(clone.style, {
     position: 'absolute', left: '0', top: '0', margin: '0', visibility: 'visible', opacity: '1',
     width: element.offsetWidth + 'px', height: element.offsetHeight + 'px',
@@ -1240,6 +1242,18 @@ function beginCreateNote(topicId?: string, event?: MouseEvent) {
   void beginCreate('note', topicId, event)
 }
 
+function addNoteToOrbitGroup(topicId: string, event: MouseEvent) {
+  if (!orbitSlots.value.includes(topicId)) return
+  beginCreateNote(topicId, event)
+}
+
+function removeOrbitItem(topicId: string) {
+  const topic = topics.find(item => item.id === topicId)
+  if (topic) { removeTopic(topic); return }
+  const note = [...topics.flatMap(item => item.notes), ...standaloneNotes].find(item => item.id === topicId)
+  if (note) removeNote(note)
+}
+
 function convertStandaloneToTopic(note: DemoNote) {
   const index = standaloneNotes.findIndex(item => item.id === note.id)
   if (index < 0) return
@@ -1274,7 +1288,8 @@ function commitDraft() {
     }
     if (topic) {
       topic.notes.push(note)
-      animateNewNote(topic.id, note.id)
+      if (orbitSlots.value.includes(topic.id)) orbitGroupPulse.value = { id: topic.id, key: ++orbitGroupPulseKey }
+      else animateNewNote(topic.id, note.id)
     } else {
       standaloneNotes.push(note)
       setNewNotePosition(note.id, item.position)
@@ -1930,8 +1945,8 @@ function toggleDesktop(panel: 'tree') {
             </div>
           </template>
         </VueFlow>
-        <OrbitDock v-if="orbitActive" ref="orbitDock" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :graph-drag-id="draggingId" :breathing="breathing" :focused-topic-id="orbitFlyingTopicId" :returning-topic-id="orbitReturningTopicId" :flight-visuals="orbitFlightVisual" :transfer-ids="orbitTransferIds" :transfer-busy="orbitFlightBusy" :swap-ids="orbitSwapIds"
-          @select="selectOrbitItem" @drop="dropFromOrbit" />
+        <OrbitDock v-if="orbitActive" ref="orbitDock" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :graph-drag-id="draggingId" :breathing="breathing" :focused-topic-id="orbitFlyingTopicId" :returning-topic-id="orbitReturningTopicId" :flight-visuals="orbitFlightVisual" :transfer-ids="orbitTransferIds" :transfer-busy="orbitFlightBusy" :swap-ids="orbitSwapIds" :add-pulse="orbitGroupPulse"
+          @select="selectOrbitItem" @drop="dropFromOrbit" @add-note="addNoteToOrbitGroup" @remove="removeOrbitItem" />
         <LinkAnimation v-if="noteLinkDrag" class="note-link-preview-layer" :from="noteLinkDrag.from" :to="noteLinkDrag.point"
           :animation="linkAnimation" :speed="linkSpeed" :targeted="Boolean(noteLinkDrag.targetId)" :color-key="theme + palette" />
         <div v-if="blackHoleCenter" class="black-hole-layer">
