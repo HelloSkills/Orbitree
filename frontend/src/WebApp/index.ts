@@ -31,6 +31,7 @@ export function useTelegramWebApp() {
   onMounted(() => {
     if (!initData || initialized) return
     initialized = true
+    setTelegramSurfaceColors('#191925', '#12121e')
     WebApp.ready()
     syncFullscreen()
 

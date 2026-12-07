@@ -37,8 +37,8 @@ const props = defineProps<{ userId?: number; userName?: string; initData?: strin
 const workspaceGrid = ref<HTMLDivElement | null>(null)
 const { visibleTopics, archivedTopics, visibleStandaloneNotes, archivedStandaloneNotes, archivedCount, archiveCompleted, forgetArchivedItems, storedLocally } = useWormhole(props.userId)
 const {
-  theme, palette, background, error, chainAnimation, edgeSpeed, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed, breathing, breathingStrength,
-  magneticField, infiniteCanvas, setInfiniteCanvas, setTheme, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
+  palette, background, error, chainAnimation, edgeSpeed, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed, breathing, breathingStrength,
+  magneticField, infiniteCanvas, setInfiniteCanvas, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
   setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled,
   orbitEnabled, setOrbitEnabled,
 } = useAppearance()
@@ -48,13 +48,10 @@ const edgeAnimationDuration = computed(() => {
   const progress = (edgeSpeed.value - 1) / 99
   return slowDuration * (fastDuration / slowDuration) ** progress
 })
-const gridColor = computed(() => {
-  if (background.value === 'plain' && theme.value === 'light') return '#66718b65'
-  return ({
-    standard: '#e7e1ff45', neon: '#69edff43', monochrome: '#ffffff38',
-    ocean: '#69e2d543', amethyst: '#ffabd23f', aqua: '#68e6e044', scarlet: '#ff303843',
-  } as const)[palette.value]
-})
+const gridColor = computed(() => ({
+  standard: '#e7e1ff45', neon: '#69edff43', monochrome: '#ffffff38',
+  ocean: '#69e2d543', amethyst: '#ffabd23f', aqua: '#68e6e044', scarlet: '#ff303843',
+})[palette.value])
 
 const { completed, savedPositions, saveError, loaded, treePreferences, orbitSlots } = useWorkspaceData(props.userId, props.initData)
 const orbitIds = computed(() => new Set(orbitSlots.value.filter((id): id is string => Boolean(id))))
@@ -190,7 +187,7 @@ async function syncTelegramColors() {
   setTelegramSurfaceColors(getComputedStyle(header).backgroundColor === 'rgba(0, 0, 0, 0)'
     ? getComputedStyle(graph.closest('.workspace')!).backgroundColor : getComputedStyle(header).backgroundColor, canvasColor)
 }
-watch([theme, palette, wormholeOpen], syncTelegramColors, { flush: 'post' })
+watch([palette, wormholeOpen], syncTelegramColors, { flush: 'post' })
 onMounted(syncTelegramColors)
 const {
   flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics, resumePhysicsAfterRelease, animateNoteMerge,
@@ -1715,7 +1712,7 @@ function toggleDesktop(panel: 'tree') {
 </script>
 
 <template>
-  <div class="workspace" :class="{ 'cleanup-running': cleanupRunning }" :data-mobile-panel="mobilePanel" :data-tree-open="treeVisible" :data-detail-open="detailVisible" :data-theme="theme" :data-palette="palette" :data-wormhole="wormholeOpen">
+  <div class="workspace" :class="{ 'cleanup-running': cleanupRunning }" :data-mobile-panel="mobilePanel" :data-tree-open="treeVisible" :data-detail-open="detailVisible" :data-palette="palette" :data-wormhole="wormholeOpen">
     <Transition name="draft-dimming">
       <div v-if="draft" class="graph-create-dimming-overlay" aria-hidden="true"></div>
     </Transition>
@@ -1737,13 +1734,12 @@ function toggleDesktop(panel: 'tree') {
       </div>
       <AppearanceDrawer :target="workspaceGrid" :error="error"
         :orbit-enabled="orbitEnabled && !orbitDisabling" :orbit-available="orbitDesktop" @orbit-enabled="changeOrbitEnabled"
-        :theme="theme" @theme="setTheme"
         :palette="palette" @palette="setPalette"
         :background="background" @background="setBackground" :graph-background="shownBackground"
         :chain-animation="chainAnimation" @chain-animation="setChainAnimation"
         :edge-speed="edgeSpeed" @edge-speed="setEdgeSpeed" :edge-animation-duration="edgeAnimationDuration"
         :link-animation="linkAnimation" @link-animation="setLinkAnimation"
-        :link-speed="linkSpeed" @link-speed="setLinkSpeed" :color-key="theme + palette"
+        :link-speed="linkSpeed" @link-speed="setLinkSpeed" :color-key="palette"
         :infinite-canvas="infiniteCanvas" @infinite-canvas="setInfiniteCanvas"
         :breathing="breathing" @breathing="setBreathing"
         :breathing-strength="breathingStrength" @breathing-strength="setBreathingStrength"
@@ -1857,7 +1853,7 @@ function toggleDesktop(panel: 'tree') {
           @node-drag-start="startOrbitGraphDrag" @node-drag="moveOrbitGraphDrag" @node-drag-stop="endOrbitGraphDrag">
           <GraphBackground :background="shownBackground" :grid-color="gridColor" />
           <CanvasEdges :edges="edges" :node-offset="nodeOffset" :animation="chainAnimation" :duration="edgeAnimationDuration" :camera-moving="cameraMoving"
-            :unlinking="fadingEdgeNoteIds" :theme="theme" :palette="palette" :background="shownBackground" />
+            :unlinking="fadingEdgeNoteIds" :palette="palette" :background="shownBackground" />
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />
             <div class="topic-node-shell" :class="{ 'orbit-transfer-hidden': orbitTransferIds.includes(data.id), 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
@@ -1952,7 +1948,7 @@ function toggleDesktop(panel: 'tree') {
         <OrbitDock v-if="orbitActive" ref="orbitDock" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :graph-drag-id="draggingId" :breathing="breathing" :focused-topic-id="orbitFlyingTopicId" :returning-topic-id="orbitReturningTopicId" :flight-visuals="orbitFlightVisual" :transfer-ids="orbitTransferIds" :transfer-busy="orbitFlightBusy" :swap-ids="orbitSwapIds" :add-pulse="orbitGroupPulse"
           @select="selectOrbitItem" @drop="dropFromOrbit" @add-note="addNoteToOrbitGroup" @remove="removeOrbitItem" />
         <LinkAnimation v-if="noteLinkDrag" class="note-link-preview-layer" :from="noteLinkDrag.from" :to="noteLinkDrag.point"
-          :animation="linkAnimation" :speed="linkSpeed" :targeted="Boolean(noteLinkDrag.targetId)" :color-key="theme + palette" />
+          :animation="linkAnimation" :speed="linkSpeed" :targeted="Boolean(noteLinkDrag.targetId)" :color-key="palette" />
         <div v-if="blackHoleCenter" class="black-hole-layer">
           <BlackHole :center="blackHoleCenter.screen" :strength="blackHolePull" />
         </div>

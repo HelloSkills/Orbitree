@@ -2,7 +2,6 @@ import { onMounted, ref } from 'vue'
 import { themeScheme, type ThemeScheme } from './ThemeScheme'
 import { linkAnimations, type LinkAnimationKind } from './linkAnimation'
 
-type Theme = 'dark' | 'light'
 export const backgrounds = [
   { id: 'space', label: 'Космос' },
   { id: 'plain', label: 'Без фона' },
@@ -10,7 +9,7 @@ export const backgrounds = [
 type Background = typeof backgrounds[number]['id']
 export const palettes = themeScheme
 export type AppearancePalette = ThemeScheme
-export type { Theme as AppearanceTheme, Background as AppearanceBackground }
+export type { Background as AppearanceBackground }
 export const chainAnimations = [
   { id: 'standard', label: 'Стандарт' },
   { id: 'dashed', label: 'Пунктир' },
@@ -28,7 +27,6 @@ function normalizeSpeed(value: number, fallback: number) {
 }
 
 export function useAppearance() {
-  const theme = ref<Theme>('dark')
   const palette = ref<AppearancePalette>('standard')
   const background = ref<Background>('space')
   const error = ref('')
@@ -47,7 +45,7 @@ export function useAppearance() {
   function save() {
     try {
       localStorage.setItem(settingsKey, JSON.stringify({
-        theme: theme.value, palette: palette.value, background: background.value,
+        palette: palette.value, background: background.value,
         chainAnimation: chainAnimation.value, edgeSpeed: edgeSpeed.value,
         linkAnimation: linkAnimation.value, linkSpeed: linkSpeed.value,
         breathing: breathing.value, breathingStrength: breathingStrength.value, magneticField: magneticField.value,
@@ -58,12 +56,6 @@ export function useAppearance() {
     } catch {
       error.value = 'Настройки доступны только в текущем сеансе.'
     }
-  }
-
-  function setTheme(value: Theme) {
-    error.value = ''
-    theme.value = value
-    save()
   }
 
   function setBackground(value: Background) {
@@ -131,11 +123,10 @@ export function useAppearance() {
   onMounted(async () => {
     try {
       const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Partial<{
-        theme: Theme; palette: AppearancePalette; background: Background; chainAnimation: ChainAnimation
+        palette: AppearancePalette; background: Background; chainAnimation: ChainAnimation
         animatedEdges: boolean; edgeSpeed: number; linkAnimation: LinkAnimationKind; linkSpeed: number
         breathing: boolean; breathingStrength: number; magneticField: boolean; infiniteCanvas: boolean; orbitEnabled: boolean
       }>
-      if (saved.theme === 'light' || saved.theme === 'dark') theme.value = saved.theme
       const savedPalette = palettes.find(item => item.id === saved.palette)
       if (savedPalette) palette.value = savedPalette.id
       const choice = saved.background
@@ -160,8 +151,8 @@ export function useAppearance() {
   })
 
   return {
-    theme, palette, background, error, chainAnimation, edgeSpeed, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed, breathing, breathingStrength,
-    magneticField, infiniteCanvas, setInfiniteCanvas, setTheme, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
+    palette, background, error, chainAnimation, edgeSpeed, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed, breathing, breathingStrength,
+    magneticField, infiniteCanvas, setInfiniteCanvas, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
     setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled,
     orbitEnabled, setOrbitEnabled,
   }

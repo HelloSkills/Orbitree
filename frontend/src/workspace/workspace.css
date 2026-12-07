@@ -1,26 +1,26 @@
 .workspace {
   --panel-width: clamp(276px, 25vw, 344px);
-  --accent: light-dark(#6945ba, #b8a5fc);
+  --accent: #b8a5fc;
   --secondary: #8266bd; --ink: #6945ba; --primary: #b8a5fc;
-  --dark-tint: #23203b; --light-tint: #eaeaf4;
-  --surface: light-dark(#faf9ff, #191925);
-  --canvas: light-dark(#eaeaf4, #12121e);
-  --border: light-dark(#d8d5e8, #323247);
-  --text: light-dark(#25243a, #f0eef9);
-  --muted: light-dark(#615c77, #aaa7be);
-  --active: light-dark(#ece4fc, #33294d);
-  --hover: light-dark(#eeedf8, #232338);
-  --node-border: light-dark(#aaa6ba, #53536a);
-  --topic: light-dark(#ede4ff, #2b2347);
-  --topic-open: light-dark(#ded0f8, #392b59);
-  --topic-open-border: light-dark(#7756bd, #a18cea);
-  --topic-meta: light-dark(#5b487f, #c5b6e4);
-  --note-fill: light-dark(#f4f2f8, #272833);
-  --attachment: light-dark(#e9dcfa, #362952);
-  --attachment-border: light-dark(#987cc4, #8266bd);
-  --selection-border: light-dark(#6945ba, #c4afff);
+  --dark-tint: #23203b;
+  --surface: #191925;
+  --canvas: #12121e;
+  --border: #323247;
+  --text: #f0eef9;
+  --muted: #aaa7be;
+  --active: #33294d;
+  --hover: #232338;
+  --node-border: #53536a;
+  --topic: #2b2347;
+  --topic-open: #392b59;
+  --topic-open-border: #a18cea;
+  --topic-meta: #c5b6e4;
+  --note-fill: #272833;
+  --attachment: #362952;
+  --attachment-border: #8266bd;
+  --selection-border: #c4afff;
   --selection-glow: #aa8dff26; --edge: #686384;
-  --success: light-dark(#45806d, #72aa96);
+  --success: #72aa96;
   --nebula-core: #23203b; --nebula-mid: #15182b;
   display: flex;
   flex-direction: column;
@@ -33,7 +33,6 @@
   padding: 0;
   background: var(--surface);
   color: var(--text);
-  color-scheme: dark;
 }
 .workspace button { box-sizing: border-box; font: inherit; line-height: 20px; color: inherit; cursor: pointer; }
 .workspace button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -690,7 +689,6 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 .chain-animation-preview::before { content: ''; position: absolute; inset: 4px 0 auto; height: 2px; opacity: .75; }
 .chain-animation-preview i { position: absolute; }
 .chain-animation-preview[data-animation="pulse"]::before { opacity: .8; }
-.appearance-modes { align-items: center; justify-content: center; }
 .appearance-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .appearance-options button { display: grid; gap: 5px; padding: 6px; font-size: 12px; align-content: center; text-align: center; }
 .appearance-palettes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 6px; }
@@ -738,31 +736,6 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 .workspace[data-wormhole="true"] .tree-completion { animation: none; }
 .background-swatch[data-background="plain"] { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--border); }
 
-.workspace[data-theme="light"] { color-scheme: light; }
-.workspace[data-theme="light"] .graph-starfield { background-image: url('/demo/starfield.png'); }
-.workspace[data-palette="standard"] {
-  --surface: light-dark(#faf9ff, #191925);
-  --canvas: light-dark(#eaeaf4, #12121e);
-  --border: light-dark(#d8d5e8, #323247);
-  --text: light-dark(#25243a, #f0eef9);
-  --muted: light-dark(#615c77, #aaa7be);
-  --active: light-dark(#ece4fc, #33294d);
-  --hover: light-dark(#eeedf8, #232338);
-  --node-border: light-dark(#aaa6ba, #53536a);
-  --topic: light-dark(#ede4ff, #2b2347);
-  --topic-open: light-dark(#ded0f8, #392b59);
-  --topic-open-border: light-dark(#7756bd, #a18cea);
-  --topic-meta: light-dark(#5b487f, #c5b6e4);
-  --note-fill: light-dark(#f4f2f8, #272833);
-  --attachment: light-dark(#e9dcfa, #362952);
-  --attachment-border: light-dark(#987cc4, #8266bd);
-  --selection-border: light-dark(#6945ba, #c4afff);
-  --selection-glow: #aa8dff26;
-  --edge: #686384;
-  --nebula-core: #23203b;
-  --nebula-mid: #15182b;
-  --success: light-dark(#45806d, #72aa96);
-}
 @media (max-width: 540px) {
   .workspace-brand { gap: 4px; }
   .workspace-demo, .appearance-label { display: none; }

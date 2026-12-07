@@ -30,7 +30,7 @@ function paint() {
 function colors() {
   if (!canvas.value) return
   const style = getComputedStyle(canvas.value)
-  // Resolve color-mix/light-dark and theme variables through a CSS colour property.
+  // Resolve palette colors through a CSS color property.
   color = style.color
 }
 function tick(now: number) {

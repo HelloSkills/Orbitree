@@ -4,11 +4,10 @@ import LinkAnimation from './LinkAnimation.vue'
 import { linkAnimations, type LinkAnimationKind } from './linkAnimation'
 import { standardEdgeStrokes } from './standardEdgeStrokes'
 import { useAppearanceTabSwipe } from './useAppearanceTabSwipe'
-import { backgrounds, chainAnimations, palettes, type AppearanceBackground, type AppearancePalette, type AppearanceTheme, type ChainAnimation } from './useAppearance'
+import { backgrounds, chainAnimations, palettes, type AppearanceBackground, type AppearancePalette, type ChainAnimation } from './useAppearance'
 
 defineProps<{
   target: HTMLDivElement | null
-  theme: AppearanceTheme
   palette: AppearancePalette
   background: AppearanceBackground
   graphBackground: AppearanceBackground
@@ -27,7 +26,6 @@ defineProps<{
   error: string
 }>()
 const emit = defineEmits<{
-  theme: [AppearanceTheme]
   palette: [AppearancePalette]
   background: [AppearanceBackground]
   infiniteCanvas: [boolean]
@@ -162,13 +160,6 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
                   :style="{ transform: swipeTransform(index), '--appearance-swipe-duration': `${swipeSettleDuration}ms` }"
                   role="tabpanel" :aria-labelledby="`appearance-tab-${tab.id}`" :inert="activeTab !== index || Boolean(swipe)">
                   <div v-if="tab.id === 'look'" class="appearance-look">
-                    <section>
-                      <h3>Тема</h3>
-                      <div class="appearance-modes">
-                        <button type="button" :aria-pressed="theme === 'light'" @click="emit('theme', 'light')">Светлая</button>
-                        <button type="button" :aria-pressed="theme === 'dark'" @click="emit('theme', 'dark')">Тёмная</button>
-                      </div>
-                    </section>
                     <section>
                       <h3>Тема графа</h3>
                       <div class="appearance-palettes">
@@ -495,12 +486,6 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
 .appearance-physics > section + section {
   border-block-start: 1px solid var(--border);
   padding-block-start: 20px;
-}
-
-.appearance-look .appearance-modes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
 }
 
 .appearance-look .appearance-palettes button {
