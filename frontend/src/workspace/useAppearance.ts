@@ -43,7 +43,6 @@ export function useAppearance() {
   const orbitEnabled = ref(false)
   // Temporarily disabled, including saved preferences and the old test URL.
   const blackHoleEnabled = ref(false)
-  let savedBlackHole = false
 
   function save() {
     try {
@@ -54,7 +53,7 @@ export function useAppearance() {
         breathing: breathing.value, breathingStrength: breathingStrength.value, magneticField: magneticField.value,
         infiniteCanvas: infiniteCanvas.value,
         orbitEnabled: orbitEnabled.value,
-        blackHoleEnabled: savedBlackHole,
+        blackHoleEnabled: false,
       }))
     } catch {
       error.value = 'Настройки доступны только в текущем сеансе.'
@@ -127,12 +126,6 @@ export function useAppearance() {
     save()
   }
 
-  function setBlackHoleEnabled(value: boolean) {
-    error.value = ''
-    blackHoleEnabled.value = false
-    savedBlackHole = false
-    save()
-  }
   function setOrbitEnabled(value: boolean) { error.value = ''; orbitEnabled.value = value; save() }
 
   onMounted(async () => {
@@ -140,7 +133,7 @@ export function useAppearance() {
       const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Partial<{
         theme: Theme; palette: AppearancePalette; background: Background; chainAnimation: ChainAnimation
         animatedEdges: boolean; edgeSpeed: number; linkAnimation: LinkAnimationKind; linkSpeed: number
-        breathing: boolean; breathingStrength: number; magneticField: boolean; infiniteCanvas: boolean; blackHoleEnabled: boolean; orbitEnabled: boolean
+        breathing: boolean; breathingStrength: number; magneticField: boolean; infiniteCanvas: boolean; orbitEnabled: boolean
       }>
       if (saved.theme === 'light' || saved.theme === 'dark') theme.value = saved.theme
       const savedPalette = palettes.find(item => item.id === saved.palette)
@@ -169,7 +162,7 @@ export function useAppearance() {
   return {
     theme, palette, background, error, chainAnimation, edgeSpeed, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed, breathing, breathingStrength,
     magneticField, infiniteCanvas, setInfiniteCanvas, setTheme, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
-    setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled, setBlackHoleEnabled,
+    setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled,
     orbitEnabled, setOrbitEnabled,
   }
 }
