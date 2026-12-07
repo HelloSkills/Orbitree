@@ -4,7 +4,7 @@ import { Handle, Position, VueFlow, type CoordinateExtent, type FlowEvents, type
 import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
 import { graphZoomMin } from './graphZoom'
 import { useWorkspaceData } from './useWorkspaceData'
-import AppearanceSettings from './AppearanceSettings.vue'
+import AppearanceDrawer from './AppearanceDrawer.vue'
 import DrawerPanel from './DrawerPanel.vue'
 import CanvasEdges from './CanvasEdges.vue'
 import GraphBackground from './GraphBackground.vue'
@@ -34,11 +34,12 @@ import './workspace.css'
 import './graph-palettes.css'
 
 const props = defineProps<{ userId?: number; userName?: string; initData?: string }>()
+const workspaceGrid = ref<HTMLDivElement | null>(null)
 const { visibleTopics, archivedTopics, visibleStandaloneNotes, archivedStandaloneNotes, archivedCount, archiveCompleted, forgetArchivedItems, storedLocally } = useWormhole(props.userId)
 const {
   theme, palette, background, error, chainAnimation, edgeSpeed, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed, breathing, breathingStrength,
   magneticField, infiniteCanvas, setInfiniteCanvas, setTheme, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
-  setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled, setBlackHoleEnabled,
+  setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled,
   orbitEnabled, setOrbitEnabled,
 } = useAppearance()
 const edgeAnimationDuration = computed(() => {
@@ -1672,7 +1673,7 @@ function togglePanelPin() {
 function handleWorkspaceGridPointer(event: PointerEvent) {
   if (!(event.target instanceof Element)) return
   const target = event.target
-  if (target.closest('.graph-controls, .appearance-menu')) return
+  if (target.closest('.graph-controls, .appearance-drawer')) return
   detailDismissedOnPointer = false
   // Orbit note selection commits on pointerup; do not dismiss its drawer on pointerdown.
   if (target.closest('.orbit-note')) return
@@ -1734,20 +1735,23 @@ function toggleDesktop(panel: 'tree') {
       <div class="workspace-actions mobile-actions">
         <button class="mobile-panel-trigger" :aria-pressed="mobilePanel === 'tree'" @click="togglePanel('tree')">Дерево</button>
       </div>
-      <AppearanceSettings :over-detail="Boolean(activeNote) && (isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible)"
+      <AppearanceDrawer :target="workspaceGrid" :error="error"
         :orbit-enabled="orbitEnabled && !orbitDisabling" :orbit-available="orbitDesktop" @orbit-enabled="changeOrbitEnabled"
-        :theme="theme" :palette="palette" :background="background" :error="error"
-        :chain-animation="chainAnimation" :edge-speed="edgeSpeed" :breathing="breathing" :breathing-strength="breathingStrength"
-        :link-animation="linkAnimation" :link-speed="linkSpeed" @link-animation="setLinkAnimation" @link-speed="setLinkSpeed"
-        :magnetic-field="magneticField" @magnetic-field="setMagneticField"
+        :theme="theme" @theme="setTheme"
+        :palette="palette" @palette="setPalette"
+        :background="background" @background="setBackground" :graph-background="shownBackground"
+        :chain-animation="chainAnimation" @chain-animation="setChainAnimation"
+        :edge-speed="edgeSpeed" @edge-speed="setEdgeSpeed" :edge-animation-duration="edgeAnimationDuration"
+        :link-animation="linkAnimation" @link-animation="setLinkAnimation"
+        :link-speed="linkSpeed" @link-speed="setLinkSpeed" :color-key="theme + palette"
         :infinite-canvas="infiniteCanvas" @infinite-canvas="setInfiniteCanvas"
-        :black-hole-enabled="blackHoleEnabled" @black-hole-enabled="setBlackHoleEnabled"
-        @theme="setTheme" @palette="setPalette" @background="setBackground"
-        @chain-animation="setChainAnimation" @edge-speed="setEdgeSpeed" @breathing="setBreathing" @breathing-strength="setBreathingStrength" />
+        :breathing="breathing" @breathing="setBreathing"
+        :breathing-strength="breathingStrength" @breathing-strength="setBreathingStrength"
+        :magnetic-field="magneticField" @magnetic-field="setMagneticField" />
       </div>
     </div>
 
-    <div class="workspace-grid" @pointerdown.capture="handleWorkspaceGridPointer" @click.capture="handleWorkspaceGridClickCapture">
+    <div ref="workspaceGrid" class="workspace-grid" @pointerdown.capture="handleWorkspaceGridPointer" @click.capture="handleWorkspaceGridClickCapture">
       <DrawerPanel :open="isMobileWorkspace() ? mobilePanel === 'tree' : treeVisible" side="left" class="workspace-tree">
         <div class="workspace-tree-content">
         <div class="tree-panel-heading">
