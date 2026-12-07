@@ -134,7 +134,6 @@ const treeVisible = ref(false)
 const detailVisible = ref(false)
 const mobilePanel = ref<'graph' | 'tree' | 'detail'>('graph')
 const treePinned = ref(false)
-const detailPinned = ref(false)
 let detailDismissedOnPointer = false
 const detailDismissedClicks = new WeakSet<Event>()
 let recentNodePointer: { x: number; y: number; at: number } | undefined
@@ -593,10 +592,8 @@ async function selectOrbitItem(id: string) {
       const alreadyOpen = activeNote.value?.id === id
         && (isMobileWorkspace() ? mobilePanel.value === 'detail' : detailVisible.value)
       if (alreadyOpen) {
-        if (!detailPinned.value) {
-          detailVisible.value = false
-          if (mobilePanel.value === 'detail') mobilePanel.value = 'graph'
-        }
+        detailVisible.value = false
+        if (mobilePanel.value === 'detail') mobilePanel.value = 'graph'
         return
       }
       selectNote(note)
@@ -751,7 +748,7 @@ function handleGraphPointer(event: PointerEvent) {
     if (note) {
       pendingNotePointer = {
         note, pointerId: event.pointerId, x: event.clientX, y: event.clientY, moved: false,
-        dismissDetail: activeNote.value?.id === note.id && !detailPinned.value
+        dismissDetail: activeNote.value?.id === note.id
           && (isMobileWorkspace() ? mobilePanel.value === 'detail' : detailVisible.value),
       }
     }
@@ -1645,24 +1642,16 @@ function toggleComplete() {
   if (activeNote.value) toggleNoteComplete(activeNote.value.id)
 }
 
-function togglePanel(panel: 'tree' | 'detail') {
-  if (panel === 'tree') treeVisible.value = true
-  else detailVisible.value = true
+function togglePanel(panel: 'tree') {
+  treeVisible.value = true
   mobilePanel.value = mobilePanel.value === panel ? 'graph' : panel
 }
 
-function togglePanelPin(panel: 'tree' | 'detail') {
-  if (panel === 'tree') {
-    treePinned.value = !treePinned.value
-    if (!treePinned.value) return
-    treeVisible.value = true
-  } else {
-    detailPinned.value = !detailPinned.value
-    if (!detailPinned.value) return
-    if (!activeNote.value) activeNote.value = shownTopics.value.flatMap(topic => topic.notes)[0] ?? shownStandaloneNotes.value[0]
-    detailVisible.value = true
-  }
-  if (isMobileWorkspace()) mobilePanel.value = panel
+function togglePanelPin() {
+  treePinned.value = !treePinned.value
+  if (!treePinned.value) return
+  treeVisible.value = true
+  if (isMobileWorkspace()) mobilePanel.value = 'tree'
 }
 
 function handleWorkspaceGridPointer(event: PointerEvent) {
@@ -1682,14 +1671,14 @@ function handleWorkspaceGridPointer(event: PointerEvent) {
   if (isMobileWorkspace()) {
     if (mobilePanel.value === 'tree' && !treePinned.value && !target.closest('.workspace-tree')) {
       mobilePanel.value = 'graph'
-    } else if (mobilePanel.value === 'detail' && !detailPinned.value && !target.closest('.workspace-detail') && !clickedDifferentNote) {
+    } else if (mobilePanel.value === 'detail' && !target.closest('.workspace-detail') && !clickedDifferentNote) {
       mobilePanel.value = 'graph'
       detailDismissedOnPointer = Boolean(target.closest('.note-node, .tree-note'))
     }
     return
   }
   if (treeVisible.value && !treePinned.value && !target.closest('.workspace-tree')) treeVisible.value = false
-  if (detailVisible.value && !detailPinned.value && !target.closest('.workspace-detail')) {
+  if (detailVisible.value && !target.closest('.workspace-detail')) {
     if (clickedDifferentNote) return
     detailVisible.value = false
     detailDismissedOnPointer = Boolean(target.closest('.note-node, .tree-note'))
@@ -1703,9 +1692,8 @@ function handleWorkspaceGridClickCapture(event: MouseEvent) {
   detailDismissedOnPointer = false
 }
 
-function toggleDesktop(panel: 'tree' | 'detail') {
-  if (panel === 'tree') treeVisible.value = !treeVisible.value
-  else detailVisible.value = !detailVisible.value
+function toggleDesktop(panel: 'tree') {
+  treeVisible.value = !treeVisible.value
 }
 
 </script>
@@ -1726,36 +1714,10 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         </button>
       </div>
       <div class="workspace-actions desktop-actions">
-        <div class="panel-control">
-          <button class="panel-trigger" :aria-pressed="treeVisible" @click="toggleDesktop('tree')">Дерево</button>
-          <button class="panel-pin" type="button" :aria-pressed="treePinned" :aria-label="treePinned ? 'Открепить дерево' : 'Закрепить дерево'"
-            :title="treePinned ? 'Открепить дерево' : 'Закрепить дерево'" @click.stop="togglePanelPin('tree')">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v6l2 2v2H6v-2l2-2V3Z" /><path d="M12 13v8" /></svg>
-          </button>
-        </div>
-        <div class="panel-control">
-          <button class="panel-trigger" :aria-pressed="detailVisible" @click="toggleDesktop('detail')">Заметка</button>
-          <button class="panel-pin" type="button" :aria-pressed="detailPinned" :aria-label="detailPinned ? 'Открепить заметку' : 'Закрепить заметку'"
-            :title="detailPinned ? 'Открепить заметку' : 'Закрепить заметку'" @click.stop="togglePanelPin('detail')">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v6l2 2v2H6v-2l2-2V3Z" /><path d="M12 13v8" /></svg>
-          </button>
-        </div>
+        <button class="panel-trigger" :aria-pressed="treeVisible" @click="toggleDesktop('tree')">Дерево</button>
       </div>
       <div class="workspace-actions mobile-actions">
-        <div class="panel-control">
-          <button class="mobile-panel-trigger" :aria-pressed="mobilePanel === 'tree'" @click="togglePanel('tree')">Дерево</button>
-          <button class="panel-pin" type="button" :aria-pressed="treePinned" :aria-label="treePinned ? 'Открепить дерево' : 'Закрепить дерево'"
-            :title="treePinned ? 'Открепить дерево' : 'Закрепить дерево'" @click.stop="togglePanelPin('tree')">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v6l2 2v2H6v-2l2-2V3Z" /><path d="M12 13v8" /></svg>
-          </button>
-        </div>
-        <div class="panel-control">
-          <button class="mobile-panel-trigger" :aria-pressed="mobilePanel === 'detail'" @click="togglePanel('detail')">Заметка</button>
-          <button class="panel-pin" type="button" :aria-pressed="detailPinned" :aria-label="detailPinned ? 'Открепить заметку' : 'Закрепить заметку'"
-            :title="detailPinned ? 'Открепить заметку' : 'Закрепить заметку'" @click.stop="togglePanelPin('detail')">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v6l2 2v2H6v-2l2-2V3Z" /><path d="M12 13v8" /></svg>
-          </button>
-        </div>
+        <button class="mobile-panel-trigger" :aria-pressed="mobilePanel === 'tree'" @click="togglePanel('tree')">Дерево</button>
       </div>
       <AppearanceSettings :over-detail="Boolean(activeNote) && (isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible)"
         :orbit-enabled="orbitEnabled && !orbitDisabling" :orbit-available="orbitDesktop" @orbit-enabled="changeOrbitEnabled"
@@ -1775,7 +1737,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <div class="workspace-tree-content">
         <div class="tree-panel-heading">
           <div class="panel-title">{{ wormholeOpen ? 'Завершённые группы' : 'Группы и заметки' }}</div>
-          <div class="tree-panel-actions" role="group" aria-label="Управление раскрытием групп">
+          <div class="tree-panel-actions" role="group" aria-label="Управление деревом">
             <button type="button" title="Свернуть все группы" aria-label="Свернуть все группы"
               :disabled="branchAnimating || allShownTopicsCollapsed" @click="setAllTopicsExpanded(false)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
@@ -1783,6 +1745,11 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             <button type="button" title="Открыть все группы" aria-label="Открыть все группы"
               :disabled="branchAnimating || allShownTopicsExpanded" @click="setAllTopicsExpanded(true)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 14 5-5 5 5" /></svg>
+            </button>
+            <button type="button" class="tree-panel-pin" :aria-pressed="treePinned"
+              :aria-label="treePinned ? 'Открепить дерево' : 'Закрепить дерево'"
+              :title="treePinned ? 'Открепить дерево' : 'Закрепить дерево'" @click.stop="togglePanelPin">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v6l2 2v2H6v-2l2-2V3Z" /><path d="M12 13v8" /></svg>
             </button>
           </div>
         </div>

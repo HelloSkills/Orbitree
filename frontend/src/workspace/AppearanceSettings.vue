@@ -90,7 +90,7 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOutside, true
           <span class="chain-animation-preview" :data-animation="item.id" aria-hidden="true"><i></i></span>{{ item.label }}
         </button>
       </div>
-      <label v-if="chainAnimation !== 'standard'" class="appearance-speed">
+      <label class="appearance-speed">
         <span>Скорость <span>{{ edgeSpeed }}%</span></span>
         <input type="range" min="1" max="100" step="1" :value="edgeSpeed" :aria-valuetext="`${edgeSpeed}%`"
           @input="emit('edgeSpeed', ($event.currentTarget as HTMLInputElement).valueAsNumber)">
