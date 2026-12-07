@@ -112,8 +112,12 @@ const orbitDisabling = ref(false)
 const orbitDock = ref<InstanceType<typeof OrbitDock>>()
 const orbitFlyingTopicId = ref<string | null>(null)
 const orbitFlightBusy = ref(false)
+const orbitReturningTopicId = ref<string | null>(null)
+const orbitFlightDuration = 735
+const orbitExpandDuration = 0.77
+const orbitCollapseDuration = 0.65
 const graphTopics = computed(() => !orbitActive.value ? shownTopics.value : shownTopics.value
-  .filter(topic => !orbitIds.value.has(topic.id) || topic.id === orbitFlyingTopicId.value).map(topic => topic.notes.some(note => orbitIds.value.has(note.id))
+  .filter(topic => !orbitIds.value.has(topic.id) || topic.id === orbitFlyingTopicId.value || topic.id === orbitReturningTopicId.value).map(topic => topic.notes.some(note => orbitIds.value.has(note.id))
     ? { ...topic, notes: topic.notes.filter(note => !orbitIds.value.has(note.id)) } : topic))
 const graphStandaloneNotes = computed(() => !orbitActive.value ? shownStandaloneNotes.value
   : shownStandaloneNotes.value.filter(note => !orbitIds.value.has(note.id)))
@@ -458,7 +462,12 @@ async function dropFromOrbit(id: string, slot: number | null, point: XYPosition)
 }
 async function changeOrbitEnabled(enabled: boolean) {
   if (orbitDisabling.value) return
-  if (enabled) { setOrbitEnabled(true); return }
+  if (enabled) {
+    setOrbitEnabled(true)
+    await nextTick()
+    await orbitDock.value?.assemble()
+    return
+  }
   orbitDisabling.value = true
   try {
     // Let an existing transfer finish before taking a snapshot of all pins.
@@ -492,7 +501,7 @@ async function changeOrbitEnabled(enabled: boolean) {
         } else setNewNotePosition(id, position)
       }
       orbitFlyingTopicId.value = null
-      orbitFlightVisual.value = undefined
+      orbitFlightVisual.value = {}
       orbitSlots.value = orbitSlots.value.map(() => null)
       await nextTick()
       for (const [id, position] of positions) {
@@ -518,28 +527,32 @@ function orbitHome(id: string) {
   const point = flow.screenToFlowCoordinate(anchor)
   return { x: point.x - 58, y: point.y - 58 }
 }
-const orbitFlightVisual = shallowRef<{ id: string; scale: number; opacity: number; dockOpacity: number }>()
-async function flyOrbitTopic(id: string, destination: () => XYPosition | undefined, returning = false) {
+const orbitFlightVisual = shallowRef<Record<string, { scale: number; opacity: number; dockOpacity: number }>>({})
+async function flyOrbitTopic(id: string, destination: () => XYPosition | undefined, returning = false, enableDragOnComplete = true, durationOverride?: number) {
   const node = findNode(id)
   if (!node) return
-  const start = { ...node.position }
+  // Breathing lives in a CSS transform, outside the graph coordinates. Carry
+  // that visible displacement into the flight before replacing the transform.
+  const drift = returning ? nodeOffset(id) : undefined
+  const start = { x: node.position.x + (drift?.x ?? 0), y: node.position.y + (drift?.y ?? 0) }
+  if (returning) resetBreathingOffset(id)
   const began = performance.now()
-  const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1050
+  const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : durationOverride ?? (returning ? 1050 : orbitFlightDuration)
   await new Promise<void>(resolve => {
     const frame = () => {
       const t = duration ? Math.min(1, (performance.now() - began) / duration) : 1
-      // Move directly to the destination and lose speed without overshooting.
-      const eased = 1 - (1 - t) ** 3
+      // Returning starts and ends at rest; outward flight keeps its current push.
+      const eased = returning ? t * t * t * (t * (t * 6 - 15) + 10) : 1 - (1 - t) ** 3
       const end = destination() ?? start
       const dockWidth = orbitDock.value?.getAnchorSize(orbitSlots.value.indexOf(id)) ?? 92
       const dockScale = dockWidth / (116 * flow.getViewport().zoom)
       const blend = returning ? eased : 1 - eased
       const handoff = returning ? Math.max(0, Math.min(1, (t - 0.72) / 0.28)) : 0
       const fade = handoff * handoff * (3 - 2 * handoff)
-      orbitFlightVisual.value = {
-        id, scale: 1 + (dockScale - 1) * blend,
+      orbitFlightVisual.value = { ...orbitFlightVisual.value, [id]: {
+        scale: 1 + (dockScale - 1) * blend,
         opacity: 1 - fade, dockOpacity: 0.16 + 0.84 * fade,
-      }
+      } }
       const position = {
         x: start.x + (end.x - start.x) * eased,
         y: start.y + (end.y - start.y) * eased,
@@ -551,15 +564,26 @@ async function flyOrbitTopic(id: string, destination: () => XYPosition | undefin
     }
     frame()
   })
-  flow.updateNode(id, { draggable: true })
+  if (enableDragOnComplete) flow.updateNode(id, { draggable: true })
 }
-async function returnOrbitTopic(id: string) {
-  if (expanded.has(id)) await toggleGraphTopic(id)
+async function returnOrbitTopic(id: string, switching = false) {
   stopPhysics()
-  await flyOrbitTopic(id, () => orbitHome(id), true)
-  orbitFlyingTopicId.value = null
+  const destination = () => orbitHome(id)
+  if (switching && expanded.has(id)) {
+    const target = destination()
+    await Promise.all([
+      toggleGraphTopic(id, { closeDuration: 0.16, concurrent: true, rootTarget: target }),
+      flyOrbitTopic(id, destination, true, true, 240),
+    ])
+  } else {
+    if (expanded.has(id)) await toggleGraphTopic(id, { closeDuration: orbitCollapseDuration })
+    await flyOrbitTopic(id, destination, true)
+  }
+  if (orbitFlyingTopicId.value === id) orbitFlyingTopicId.value = null
+  if (orbitReturningTopicId.value === id) orbitReturningTopicId.value = null
   await nextTick()
-  orbitFlightVisual.value = undefined
+  const { [id]: finished, ...remaining } = orbitFlightVisual.value
+  orbitFlightVisual.value = remaining
 }
 async function selectOrbitItem(id: string) {
   const topic = topics.find(item => item.id === id)
@@ -584,12 +608,11 @@ async function selectOrbitItem(id: string) {
   try {
     cancelGather(); stopPhysics()
     const previous = orbitFlyingTopicId.value
-    if (previous) {
-      await returnOrbitTopic(previous)
-      if (previous === id) return
-    }
+    if (previous === id) { await returnOrbitTopic(previous); return }
     const home = orbitHome(id)
     if (!home) return
+    orbitReturningTopicId.value = previous
+    const returning = previous ? returnOrbitTopic(previous, true) : Promise.resolve()
     expanded.delete(id)
     setNewTopicPosition(id, home)
     orbitFlyingTopicId.value = id
@@ -598,10 +621,15 @@ async function selectOrbitItem(id: string) {
     await nextTick()
     flow.updateNode(id, { position: home })
     const destination = { x: home.x + 330 / flow.getViewport().zoom, y: home.y }
-    await flyOrbitTopic(id, () => destination)
+    await Promise.all([
+      flyOrbitTopic(id, () => destination, false, false),
+      toggleGraphTopic(id, { duration: orbitExpandDuration, rootTarget: destination, concurrent: Boolean(previous), initialDelay: previous ? 0 : undefined }),
+      returning,
+    ])
+    flow.updateNode(id, { draggable: true })
     resetBreathingOffset(id)
-    orbitFlightVisual.value = undefined
-    await toggleGraphTopic(id)
+    const { [id]: finished, ...remaining } = orbitFlightVisual.value
+    orbitFlightVisual.value = remaining
     await nextTick()
     resumePhysicsAfterRelease()
   } finally { orbitFlightBusy.value = false }
@@ -702,7 +730,7 @@ const { offset: breathingOffset, resetOffset: resetBreathingOffset } = useGraphB
       const reservedPosition = expansionReservations.value.get(node.id)
       const box = nodeBox(reservedPosition ? { ...current, position: reservedPosition } : current)
       const group = parentByNote.value.get(node.id)?.id ?? node.id
-      return { ...box, group, breathing: !closingNotes.has(node.id) && orbitFlightVisual.value?.id !== node.id && !orbitTransferIds.value.includes(node.id) }
+      return { ...box, group, breathing: !closingNotes.has(node.id) && !orbitFlightVisual.value[node.id] && !orbitTransferIds.value.includes(node.id) }
     })
   },
   computed(() => cameraMoving.value || cleanupRunning.value),
@@ -1027,7 +1055,7 @@ function handleGraphWheel(event: WheelEvent) {
 }
 
 function nodeOffset(id: string) {
-  if (orbitFlightVisual.value?.id === id || orbitTransferIds.value.includes(id)) return undefined
+  if (orbitFlightVisual.value[id] || orbitTransferIds.value.includes(id)) return undefined
   let drift = breathingOffset(id)
   if (drift && !infiniteCanvas.value && !blackHoleActive.value) {
     const node = findNode(id)
@@ -1062,8 +1090,8 @@ function nodeOffset(id: string) {
 }
 
 function nodeMotionStyle(id: string) {
-  const flight = orbitFlightVisual.value
-  if (flight?.id === id) return {
+  const flight = orbitFlightVisual.value[id]
+  if (flight) return {
     transform: `scale(${flight.scale})`, transformOrigin: '58px 58px', opacity: flight.opacity,
   }
   const point = nodeOffset(id)
@@ -1195,6 +1223,13 @@ function handleDraftKindKeydown(event: KeyboardEvent) {
   event.preventDefault()
   const kind = event.key === 'Home' || event.key === 'ArrowLeft' ? 'note' : 'topic'
   setDraftKind(kind)
+}
+
+function handleDraftInputKeydown(event: KeyboardEvent) {
+  if (!draft.value || draft.value.topicId || isMobileDraft() || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+  event.preventDefault()
+  setDraftKind(event.key === 'ArrowLeft' ? 'note' : 'topic')
 }
 
 function setDraftKind(kind: 'topic' | 'note') {
@@ -1417,14 +1452,14 @@ function handleKeyboard(event: KeyboardEvent) {
     return
   }
   if (event.altKey || event.repeat || wormholeOpen.value || cleanupRunning.value || deleteAllDialog.value?.open) return
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') {
+  if ((event.ctrlKey || event.metaKey) && event.code === 'KeyV') {
     pasteShortcutExpiresAt = Date.now() + 1000
     return
   }
   const target = event.target
   if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, button, a, [role="button"], [role="menuitem"], [role="dialog"], .workspace-tree, .workspace-detail'))) return
   if (event.key === 'Enter') { event.preventDefault(); beginCreateNote(); return }
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+  if ((event.ctrlKey || event.metaKey) && event.code === 'KeyZ') {
     const action = event.shiftKey ? redoDelete : undoDelete
     const stack = event.shiftKey ? redoStack : undoStack
     if (!stack.length) return
@@ -1928,7 +1963,7 @@ function toggleDesktop(panel: 'tree' | 'detail') {
             </div>
           </template>
         </VueFlow>
-        <OrbitDock v-if="orbitActive" ref="orbitDock" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :graph-drag-id="draggingId" :breathing="breathing" :focused-topic-id="orbitFlyingTopicId" :focused-opacity="orbitFlightVisual?.dockOpacity" :transfer-ids="orbitTransferIds" :transfer-busy="orbitFlightBusy" :swap-ids="orbitSwapIds"
+        <OrbitDock v-if="orbitActive" ref="orbitDock" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :graph-drag-id="draggingId" :breathing="breathing" :focused-topic-id="orbitFlyingTopicId" :returning-topic-id="orbitReturningTopicId" :flight-visuals="orbitFlightVisual" :transfer-ids="orbitTransferIds" :transfer-busy="orbitFlightBusy" :swap-ids="orbitSwapIds"
           @select="selectOrbitItem" @drop="dropFromOrbit" />
         <LinkAnimation v-if="noteLinkDrag" class="note-link-preview-layer" :from="noteLinkDrag.from" :to="noteLinkDrag.point"
           :animation="linkAnimation" :speed="linkSpeed" :targeted="Boolean(noteLinkDrag.targetId)" :color-key="theme + palette" />
@@ -1941,18 +1976,18 @@ function toggleDesktop(panel: 'tree' | 'detail') {
         <form ref="draftForm" v-show="draft" class="graph-create-draft" :style="draft ? { left: `${draft.screen.x}px`, top: `${draft.screen.y}px` } : undefined"
           @pointerdown.stop @mousedown.stop @dblclick.stop
           @submit.prevent="commitDraft">
-          <div class="draft-kind-switch" role="group" aria-label="Что создать" @keydown="handleDraftKindKeydown">
-            <button type="button" class="draft-kind-option" :class="{ active: draft?.kind === 'note' }"
-              :aria-pressed="draft?.kind === 'note'" @pointerdown.prevent @mousedown.prevent @click="setDraftKind('note')">Заметка</button>
-            <button type="button" class="draft-kind-option" :class="{ active: draft?.kind === 'topic' }"
-              :aria-pressed="draft?.kind === 'topic'" @pointerdown.prevent @mousedown.prevent @click="setDraftKind('topic')">Группа</button>
-          </div>
+          <input ref="draftInput" :value="draft?.title ?? ''" @input="updateDraftTitle" @keydown="handleDraftInputKeydown" maxlength="180" required enterkeyhint="done" placeholder="Название" aria-label="Название">
           <div v-if="draft?.kind === 'note' && draftImage" class="draft-image-preview">
             <img :src="draftImage" alt="Предпросмотр добавленного скриншота">
             <span>Скриншот добавлен. Введите название</span>
           </div>
-          <input ref="draftInput" :value="draft?.title ?? ''" @input="updateDraftTitle" maxlength="180" required enterkeyhint="done" placeholder="Название" aria-label="Название">
-          <span class="draft-help">{{ draft?.kind === 'note' ? (draftImage ? 'Enter — создать заметку · Esc — отменить' : 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить') : 'Enter — создать группу · Esc — отменить' }}</span>
+          <div v-if="!draft?.topicId" class="draft-kind-switch" role="group" aria-label="Что создать" @keydown="handleDraftKindKeydown">
+            <button type="button" class="draft-kind-option" :class="{ active: draft?.kind === 'note' }"
+              :aria-pressed="draft?.kind === 'note'" @pointerdown.prevent @mousedown.prevent @click="setDraftKind('note')">Создать заметку</button>
+            <button type="button" class="draft-kind-option" :class="{ active: draft?.kind === 'topic' }"
+              :aria-pressed="draft?.kind === 'topic'" @pointerdown.prevent @mousedown.prevent @click="setDraftKind('topic')">Создать группу</button>
+          </div>
+          <span class="draft-help">{{ draft?.kind === 'note' ? (draftImage ? 'Enter — создать заметку · Esc — отменить' : 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить') : 'Enter — создать группу · Esc — отменить' }}<template v-if="!draft?.topicId && !isMobileDraft()"> · ←/→ — выбрать тип</template></span>
         </form>
         <div ref="graphControls" class="graph-controls">
           <div class="graph-zoom-control">

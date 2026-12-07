@@ -557,14 +557,14 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 .create-menu kbd { color: var(--muted); }
 .create-menu span { color: var(--muted); font-size: 11px; line-height: 1.4; }
 .graph-create-draft {
-  position: absolute; z-index: 20; display: grid; gap: 7px; width: 245px;
+  position: absolute; z-index: 20; display: grid; gap: 7px; width: 330px;
   padding: 12px; border: 1px solid var(--accent); border-radius: 11px;
   background: var(--surface); box-shadow: 0 12px 32px #0008;
 }
 .draft-kind-switch { display: flex; gap: 6px; }
 .draft-kind-option {
   flex: 1; padding: 5px 9px; border: 1px solid var(--border); border-radius: 7px;
-  background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer;
+  background: transparent; color: var(--muted); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer;
 }
 .draft-kind-option.active {
   border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface));
@@ -647,7 +647,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 @media (max-width: 1020px), (pointer: coarse) {
   .graph-create-draft {
     position: fixed; z-index: 22;
-    box-sizing: border-box; width: min(271px, calc(var(--app-content-width) - 24px));
+    box-sizing: border-box; width: min(360px, calc(var(--app-content-width) - 24px));
     max-height: var(--draft-available-height, calc(var(--app-content-height) - 24px));
     overflow: auto; transform: translateX(-50%); overflow-anchor: none;
   }

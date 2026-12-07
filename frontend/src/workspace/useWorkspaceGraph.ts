@@ -9,7 +9,7 @@ import { hasMagneticContact } from './graphMagneticField'
 import { frameGather, gatherEase, gatherMix, mixGatherCamera, type GatherNode } from './graphGather'
 
 type Topic = DemoTopic
-type BranchOptions = { fitCamera?: boolean; duration?: number; noteIds?: readonly string[] }
+type BranchOptions = { concurrent?: boolean; fitCamera?: boolean; duration?: number; closeDuration?: number; initialDelay?: number; noteIds?: readonly string[]; rootTarget?: XYPosition }
 const noteSpacing = 230
 const firstRingOffsets = [
   { x: -1, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 },
@@ -508,10 +508,12 @@ export function useWorkspaceGraph(
     expansionReservations.value = next
   }
 
-  function planExpansionSpace(topic: Topic, noteTargets: XYPosition[], currentNodes: Node[] = nodes.value) {
+  function planExpansionSpace(topic: Topic, noteTargets: XYPosition[], currentNodes: Node[] = nodes.value, rootPositionOverride?: XYPosition) {
     const clearance = 42
     const openingBoxes = [
-      flow.findNode(topic.id),
+      flow.findNode(topic.id) && rootPositionOverride
+        ? { ...flow.findNode(topic.id)!, position: rootPositionOverride }
+        : flow.findNode(topic.id),
       ...topic.notes.map((note, index) => {
         const existing = flow.findNode(note.id)
         return existing
@@ -608,11 +610,12 @@ export function useWorkspaceGraph(
     return moves
   }
 
-  function expansionViewport(topic: Topic, noteTargets: XYPosition[], spaceMoves: { id: string; start: XYPosition; delta: XYPosition }[]) {
+  function expansionViewport(topic: Topic, noteTargets: XYPosition[], spaceMoves: { id: string; start: XYPosition; delta: XYPosition }[], rootPositionOverride?: XYPosition) {
     const { width, height } = flow.dimensions.value
     if (!width || !height) return undefined
     const boxes = [
-      nodeBox(flow.findNode(topic.id) ?? { id: topic.id, type: 'topic', position: rootPosition(topic) }),
+      nodeBox({ ...(flow.findNode(topic.id) ?? { id: topic.id, type: 'topic', position: rootPosition(topic) }),
+        position: rootPositionOverride ?? rootPosition(topic) }),
       ...topic.notes.map((note, index) => {
         const node = flow.findNode(note.id) ?? noteNode(note, noteTargets[index])
         return nodeBox({ ...node, position: noteTargets[index] })
@@ -665,6 +668,10 @@ export function useWorkspaceGraph(
     const noteIds = notes.map(note => note.id)
     const ids = new Set(noteIds)
     const home = rootCenterForNote(topic)
+    const rootStart = rootPosition(topic)
+    const rootTravel = options.rootTarget
+      ? { x: options.rootTarget.x - rootStart.x, y: options.rootTarget.y - rootStart.y }
+      : { x: 0, y: 0 }
     const starts = notes.map(note => open ? { ...home } : { ...(flow.findNode(note.id)?.position ?? home) })
     const startOpacities = notes.map(note => open ? 0 : flow.findNode(note.id) ? opacities.get(note.id) ?? 1 : 0)
     const allTargets = open ? topic.notes.map((note, index) => ids.has(note.id)
@@ -688,11 +695,13 @@ export function useWorkspaceGraph(
       }
     }
     const targets = notes.map(note => allTargets[topic.notes.indexOf(note)])
-    const spaceMoves = open && !requestedIds ? planExpansionSpace(topic, allTargets) : []
-    const cameraPlan = open && options.fitCamera !== false ? expansionViewport(topic, allTargets, spaceMoves) : undefined
+    const finalTargets = allTargets.map(target => ({ x: target.x + rootTravel.x, y: target.y + rootTravel.y }))
+    const spaceMoves = open && !requestedIds ? planExpansionSpace(topic, finalTargets, nodes.value, options.rootTarget) : []
+    const cameraPlan = open && options.fitCamera !== false
+      ? expansionViewport(topic, finalTargets, spaceMoves, options.rootTarget) : undefined
     let reservation: Map<string, XYPosition> | undefined
     if (open) {
-      reservation = new Map(notes.map((note, index) => [note.id, targets[index]]))
+      reservation = new Map(notes.map((note, index) => [note.id, finalTargets[topic.notes.indexOf(note)]]))
       for (const item of spaceMoves) reservation.set(item.id, { x: item.start.x + item.delta.x, y: item.start.y + item.delta.y })
       branchReservations.set(topic.id, reservation)
       expansionReservations.value = new Map([...expansionReservations.value, ...reservation])
@@ -716,7 +725,7 @@ export function useWorkspaceGraph(
     if (generations.get(topic.id) !== generation) return
 
     const progress = { value: 0 }
-    const initialDelay = open ? 0.12 : 0
+    const initialDelay = open ? (options.initialDelay ?? 0.12) : 0
     // On large branches even the last note gets at least 30% of the animation to travel.
     const stagger = Math.min(open ? 0.035 : 0.055, (0.7 - initialDelay) / Math.max(1, noteIds.length - 1))
     const lastNoteProgress = new Float64Array(noteIds.length)
@@ -725,7 +734,8 @@ export function useWorkspaceGraph(
       if (progress.value === lastFrameProgress) return
       lastFrameProgress = progress.value
       const settled = progress.value === 1
-      const closeTarget = open ? home : rootCenterForNote(topic)
+      const currentHome = options.rootTarget ? rootCenterForNote(topic) : home
+      const closeTarget = open ? home : currentHome
       const noteProgress = open ? progress.value * progress.value * (3 - 2 * progress.value) : progress.value
       const spaceProgress = open ? 1 - (1 - progress.value) ** 2 : progress.value
       if (cameraPlan) {
@@ -739,13 +749,16 @@ export function useWorkspaceGraph(
         flow.updateNode(item.id, { position })
         positions.set(item.id, position)
       }
+      const currentTravel = { x: currentHome.x - home.x, y: currentHome.y - home.y }
       noteIds.forEach((id, index) => {
         const delay = initialDelay + index * stagger
         const t = settled ? 1 : Math.max(0, Math.min(1, (noteProgress - delay) / (1 - delay)))
-        if (lastNoteProgress[index] === t && !settled) return
+        // Even a still-hidden child must follow a flying root during its stagger delay.
+        if (lastNoteProgress[index] === t && !settled && !options.rootTarget) return
         lastNoteProgress[index] = t
-        const start = starts[index]
-        const end = open ? targets[index] : closeTarget
+        const start = open && options.rootTarget ? currentHome : starts[index]
+        const target = targets[index]
+        const end = open ? { x: target.x + currentTravel.x, y: target.y + currentTravel.y } : closeTarget
         const targetOpacity = open ? 1 : 0
         const opacity = settled ? targetOpacity : startOpacities[index] + (targetOpacity - startOpacities[index]) * t
         const position = settled ? { ...end } : { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t }
@@ -805,7 +818,7 @@ export function useWorkspaceGraph(
         return
       }
       tweens.set(topic.id, gsap.to(progress, {
-        value: 1, duration: open ? (options.duration ?? 1.1) : 0.65, ease: open ? 'none' : 'sine.inOut',
+        value: 1, duration: open ? (options.duration ?? 1.1) : (options.closeDuration ?? 0.65), ease: open ? 'none' : 'sine.inOut',
         onUpdate: move, onComplete: finish, onInterrupt: interrupted,
       }))
     })
@@ -851,7 +864,7 @@ export function useWorkspaceGraph(
     savePositions()
   }
 
-  function toggleTopic(id: string) {
+  function toggleTopic(id: string, options: BranchOptions = {}) {
     const topic = visibleTopics.value.find(item => item.id === id)
     if (!topic || pendingBranchTopics.has(id)) return
     if (!topic.notes.length) {
@@ -861,8 +874,7 @@ export function useWorkspaceGraph(
     const open = !expanded.has(id)
     if (open) expanded.add(id)
     else expanded.delete(id)
-    queueBranch(topic, open)
-    return branchQueue
+    return queueBranch(topic, open, options)
   }
 
   function queueBranch(topic: Topic, open: boolean, options: BranchOptions = {}) {
@@ -871,7 +883,8 @@ export function useWorkspaceGraph(
     pendingBranchCounts.set(id, (pendingBranchCounts.get(id) ?? 0) + 1)
     pendingBranchTransitions.value++
     if (pendingBranchTransitions.value === 1) setGraphDraggable(false)
-    branchQueue = branchQueue.then(() => animateBranch(topic, open, options)).catch(error => {
+    const previousQueue = branchQueue
+    const transition = (options.concurrent ? Promise.resolve() : previousQueue).then(() => animateBranch(topic, open, options)).catch(error => {
       console.error('Не удалось анимировать раскрытие группы', error)
     }).finally(() => {
       const remaining = (pendingBranchCounts.get(id) ?? 1) - 1
@@ -881,6 +894,8 @@ export function useWorkspaceGraph(
       pendingBranchTransitions.value = Math.max(0, pendingBranchTransitions.value - 1)
       restoreGraphDraggingWhenIdle()
     })
+    branchQueue = Promise.all([previousQueue, transition]).then(() => {})
+    return transition
   }
 
   function animateNewNote(topicId: string, noteId: string) {

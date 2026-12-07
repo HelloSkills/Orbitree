@@ -78,6 +78,10 @@ const graphCurves = computed(() => {
   const curves: Curve[] = []
   for (const edge of props.edges) {
     if (edge.hidden) continue
+    // A delayed child is still inside its group. Its connection appears with it,
+    // rather than stretching back to the child's initial position during flight.
+    const targetNode = findNode(edge.target)
+    if (typeof targetNode?.style === 'object' && Number(targetNode.style.opacity) === 0) continue
     const source = getEndpoint(edge.source, 'source', edge.sourceHandle)
     const target = getEndpoint(edge.target, 'target', edge.targetHandle)
     if (!source || !target) continue

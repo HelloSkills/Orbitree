@@ -5,7 +5,7 @@ import CompletionMark from './CompletionMark.vue'
 import SmoothRing from './SmoothRing.vue'
 import OrbitDust from './OrbitDust.vue'
 
-const props = defineProps<{ items: (OrbitItem | null)[]; graphDragging: boolean; graphDragId?: string; breathing: boolean; focusedTopicId?: string | null; focusedOpacity?: number; transferIds?: string[]; transferBusy?: boolean; swapIds?: string[] }>()
+const props = defineProps<{ items: (OrbitItem | null)[]; graphDragging: boolean; graphDragId?: string; breathing: boolean; focusedTopicId?: string | null; returningTopicId?: string | null; flightVisuals?: Record<string, { dockOpacity: number }>; transferIds?: string[]; transferBusy?: boolean; swapIds?: string[] }>()
 const emit = defineEmits<{
   select: [id: string]
   drop: [id: string, slot: number | null, point: { x: number; y: number }]
@@ -13,7 +13,7 @@ const emit = defineEmits<{
 const scroller = ref<HTMLElement>()
 const rail = ref<HTMLElement>()
 const dust = ref<InstanceType<typeof OrbitDust>>()
-const dustFormation = ref(0)
+const dustFormation = ref(1)
 const anchors = ref<HTMLElement[]>([])
 const hover = ref<number | null>(null)
 const drag = ref<{ id: string; pointer: number; startX: number; startY: number; x: number; y: number; moved: boolean; offsetX: number; offsetY: number; width: number; height: number; background: string; borderColor: string; color: string; font: string; success: string; badgeBackground: string; ringColor: string }>()
@@ -55,7 +55,8 @@ function getOrbitPoint(index: number) {
   return { x: bounds.left + point.x * bounds.width / 210, y: bounds.top + point.y * bounds.height / 700 }
 }
 function releaseFrame(progress: number, time: number) { dust.value?.releaseFrame(progress, time) }
-defineExpose({ hitTest, clearHover, getAnchorCenter, getAnchorSize, getOrbitPoint, releaseFrame })
+function assemble() { return dust.value?.assemble() }
+defineExpose({ hitTest, clearHover, getAnchorCenter, getAnchorSize, getOrbitPoint, releaseFrame, assemble })
 
 function start(event: PointerEvent, item: OrbitItem) {
   if (props.transferBusy) return
@@ -114,8 +115,8 @@ onBeforeUnmount(cancel)
           class="orbit-anchor" :data-orbit-slot="index" :class="{ 'orbit-hover': active && hover === index, 'orbit-swap-target': drag?.moved && hover === index && items[index] && drag.id !== items[index]?.id, 'orbit-filled': items[index], 'orbit-source': drag?.moved && drag.id === items[index]?.id, 'orbit-focus-anchor': items[index]?.id === focusedTopicId }"
           :style="{ left: `${point.x}px`, top: `${point.y}px` }">
           <template v-if="items[index]">
-            <div class="orbit-card" :class="[`orbit-${items[index]!.kind}`, { 'orbit-transfer-hidden': transferIds?.includes(items[index]!.id) || swapIds?.includes(items[index]!.id), 'orbit-completed': items[index]!.completed, 'orbit-chain-active': items[index]!.id === focusedTopicId }]"
-              :style="{ opacity: items[index]!.id === focusedTopicId ? (focusedOpacity ?? 0.16) : undefined, transition: 'border-color 200ms, box-shadow 180ms ease-out' }"
+            <div class="orbit-card" :class="[`orbit-${items[index]!.kind}`, { 'orbit-transfer-hidden': transferIds?.includes(items[index]!.id) || swapIds?.includes(items[index]!.id), 'orbit-completed': items[index]!.completed, 'orbit-chain-active': items[index]!.id === focusedTopicId || items[index]!.id === returningTopicId }]"
+              :style="{ opacity: flightVisuals?.[items[index]!.id]?.dockOpacity ?? (items[index]!.id === focusedTopicId || items[index]!.id === returningTopicId ? 0.16 : undefined), transition: 'border-color 200ms, box-shadow 180ms ease-out' }"
               role="button" tabindex="0" :aria-label="`Закреп: ${items[index]!.title}.${items[index]!.completed ? ' Завершено.' : ''} Перетащите для перестановки или возврата на поле`"
               :data-orbit-id="items[index]!.id" @pointerdown="start($event, items[index]!)" @pointermove="move" @pointerup="finish" @pointercancel="cancel"
               @keydown.enter.self.prevent="emit('select', items[index]!.id)" @keydown.space.self.prevent="emit('select', items[index]!.id)"
@@ -155,7 +156,7 @@ onBeforeUnmount(cancel)
 .orbit-card { pointer-events: auto; }
 .orbit-chain-active { opacity: .16; border-color: var(--accent) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent), 0 0 22px color-mix(in srgb, var(--accent) 24%, transparent); }
 .orbit-graph-drag .orbit-card { pointer-events: none; }
-.orbit-rail { position: relative; flex: 0 0 700px; width: 210px; margin: 0 0 auto; }
+.orbit-rail { position: relative; flex: 0 0 700px; width: 210px; margin: auto 0; }
 .orbit-curve { position: absolute; inset: 0; width: 210px; height: 700px; overflow: visible; pointer-events: none; }
 .orbit-line, .orbit-halo { fill: none; stroke: var(--accent); transition: opacity 350ms; }
 .orbit-line { stroke-width: 1; opacity: .22; }

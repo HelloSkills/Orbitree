@@ -52,7 +52,12 @@ function releaseFrame(progress: number, time: number) {
   visibility.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 0.5 * smooth(progress / 0.45) * (1 - tail * tail * (3 - 2 * tail))
   emit('formation', 1 - progress)
 }
-defineExpose({ releaseFrame })
+function assemble() {
+  scatter.value = 1
+  emit('formation', 0)
+  return play('assemble', 1500)
+}
+defineExpose({ releaseFrame, assemble })
 
 onMounted(() => {
   const sampler = path.value!
@@ -62,8 +67,6 @@ onMounted(() => {
     return { x: point.x, y: point.y, dx: 16 + index * 19 % 62, dy: Math.sin(index * 2.7) * 28,
       size: 0.8 + index % 3 * 0.5, delay: (index * 17 % 11) / 140, brightness: 0.55 + (index * 13 % 9) / 20 }
   })
-  scatter.value = 1
-  void play('assemble', 1500)
 })
 onBeforeUnmount(() => { cancelAnimationFrame(frame); finish?.(); finish = undefined })
 </script>

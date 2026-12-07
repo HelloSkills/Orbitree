@@ -22,15 +22,22 @@ export function placeInOrbit(slots: OrbitSlots, id: string, index: number): Orbi
   return next
 }
 
-// One shallow circle supplies both the visible arc and its equally spaced slots.
-const radius = (320 ** 2 + 45 ** 2) / (2 * 45)
-const halfAngle = Math.asin(260 / radius)
+// One shallow, left-shifted circle supplies the visible arc and all five slots.
+// The anchors occupy y=90..610; the line extends equally by 60px at either end.
+const centerX = 100
+const centerY = 350
+const halfSpan = 260
+const sagitta = 26
+const radius = (halfSpan ** 2 + sagitta ** 2) / (2 * sagitta)
+function orbitXAt(offsetY: number) {
+  return centerX - radius + Math.sqrt(radius ** 2 - offsetY ** 2)
+}
 export function orbitPointAt(index: number) {
-  const angle = -halfAngle + index * 2 * halfAngle / (orbitCapacity - 1)
-  return { x: 125 - radius + radius * Math.cos(angle), y: 350 + radius * Math.sin(angle) }
+  const offsetY = -halfSpan + index * 2 * halfSpan / (orbitCapacity - 1)
+  return { x: orbitXAt(offsetY), y: centerY + offsetY }
 }
 export const orbitAnchors = Array.from({ length: orbitCapacity }, (_, index) => orbitPointAt(index))
-// Leave a visible tail beyond the first and last cards.
-export const orbitPath = `M80 30 A${radius} ${radius} 0 0 1 80 670`
+// Keep the line's overhang equal above and below the outermost slots.
+export const orbitPath = `M${orbitXAt(-320)} 30 A${radius} ${radius} 0 0 1 ${orbitXAt(320)} 670`
 
 export interface OrbitItem { id: string; title: string; kind: 'topic' | 'note'; count?: number; completed: boolean }
