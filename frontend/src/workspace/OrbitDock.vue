@@ -125,7 +125,7 @@ onBeforeUnmount(cancel)
               @keydown.up.self.prevent="emit('drop', items[index]!.id, index - 1, { x: 0, y: 0 })" @keydown.down.self.prevent="emit('drop', items[index]!.id, index + 1, { x: 0, y: 0 })">
               <SmoothRing v-if="items[index]!.kind === 'topic'" :diameter="92" />
               <span v-if="items[index]!.kind === 'topic' && addPulse?.id === items[index]!.id" :key="addPulse.key" class="orbit-add-ripple" aria-hidden="true">
-                <SmoothRing :diameter="112" :thickness="2" />
+                <SmoothRing :diameter="106" :thickness="2" />
               </span>
               <span class="orbit-card-title">{{ items[index]!.title }}</span>
               <small v-if="items[index]!.kind === 'topic'">{{ items[index]!.count }} заметок</small>
@@ -165,7 +165,7 @@ onBeforeUnmount(cancel)
 </template>
 
 <style scoped>
-.orbit-dock { position: absolute; z-index: 8; inset: 0 auto 0 0; width: 210px; max-width: 24%; pointer-events: none; }
+.orbit-dock { position: absolute; z-index: 8; inset: 0 auto 0 16px; width: 210px; max-width: 24%; pointer-events: none; }
 .orbit-structure { position: absolute; inset: 0; z-index: 1; }
 .orbit-scroll { height: 100%; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #9c8ac322 transparent; pointer-events: none; display: flex; flex-direction: column; }
 .orbit-card { pointer-events: auto; }
@@ -225,8 +225,7 @@ onBeforeUnmount(cancel)
 .orbit-card:hover .orbit-delete-note, .orbit-card:focus-within .orbit-delete-note { opacity: 1; pointer-events: auto; }
 .orbit-actions-disabled .orbit-card .orbit-action, .orbit-actions-disabled .orbit-card .orbit-release { opacity: 0 !important; pointer-events: none !important; transition: none !important; }
 .orbit-card .orbit-action { z-index: 3; }
-.orbit-add-ripple { position: absolute; z-index: 2; inset: -10px; border-radius: 50%; color: var(--success); pointer-events: none; animation: orbit-add-ripple 720ms cubic-bezier(.16,.68,.26,1) both; }
-@keyframes orbit-add-ripple { 0% { opacity: .8; transform: scale(.78); } 75% { opacity: .3; } 100% { opacity: 0; transform: scale(1.3); } }
+.orbit-add-ripple { position: absolute; z-index: 2; inset: -7px; border-radius: 50%; --ring-color: var(--success); opacity: 0; pointer-events: none; animation: topic-link-success-ring 620ms cubic-bezier(.16,1,.3,1) both; }
 @keyframes orbit-breathe { 0%, 100% { opacity: .68; } 50% { opacity: 1; } }
 @keyframes orbit-rock-travel { from { offset-distance: 0%; opacity: .25; } to { offset-distance: 100%; opacity: .7; } }
 .orbit-drag-ghost { position: fixed; z-index: 40; pointer-events: none; transition: none; transform: none; }
