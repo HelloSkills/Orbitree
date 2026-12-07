@@ -45,9 +45,9 @@
 
 ## Код
 
-- Шапка, панель, вкладки и настройки. [AppearanceDrawer.vue](../../frontend/src/workspace/AppearanceDrawer.vue)
-- Хранение и значения по умолчанию. [useAppearance.ts](../../frontend/src/workspace/useAppearance.ts)
-- Доступные палитры графа. [ThemeScheme.ts](../../frontend/src/workspace/ThemeScheme.ts)
-- Жесты и порог переключения. [useAppearanceTabSwipe.ts](../../frontend/src/workspace/useAppearanceTabSwipe.ts)
-- Связи графа и линия при перетаскивании. [CanvasEdges.vue](../../frontend/src/workspace/CanvasEdges.vue), [LinkAnimation.vue](../../frontend/src/workspace/LinkAnimation.vue)
-- Общий переход для раскрывающихся блоков. [dropdown-opacity.css](../../frontend/src/styles/dropdown-opacity.css)
+- Шапка, панель, вкладки и настройки. [AppearanceDrawer.vue](../../src/workspace/AppearanceDrawer.vue)
+- Хранение и значения по умолчанию. [useAppearance.ts](../../src/workspace/useAppearance.ts)
+- Доступные палитры графа. [ThemeScheme.ts](../../src/workspace/ThemeScheme.ts)
+- Жесты и порог переключения. [useAppearanceTabSwipe.ts](../../src/workspace/useAppearanceTabSwipe.ts)
+- Связи графа и линия при перетаскивании. [CanvasEdges.vue](../../src/workspace/CanvasEdges.vue), [LinkAnimation.vue](../../src/workspace/LinkAnimation.vue)
+- Общий переход для раскрывающихся блоков. [dropdown-opacity.css](../../src/styles/dropdown-opacity.css)

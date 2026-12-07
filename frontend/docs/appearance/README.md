@@ -10,16 +10,16 @@
 
 | Файл | За что отвечает |
 | --- | --- |
-| [AppearanceDrawer.vue](../../frontend/src/workspace/AppearanceDrawer.vue) | Кнопка в шапке, дровер, вкладки, элементы настроек и переходы между панелями. |
-| [Workspace.vue](../../frontend/src/workspace/Workspace.vue) | Связывает настройки дровера с доской и передаёт их в отрисовку графа. |
-| [useAppearance.ts](../../frontend/src/workspace/useAppearance.ts) | Варианты настроек, значения по умолчанию и сохранение в браузере. |
-| [useAppearanceTabSwipe.ts](../../frontend/src/workspace/useAppearanceTabSwipe.ts) | Перетягивание соседней вкладки и выбор вкладки при отпускании. |
-| [CanvasEdges.vue](../../frontend/src/workspace/CanvasEdges.vue) и [LinkAnimation.vue](../../frontend/src/workspace/LinkAnimation.vue) | Отрисовка связей на доске и анимация связки при перетаскивании. |
-| [dropdown-opacity.css](../../frontend/src/styles/dropdown-opacity.css) | Общий переход для раскрытия и сворачивания ползунков. |
+| [AppearanceDrawer.vue](../../src/workspace/AppearanceDrawer.vue) | Кнопка в шапке, дровер, вкладки, элементы настроек и переходы между панелями. |
+| [Workspace.vue](../../src/workspace/Workspace.vue) | Связывает настройки дровера с доской и передаёт их в отрисовку графа. |
+| [useAppearance.ts](../../src/workspace/useAppearance.ts) | Варианты настроек, значения по умолчанию и сохранение в браузере. |
+| [useAppearanceTabSwipe.ts](../../src/workspace/useAppearanceTabSwipe.ts) | Перетягивание соседней вкладки и выбор вкладки при отпускании. |
+| [CanvasEdges.vue](../../src/workspace/CanvasEdges.vue) и [LinkAnimation.vue](../../src/workspace/LinkAnimation.vue) | Отрисовка связей на доске и анимация связки при перетаскивании. |
+| [dropdown-opacity.css](../../src/styles/dropdown-opacity.css) | Общий переход для раскрытия и сворачивания ползунков. |
 
 ## Как переиспользовать раскрытие по высоте
 
-Стили `dropdownOpacity` уже подключены в [main.ts](../../frontend/src/main.ts). Оберните блок в Vue `Transition` и задайте высоту вместе с отступами, которые должны исчезать при сворачивании.
+Стили `dropdownOpacity` уже подключены в [main.ts](../../src/main.ts). Оберните блок в Vue `Transition` и задайте высоту вместе с отступами, которые должны исчезать при сворачивании.
 
 ```vue
 <Transition name="dropdownOpacity">
