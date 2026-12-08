@@ -262,7 +262,7 @@ function transferSnapshot(element: HTMLElement) {
 async function animateOrbitTransfer(id: string, prepareTarget: () => Promise<HTMLElement | undefined>) {
   await animateOrbitTransfers([id], async () => new Map([[id, await prepareTarget()]]))
 }
-async function animateOrbitTransfers(ids: string[], prepareTargets: () => Promise<Map<string, HTMLElement | undefined>>, duration = 850, onProgress?: (progress: number, time: number) => void) {
+async function animateOrbitTransfers(ids: string[], prepareTargets: () => Promise<Map<string, HTMLElement | undefined>>, duration = 850, onProgress?: (progress: number, time: number) => void, relaxDuringFlight = false) {
   const journeys = ids.flatMap(id => {
     const dragged = Array.from(document.querySelectorAll<HTMLElement>('[data-orbit-drag-id]')).find(element => element.dataset.orbitDragId === id)
     const source = dragged ?? graphCardElement(id) ?? orbitCardElement(id)
@@ -304,6 +304,9 @@ async function animateOrbitTransfers(ids: string[], prepareTargets: () => Promis
       return [{ ...journey, target, destination }]
     })
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    // Let release physics relax the hidden destinations during the journey,
+    // instead of starting a second movement when the flight comes to rest.
+    if (relaxDuringFlight) resumePhysicsAfterRelease()
     const started = performance.now()
     onProgress?.(0, 0)
     await new Promise<void>(resolve => {
@@ -328,9 +331,29 @@ async function animateOrbitTransfers(ids: string[], prepareTargets: () => Promis
       }
       requestAnimationFrame(frame)
     })
-    ids.forEach(resetBreathingOffset)
+    if (!relaxDuringFlight) ids.forEach(resetBreathingOffset)
     orbitTransferIds.value = []
     await nextTick()
+    if (relaxDuringFlight && !reduced) {
+      // Hand off to the live cards over a few frames. Keep following their
+      // physics/breathing positions rather than removing a stale snapshot.
+      const handoffStarted = performance.now()
+      await new Promise<void>(resolve => {
+        const handoff = (now: number) => {
+          const progress = Math.min(1, (now - handoffStarted) / 140)
+          moving.forEach(({ target, initial, destination, place, overlay }) => {
+            const rect = target.getBoundingClientRect()
+            place(rect, 1)
+            initial.element.style.opacity = '0'
+            destination.element.style.transform = 'scale(' + rect.width / destination.width + ',' + rect.height / destination.height + ')'
+            overlay.style.opacity = String(1 - progress * progress * (3 - 2 * progress))
+          })
+          if (progress < 1) requestAnimationFrame(handoff)
+          else resolve()
+        }
+        requestAnimationFrame(handoff)
+      })
+    }
   } finally {
     orbitTransferIds.value = []
     journeys.forEach(journey => journey.overlay.remove())
@@ -482,10 +505,20 @@ async function changeOrbitEnabled(enabled: boolean) {
       const topic = topics.find(item => item.id === id)
       const halfWidth = topic ? 58 : 83
       const halfHeight = topic ? 58 : 30
-      const anchor = orbitDock.value?.getAnchorCenter(orbitSlots.value.indexOf(id))
+      const slot = orbitSlots.value.indexOf(id)
+      const anchor = orbitDock.value?.getAnchorCenter(slot)
+      // Fan out from the arc's middle, including empty slots in the geometry.
+      // Leave space for the full-size cards before handing them back to physics.
+      const direction = (slot - 2) / 2
+      const angle = direction * .42
+      const zoom = viewport.value.zoom
+      const marginX = halfWidth * zoom + 24
+      const marginY = halfHeight * zoom + 24
+      const usableHeight = getGraphUsableSize()?.height ?? bounds?.height ?? 700
       const center = bounds ? flow.screenToFlowCoordinate({
-        x: Math.max(bounds.left + 100, Math.min(bounds.right - 100, (anchor?.x ?? bounds.left + 125) + 140)),
-        y: Math.max(bounds.top + 80, Math.min(bounds.bottom - 100, anchor?.y ?? bounds.top + 100 + index * 140)),
+        x: Math.max(bounds.left + marginX, Math.min(bounds.right - marginX, (anchor?.x ?? bounds.left + 125) + Math.cos(angle) * 110)),
+        y: Math.max(bounds.top + marginY, Math.min(bounds.top + usableHeight - marginY,
+          (anchor?.y ?? bounds.top + 100 + index * 140) + Math.sin(angle) * 110)),
       }) : { x: 350, y: 120 + index * 150 }
       return [id, live ? { ...live } : { x: center.x - halfWidth, y: center.y - halfHeight }] as const
     }))
@@ -510,8 +543,7 @@ async function changeOrbitEnabled(enabled: boolean) {
       savePositions()
       await nextTick()
       return new Map(ids.map(id => [id, graphCardElement(id) ?? undefined]))
-    }, 1500, (progress, time) => orbitDock.value?.releaseFrame(progress, time))
-    resumePhysicsAfterRelease()
+    }, 1900, (progress, time) => orbitDock.value?.releaseFrame(progress, time), true)
     setOrbitEnabled(false)
     await nextTick()
   } finally {
@@ -727,7 +759,8 @@ const { offset: breathingOffset, resetOffset: resetBreathingOffset } = useGraphB
       const reservedPosition = expansionReservations.value.get(node.id)
       const box = nodeBox(reservedPosition ? { ...current, position: reservedPosition } : current)
       const group = parentByNote.value.get(node.id)?.id ?? node.id
-      return { ...box, group, breathing: !closingNotes.has(node.id) && !orbitFlightVisual.value[node.id] && !orbitTransferIds.value.includes(node.id) }
+      return { ...box, group, breathing: !closingNotes.has(node.id) && !orbitFlightVisual.value[node.id]
+        && (orbitDisabling.value || !orbitTransferIds.value.includes(node.id)) }
     })
   },
   computed(() => cameraMoving.value || cleanupRunning.value),
@@ -1052,7 +1085,7 @@ function handleGraphWheel(event: WheelEvent) {
 }
 
 function nodeOffset(id: string) {
-  if (orbitFlightVisual.value[id] || orbitTransferIds.value.includes(id)) return undefined
+  if (orbitFlightVisual.value[id] || (!orbitDisabling.value && orbitTransferIds.value.includes(id))) return undefined
   let drift = breathingOffset(id)
   if (drift && !infiniteCanvas.value && !blackHoleActive.value) {
     const node = findNode(id)
