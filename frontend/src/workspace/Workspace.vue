@@ -1094,7 +1094,10 @@ function nodeMotionStyle(id: string) {
   const point = nodeOffset(id)
   if (!point) return
   if (!blackHoleActive.value) {
-    return { transform: `translate(${point.x}px, ${point.y}px)` }
+    // Keep the entire node (circle/oval and text) on the same composited layer
+    // while breathing so fractional movement cannot make the label re-rasterize
+    // independently and appear to jump vertically.
+    return { transform: `translate3d(${point.x}px, ${point.y}px, 0)` }
   }
   const pull = blackHolePull.value
   const absorption = point.absorption

@@ -258,12 +258,12 @@
   background: color-mix(in srgb, var(--success) 22%, var(--surface));
   opacity: 0; transition: opacity 600ms ease-in-out;
 }
-.topic-text { position: relative; z-index: 1; display: grid; box-sizing: border-box; gap: 4px; justify-items: center; width: 100%; min-width: 0; padding: 0 3px; }
+.topic-text { position: relative; z-index: 1; display: grid; box-sizing: border-box; gap: 4px; justify-items: center; width: 100%; min-width: 0; padding: 0 3px; transform: translateZ(0); transform-origin: center; backface-visibility: hidden; will-change: transform; }
 .topic-label {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
-  box-sizing: border-box; width: 100%; max-width: 88px; min-width: 0; max-height: 3.9em;
+  box-sizing: border-box; width: 100%; max-width: 88px; min-width: 0; max-height: 54px;
   justify-self: center; overflow: hidden; white-space: normal; overflow-wrap: normal; word-break: normal;
-  line-height: 1.3; text-align: center;
+  line-height: 18px; text-align: center;
 }
 .topic-node small, .merge-topic-content small { color: var(--topic-meta, var(--muted)); line-height: 16px; }
 .topic-node.topic-completed {
@@ -472,7 +472,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   color: var(--success); font-size: 10px; font-weight: 800; line-height: 1;
 }
 .note-node.completed { --node-hover-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 20%, transparent); }
-.note-text { display: grid; place-items: center; width: 100%; height: 38px; min-width: 0; line-height: 19px; }
+.note-text { display: grid; place-items: center; width: 100%; height: 38px; min-width: 0; line-height: 19px; transform: translateZ(0); transform-origin: center; backface-visibility: hidden; will-change: transform; }
 .note-text:has(> .note-symbol) { grid-template-columns: 14px minmax(0, 1fr) 14px; column-gap: 4px; }
 .note-text:has(> .note-symbol)::after { content: ''; width: 14px; }
 .node-label {
