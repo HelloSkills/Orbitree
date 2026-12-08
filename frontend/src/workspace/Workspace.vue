@@ -1094,10 +1094,8 @@ function nodeMotionStyle(id: string) {
   const point = nodeOffset(id)
   if (!point) return
   if (!blackHoleActive.value) {
-    // Keep the entire node (circle/oval and text) on the same composited layer
-    // while breathing so fractional movement cannot make the label re-rasterize
-    // independently and appear to jump vertically.
-    return { transform: `translate3d(${point.x}px, ${point.y}px, 0)` }
+    // Keep outlines vector-rendered; the text has its own stable composited layer.
+    return { transform: `translate(${point.x}px, ${point.y}px)` }
   }
   const pull = blackHolePull.value
   const absorption = point.absorption
@@ -1871,7 +1869,7 @@ function toggleDesktop(panel: 'tree') {
                 </span>
                 <template v-if="completedTopics.has(data.id)">
                   <svg class="topic-completion-ring" viewBox="0 0 132 132" aria-hidden="true">
-                    <circle cx="66" cy="66" r="62" pathLength="100" transform="rotate(-90 66 66)" />
+                    <circle cx="66" cy="66" r="62" pathLength="100" transform="rotate(-90 66 66)" vector-effect="non-scaling-stroke" />
                   </svg>
                 </template>
                 <Transition name="topic-check">

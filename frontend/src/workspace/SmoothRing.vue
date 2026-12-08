@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 const props = withDefaults(defineProps<{ diameter?: number; thickness?: number }>(), { diameter: 28, thickness: 1 })
-const stroke = computed(() => props.thickness * 100 / props.diameter)
 </script>
 
 <template>
-  <svg class="smooth-ring" viewBox="0 0 100 100" aria-hidden="true" style="left: 0; top: 0; width: 100%; height: 100%">
-    <circle cx="50" cy="50" :r="50 - stroke / 2" :stroke-width="stroke" />
+  <svg class="smooth-ring" :viewBox="`-2 -2 ${diameter + 4} ${diameter + 4}`" aria-hidden="true" :style="{ left: '-2px', top: '-2px', width: 'calc(100% + 4px)', height: 'calc(100% + 4px)' }">
+    <circle :cx="diameter / 2" :cy="diameter / 2" :r="(diameter - thickness) / 2" :stroke-width="props.thickness" vector-effect="non-scaling-stroke" />
   </svg>
 </template>
 
