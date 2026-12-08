@@ -43,6 +43,10 @@ async function edit(row: Row) {
   inputs.get(row.id)?.focus()
   inputs.get(row.id)?.select()
 }
+function openLink(row: Row) {
+  if (!row.url) return
+  window.open(noteLinkHref(row.url), '_blank', 'noopener,noreferrer')
+}
 function cancelEdit(row: Row) {
   if (row.url) { row.value = row.url; row.editing = false }
   else rows.value = rows.value.filter(item => item.id !== row.id)
@@ -90,20 +94,18 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
     <div v-for="row in rows" :key="row.id" class="note-link-entry">
       <div class="note-link-row">
         <div v-if="row.url && !row.editing" class="note-link-address">
-          <a :href="noteLinkHref(row.url)" target="_blank" rel="noopener noreferrer" :aria-describedby="`link-tip-${row.id}`">
+          <a :href="noteLinkHref(row.url)" @click.prevent="edit(row)">
             <span>{{ row.url }}</span>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4 10 14M10 4H4v16h16v-6" /></svg>
           </a>
-          <span :id="`link-tip-${row.id}`" class="note-link-tooltip" role="tooltip">{{ row.url }}</span>
         </div>
         <input v-else :ref="element => { if (element) inputs.set(row.id, element as HTMLInputElement); else inputs.delete(row.id) }"
           v-model="row.value" type="text" inputmode="url" autocomplete="url" placeholder="Вставьте ссылку"
           aria-label="Адрес ссылки"
           @paste="paste(row, $event)" @blur="blur(row, $event)"
           @keydown.enter.prevent="commit(row)" @keydown.esc.prevent="cancelEdit(row)">
-        <div v-if="row.url && !row.editing && !readonly" class="note-link-actions">
-          <button type="button" class="note-link-control note-link-edit" :aria-label="`Редактировать ссылку ${row.url}`" @click="edit(row)">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5 5 5M4 20l5-1L20 8a2 2 0 0 0-5-5L4 14z" /></svg>
+        <div v-if="row.url && !readonly" class="note-link-actions">
+          <button type="button" class="note-link-control note-link-open" :aria-label="`Открыть ссылку ${row.url} в новой вкладке`" @click="openLink(row)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4 10 14M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></svg>
           </button>
           <button type="button" class="note-link-control note-link-delete" :aria-label="`Удалить ссылку ${row.url}`"
             :aria-expanded="confirming === row.id" @click="confirming = confirming === row.id ? '' : row.id">
@@ -134,8 +136,9 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
 .note-link-address a, .note-link-row input {
   display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; height: var(--link-height);
   padding: 8px 12px; border: 1px solid var(--border); border-radius: 7px;
-  background: var(--surface); color: var(--text); font: inherit; text-decoration: none; outline: none;
+  background: var(--surface); color: var(--text); font: inherit; text-decoration: none; text-align: left; outline: none;
 }
+.note-link-address a { justify-content: flex-start; }
 .note-link-address a span { min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .note-link-address a:hover, .note-link-address a:focus-visible, .note-link-row input:focus { border-color: var(--accent); }
 .note-links svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -144,13 +147,11 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
   padding: 0; border: 1px solid var(--border); border-radius: 7px; background: transparent; color: var(--muted);
 }
 .workspace .note-link-control:hover { color: var(--accent); border-color: var(--accent); }
-.note-link-actions { position: relative; display: flex; gap: 6px; flex: 0 0 auto; }
-.workspace .note-link-delete, .workspace .note-link-edit { opacity: .35; transition: opacity 160ms ease, color 160ms ease, border-color 160ms ease; }
-.workspace .note-link-edit:hover, .workspace .note-link-edit:focus-visible { opacity: 1; }
+.note-link-actions { position: relative; display: flex; gap: 6px; flex: 0 0 calc(var(--link-height) * 2 + 6px); width: calc(var(--link-height) * 2 + 6px); }
+.workspace .note-link-delete, .workspace .note-link-open { opacity: .35; transition: opacity 160ms ease, color 160ms ease, border-color 160ms ease; }
+.workspace .note-link-open:hover, .workspace .note-link-open:focus-visible { opacity: 1; }
 .workspace .note-link-delete:hover, .workspace .note-link-delete:focus-visible, .workspace .note-link-delete[aria-expanded="true"] { opacity: 1; color: #d66b7d; border-color: #d66b7d; }
-.note-link-tooltip, .note-link-confirm { position: absolute; z-index: 20; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 24px #0005; }
-.note-link-tooltip { bottom: calc(100% + 6px); left: 0; box-sizing: border-box; width: 100%; overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 120ms ease; }
-.note-link-address:hover .note-link-tooltip { opacity: 1; visibility: visible; }
+.note-link-confirm { position: absolute; z-index: 20; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 24px #0005; }
 .note-link-confirm { right: 0; top: calc(100% + 6px); display: flex; flex-wrap: wrap; gap: 8px; width: 210px; }
 .note-link-confirm > span { width: 100%; font-size: 13px; }
 .workspace .note-link-confirm button { padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font-size: 12px; }

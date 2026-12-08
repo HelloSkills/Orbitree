@@ -1666,12 +1666,6 @@ function cameraTransition(duration: number): TransitionOptions {
   }
 }
 
-function showWholeGraph() {
-  if (gathering.value || branchAnimating.value) return
-  stopPhysics()
-  void fitView({ padding: graphFitPadding(), minZoom: zoomControlMin, maxZoom: 1.1, ...cameraTransition(820) })
-}
-
 function graphFitPadding() {
   const available = getGraphUsableSize()
   const covered = available ? dimensions.value.height - available.height : 0
@@ -2078,7 +2072,6 @@ function toggleDesktop(panel: 'tree') {
             <div v-if="!wormholeOpen" class="create-menu-wrap">
               <button class="fit-button create-trigger" type="button" @click="beginCreateNote()">+ Создать</button>
             </div>
-            <button v-if="shownTopics.length || shownStandaloneNotes.length" class="fit-button" @click="showWholeGraph">Весь граф</button>
             <button v-if="shownTopics.length || shownStandaloneNotes.length" class="fit-button gather-button" :disabled="gathering || branchAnimating" @click="gatherTopics" aria-label="Собрать темы">
               {{ gathering ? 'Собираем…' : 'Собрать' }}
             </button>
@@ -2090,8 +2083,8 @@ function toggleDesktop(panel: 'tree') {
                 {{ cleanupRunning && cleanupMode === 'archive' ? 'Распад…' : 'Очистить' }}
               </button>
               <span v-if="!clearableTopics.length && !clearableStandaloneNotes.length" id="cleanup-tooltip" class="cleanup-tooltip" role="tooltip">
-                <span>Очищаются только завершённые заметки.</span>
-                <span>Необходимо завершить хотя бы одну.</span>
+                <span>Очищаются группы, в которых завершены все заметки,</span>
+                <span>и завершённые заметки без группы.</span>
               </span>
             </div>
             <button v-if="wormholeOpen && archivedCount" class="fit-button cleanup-button archive-cleanup-button" type="button"
