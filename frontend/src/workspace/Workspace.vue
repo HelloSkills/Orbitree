@@ -231,6 +231,8 @@ function graphCardElement(id: string) {
 }
 const orbitTransferIds = ref<string[]>([])
 const orbitSwapIds = ref<string[]>([])
+const orbitRelaxDuringFlight = ref(false)
+const orbitReleaseDuration = 1900
 const transferFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
 function transferSnapshot(element: HTMLElement) {
   const clone = element.cloneNode(true) as HTMLElement
@@ -285,6 +287,7 @@ async function animateOrbitTransfers(ids: string[], prepareTargets: () => Promis
     return [{ id, from, initial, overlay, place }]
   })
   orbitTransferIds.value = ids
+  orbitRelaxDuringFlight.value = relaxDuringFlight
   document.body.classList.add('orbit-transfer-active')
   orbitDock.value?.clearHover()
   try {
@@ -356,6 +359,7 @@ async function animateOrbitTransfers(ids: string[], prepareTargets: () => Promis
     }
   } finally {
     orbitTransferIds.value = []
+    orbitRelaxDuringFlight.value = false
     journeys.forEach(journey => journey.overlay.remove())
     document.body.classList.remove('orbit-transfer-active')
   }
@@ -457,7 +461,7 @@ async function dropFromOrbit(id: string, slot: number | null, point: XYPosition)
   orbitFlightBusy.value = true
   cancelGather(); stopPhysics(); preservePositionsOnNextRefresh()
   try {
-    await animateOrbitTransfer(id, async () => {
+    await animateOrbitTransfers([id], async () => {
       if (orbitFlyingTopicId.value === id) orbitFlyingTopicId.value = null
       const center = flow.screenToFlowCoordinate({
         x: Math.max(box.left + 100, Math.min(box.right - 100, point.x)),
@@ -475,11 +479,8 @@ async function dropFromOrbit(id: string, slot: number | null, point: XYPosition)
       flow.updateNode(id, { position })
       resetBreathingOffset(id)
       await nextTick()
-      return graphCardElement(id) ?? undefined
-    })
-    // Transfer freezes physics to keep its endpoint stable. Resume only after the real card is visible.
-    await nextTick()
-    resumePhysicsAfterRelease()
+      return new Map([[id, graphCardElement(id) ?? undefined]])
+    }, orbitReleaseDuration, undefined, true)
   } finally { orbitFlightBusy.value = false }
 }
 async function changeOrbitEnabled(enabled: boolean) {
@@ -543,7 +544,7 @@ async function changeOrbitEnabled(enabled: boolean) {
       savePositions()
       await nextTick()
       return new Map(ids.map(id => [id, graphCardElement(id) ?? undefined]))
-    }, 1900, (progress, time) => orbitDock.value?.releaseFrame(progress, time), true)
+    }, orbitReleaseDuration, (progress, time) => orbitDock.value?.releaseFrame(progress, time), true)
     setOrbitEnabled(false)
     await nextTick()
   } finally {
@@ -760,7 +761,7 @@ const { offset: breathingOffset, resetOffset: resetBreathingOffset } = useGraphB
       const box = nodeBox(reservedPosition ? { ...current, position: reservedPosition } : current)
       const group = parentByNote.value.get(node.id)?.id ?? node.id
       return { ...box, group, breathing: !closingNotes.has(node.id) && !cleanupDissolvingIds.value.has(node.id) && !orbitFlightVisual.value[node.id]
-        && (orbitDisabling.value || !orbitTransferIds.value.includes(node.id)) }
+        && (orbitRelaxDuringFlight.value || !orbitTransferIds.value.includes(node.id)) }
     })
   },
   cameraMoving,
@@ -1085,7 +1086,7 @@ function handleGraphWheel(event: WheelEvent) {
 }
 
 function nodeOffset(id: string) {
-  if (orbitFlightVisual.value[id] || (!orbitDisabling.value && orbitTransferIds.value.includes(id))) return undefined
+  if (orbitFlightVisual.value[id] || (!orbitRelaxDuringFlight.value && orbitTransferIds.value.includes(id))) return undefined
   let drift = breathingOffset(id)
   if (drift && !infiniteCanvas.value && !blackHoleActive.value) {
     const node = findNode(id)
