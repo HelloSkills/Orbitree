@@ -2125,7 +2125,10 @@ function toggleDesktop(panel: 'tree') {
               </button>
             </NoteHint>
             <div v-if="!wormholeOpen" class="create-menu-wrap">
-              <button class="fit-button create-trigger" type="button" aria-label="Создать" @click="beginCreateNote()">+</button>
+              <button class="fit-button create-trigger" type="button" aria-label="Создать" @click="beginCreateNote()">
+                <SmoothRing :diameter="48" :thickness="2" />
+                +
+              </button>
             </div>
             <div v-if="!wormholeOpen && (shownTopics.length || shownStandaloneNotes.length)" class="cleanup-action"
               :tabindex="!clearableTopics.length && !clearableStandaloneNotes.length ? 0 : undefined"

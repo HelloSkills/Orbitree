@@ -578,7 +578,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 .graph-actions .fit-button { height: 42px; min-width: 108px; white-space: nowrap; }
 .graph-actions .create-trigger {
   width: 48px; min-width: 48px; height: 48px; min-height: 48px; padding: 0;
-  position: relative; border-color: var(--accent); color: var(--accent); font-size: 0; line-height: 1;
+  position: relative; border-color: transparent !important; color: var(--accent); --ring-color: var(--accent); font-size: 0; line-height: 1;
   transition: color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
 }
 .graph-actions .create-trigger::before, .graph-actions .create-trigger::after {
@@ -587,8 +587,9 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 }
 .graph-actions .create-trigger::before { width: 14px; height: 2px; }
 .graph-actions .create-trigger::after { width: 2px; height: 14px; }
+.graph-actions .create-trigger .smooth-ring circle { stroke-opacity: .5; }
 .workspace .graph-actions .create-trigger:hover, .workspace .graph-actions .create-trigger:focus-visible {
-  border-color: var(--success); color: var(--success);
+  color: var(--success); --ring-color: var(--success);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--success) 36%, transparent), 0 0 18px color-mix(in srgb, var(--success) 32%, transparent);
 }
 .graph-actions > .gather-hint { flex: 0 0 108px; }
