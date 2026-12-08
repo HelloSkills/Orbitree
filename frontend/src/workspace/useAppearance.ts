@@ -18,16 +18,16 @@ export const chainAnimations = [
 export type ChainAnimation = typeof chainAnimations[number]['id']
 
 const settingsKey = 'orbitree:appearance'
-const defaultEdgeSpeed = 20
-const defaultLinkSpeed = 30
-const defaultBreathingStrength = 40
+const defaultEdgeSpeed = 25
+const defaultLinkSpeed = 25
+const defaultBreathingStrength = 50
 
 function normalizeSpeed(value: number, fallback: number) {
   return Number.isFinite(value) ? Math.max(1, Math.min(100, Math.round(value))) : fallback
 }
 
 export function useAppearance() {
-  const palette = ref<AppearancePalette>('standard')
+  const palette = ref<AppearancePalette>('ocean')
   const background = ref<Background>('space')
   const error = ref('')
   const chainAnimation = ref<ChainAnimation>('pulse')

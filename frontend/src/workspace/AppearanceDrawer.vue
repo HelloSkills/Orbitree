@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import LinkAnimation from './LinkAnimation.vue'
+import NoteHint from './NoteHint.vue'
 import { linkAnimations, type LinkAnimationKind } from './linkAnimation'
 import { standardEdgeStrokes } from './standardEdgeStrokes'
 import { useAppearanceTabSwipe } from './useAppearanceTabSwipe'
@@ -199,7 +200,7 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
                             :data-background="graphBackground" viewBox="0 0 160 12" preserveAspectRatio="none" aria-hidden="true">
                             <g fill="none" stroke-linecap="round">
                               <path v-for="layer in standardEdgeStrokes" :key="layer.width" d="M 4 6 H 156"
-                                :stroke="layer.color === 'track' ? 'var(--standard-preview-track)' : 'var(--graph-edge)'"
+                                :stroke="'var(--standard-preview-track)'"
                                 :stroke-width="layer.width" :stroke-opacity="layer.opacity" vector-effect="non-scaling-stroke" />
                             </g>
                           </svg>
@@ -227,25 +228,13 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
                   </div>
                   <div v-else-if="tab.id === 'features'" class="appearance-features">
                     <div>
-                      <label class="appearance-toggle">
-                        <input type="checkbox" role="switch" :checked="infiniteCanvas" @change="emit('infiniteCanvas', ($event.currentTarget as HTMLInputElement).checked)">
-                        <span class="appearance-switch-track" aria-hidden="true"></span>
-                        <span>Бесконечный холст</span>
-                      </label>
-                    </div>
-                    <div v-if="orbitAvailable">
-                      <label class="appearance-toggle orbit-setting">
-                        <input type="checkbox" role="switch" :checked="orbitEnabled" @change="emit('orbitEnabled', ($event.currentTarget as HTMLInputElement).checked)">
-                        <span class="appearance-switch-track" aria-hidden="true"></span>
-                        <span>Орбита для закрепления групп и заметок</span>
-                      </label>
-                    </div>
-                    <div>
+                      <NoteHint class="feature-hint" text="Придаёт небольшое движение в пространстве группам и заметкам">
                       <label class="appearance-toggle">
                         <input type="checkbox" role="switch" :checked="breathing" @change="emit('breathing', ($event.currentTarget as HTMLInputElement).checked)">
                         <span class="appearance-switch-track" aria-hidden="true"></span>
                         <span>Дыхание графа</span>
                       </label>
+                      </NoteHint>
                       <Transition name="dropdownOpacity">
                         <div v-show="breathing" :inert="!breathing" class="dropdown-opacity appearance-speed-dropdown appearance-speed-dropdown-below">
                           <label class="appearance-speed">
@@ -257,11 +246,31 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
                       </Transition>
                     </div>
                     <div>
+                      <NoteHint class="feature-hint" text="Создаёт вокруг групп и заметок магнитное поле, которое мягко отталкивает соседние объекты.">
                       <label class="appearance-toggle">
                         <input type="checkbox" role="switch" :checked="magneticField" @change="emit('magneticField', ($event.currentTarget as HTMLInputElement).checked)">
                         <span class="appearance-switch-track" aria-hidden="true"></span>
                         <span>Магнитное поле</span>
                       </label>
+                      </NoteHint>
+                    </div>
+                    <div>
+                      <NoteHint class="feature-hint" text="Холст становится бесконечным не имея границ">
+                      <label class="appearance-toggle">
+                        <input type="checkbox" role="switch" :checked="infiniteCanvas" @change="emit('infiniteCanvas', ($event.currentTarget as HTMLInputElement).checked)">
+                        <span class="appearance-switch-track" aria-hidden="true"></span>
+                        <span>Бесконечный холст</span>
+                      </label>
+                      </NoteHint>
+                    </div>
+                    <div v-if="orbitAvailable">
+                      <NoteHint class="feature-hint" text="Показывает слева пять мест для быстрого доступа к закреплённым группам и заметкам.">
+                      <label class="appearance-toggle orbit-setting">
+                        <input type="checkbox" role="switch" :checked="orbitEnabled" @change="emit('orbitEnabled', ($event.currentTarget as HTMLInputElement).checked)">
+                        <span class="appearance-switch-track" aria-hidden="true"></span>
+                        <span>Орбита для закрепления групп и заметок</span>
+                      </label>
+                      </NoteHint>
                     </div>
                   </div>
                 </div>
@@ -430,6 +439,9 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
   outline-offset: -3px;
 }
 
+.appearance-drawer input:focus-visible { outline: none; box-shadow: none; }
+.workspace .appearance-drawer button:focus-visible { outline: none; }
+
 @media (max-width: 600px) {
   .appearance-drawer-viewport {
     overflow: clip;
@@ -529,20 +541,19 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
 }
 
 .standard-chain-preview {
-  --standard-preview-track: var(--graph-edge);
+  --standard-preview-track: var(--accent);
   display: block;
   width: 100%;
   height: 12px;
 }
 
-.standard-chain-preview[data-background="space"] {
-  --standard-preview-track: var(--image-edge, var(--graph-secondary));
-}
-
 .appearance-physics .chain-animation-preview[data-animation="dashed"]::before {
   --chain-dash-step: 11px;
-  left: calc(0px - var(--chain-dash-step));
-  background: repeating-linear-gradient(90deg, var(--accent) 0 5px, transparent 5px var(--chain-dash-step)) no-repeat;
+  left: 0;
+  right: 0;
+  background: repeating-linear-gradient(90deg, var(--accent) 0 5px, transparent 5px var(--chain-dash-step));
+  background-size: var(--chain-dash-step) 100%;
+  background-position: 0 0;
 }
 
 .appearance-physics .chain-animation-preview[data-animation="dashed"] i {
@@ -555,12 +566,12 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
 }
 
 .appearance-physics .chain-animation-preview[data-animation="pulse"] i {
-  inset: 3px 0 auto;
-  width: 100%;
-  height: 3px;
-  border-radius: 0;
-  opacity: 1;
-  background: linear-gradient(90deg, transparent 22%, var(--secondary) 42%, white 50%, var(--accent) 60%, transparent 76%);
+  inset: 4px auto auto 0;
+  width: 50%;
+  height: 2px;
+  border-radius: 999px;
+  opacity: .9;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--secondary) 55%, transparent) 34%, var(--secondary) 45%, color-mix(in srgb, var(--accent) 78%, white 22%) 53%, var(--accent) 62%, color-mix(in srgb, var(--secondary) 55%, transparent) 72%, transparent);
   box-shadow: none;
 }
 
@@ -584,12 +595,13 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
 }
 
 @keyframes chain-preview-dashes {
-  to { transform: translateX(var(--chain-dash-step)); }
+  to { background-position: var(--chain-dash-step) 0; }
 }
 
 @keyframes chain-preview-pulse {
-  from { transform: translateX(-50%); }
-  to { transform: translateX(50%); }
+  0% { transform: translateX(-110%); opacity: 0; }
+  12%, 88% { opacity: 1; }
+  100% { transform: translateX(270%); opacity: 0; }
 }
 
 .appearance-drawer > .appearance-error {
@@ -613,6 +625,9 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
   border-block-start: 1px solid var(--border);
   padding-block-start: 9px;
 }
+
+.feature-hint { display: flex; width: 100%; justify-self: stretch; }
+.feature-hint .appearance-toggle { width: 100%; }
 
 .appearance-features .appearance-toggle {
   position: relative;
@@ -662,10 +677,6 @@ onUnmounted(() => document.removeEventListener('click', closeOutside, true))
   transform: translateX(16px);
 }
 
-.appearance-toggle input:focus-visible + .appearance-switch-track {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
 
 .appearance-drawer-slide-enter-active,
 .appearance-drawer-slide-leave-active {

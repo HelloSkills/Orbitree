@@ -482,7 +482,6 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 .node-tooltip { display: none; position: absolute; z-index: 2; bottom: calc(100% + 7px); left: 50%; transform: translateX(-50%); width: 224px; max-width: 66vw; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 5px 20px #0007; pointer-events: none; }
 .node-tooltip strong, .node-tooltip span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .node-tooltip span { color: var(--muted); }
-.note-node:focus-visible .node-tooltip { display: grid; gap: 5px; }
 @media (hover: hover) { .note-node:hover .node-tooltip { display: grid; gap: 5px; } }
 .workspace-graph.graph-is-dragging .note-node .node-tooltip,
 .workspace-graph .vue-flow__node.dragging .node-tooltip {
@@ -536,7 +535,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 160ms ease, visibility 0s linear 160ms;
 }
 .cleanup-tooltip > span { display: block; }
-.cleanup-action:hover .cleanup-tooltip, .cleanup-action:focus-within .cleanup-tooltip {
+.cleanup-action:hover .cleanup-tooltip {
   opacity: 1; visibility: visible; transition-delay: 0s;
 }
 .create-menu-wrap { position: relative; }

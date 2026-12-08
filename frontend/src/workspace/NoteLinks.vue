@@ -150,7 +150,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
 .workspace .note-link-delete:hover, .workspace .note-link-delete:focus-visible, .workspace .note-link-delete[aria-expanded="true"] { opacity: 1; color: #d66b7d; border-color: #d66b7d; }
 .note-link-tooltip, .note-link-confirm { position: absolute; z-index: 20; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 24px #0005; }
 .note-link-tooltip { bottom: calc(100% + 6px); left: 0; box-sizing: border-box; width: 100%; overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 120ms ease; }
-.note-link-address:hover .note-link-tooltip, .note-link-address:focus-within .note-link-tooltip { opacity: 1; visibility: visible; }
+.note-link-address:hover .note-link-tooltip { opacity: 1; visibility: visible; }
 .note-link-confirm { right: 0; top: calc(100% + 6px); display: flex; flex-wrap: wrap; gap: 8px; width: 210px; }
 .note-link-confirm > span { width: 100%; font-size: 13px; }
 .workspace .note-link-confirm button { padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font-size: 12px; }
