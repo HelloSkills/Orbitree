@@ -45,36 +45,33 @@ function updateAttraction(now: number) {
     })
     return `${points.join(' ')} Z`
   })
-  const c1x = sourceX + dx * 0.32 - uy * Math.min(100, radius * 1.5)
-  const c1y = sourceY + dy * 0.32 + ux * Math.min(100, radius * 1.5)
-  const c2x = targetX - dx * 0.24 + uy * Math.min(45, radius * 0.7)
-  const c2y = targetY - dy * 0.24 - ux * Math.min(45, radius * 0.7)
-  // Several narrow streamlines emerge around the planet, curl, then converge
-  // into the lit anchor like matter falling into a black hole.
+  // A broad funnel curls into the anchor. Continuous waves add turbulence
+  // without random frame-to-frame jumps; paths and particles share the field.
   const lanes = [-0.82, -0.5, -0.18, 0.18, 0.5, 0.82]
-  streamCurves.value = lanes.map(lane => {
-    const startAngle = angle + lane * 0.95
-    const startRadius = radius * (1.12 + Math.abs(lane) * 0.42)
-    const sx = sourceX + Math.cos(startAngle) * startRadius
-    const sy = sourceY + Math.sin(startAngle) * startRadius
-    const offset = lane * Math.min(radius * 1.6, distance * 0.14)
-    return `M${sx.toFixed(1)},${sy.toFixed(1)} C${(c1x - uy * offset).toFixed(1)},${(c1y + ux * offset).toFixed(1)} ${(c2x - uy * offset * 0.32).toFixed(1)},${(c2y + ux * offset * 0.32).toFixed(1)} ${targetX.toFixed(1)},${targetY.toFixed(1)}`
-  })
   const pointOnLane = (lane: number, t: number) => {
-    const startAngle = angle + lane * 0.95
-    const startRadius = radius * (1.12 + Math.abs(lane) * 0.42)
-    const p0 = { x: sourceX + Math.cos(startAngle) * startRadius, y: sourceY + Math.sin(startAngle) * startRadius }
-    const offset = lane * Math.min(radius * 1.6, distance * 0.14)
-    const p1 = { x: c1x - uy * offset, y: c1y + ux * offset }
-    const p2 = { x: c2x - uy * offset * 0.32, y: c2y + ux * offset * 0.32 }
-    const inv = 1 - t
-    return { x: inv ** 3 * p0.x + 3 * inv ** 2 * t * p1.x + 3 * inv * t ** 2 * p2.x + t ** 3 * targetX,
-      y: inv ** 3 * p0.y + 3 * inv ** 2 * t * p1.y + 3 * inv * t ** 2 * p2.y + t ** 3 * targetY }
+    const remaining = 1 - t
+    const twist = t * Math.PI * 2.1
+    const width = lane * radius * 1.25 * remaining ** 1.15
+    const envelope = Math.sin(Math.PI * t) * remaining
+    const turbulence = radius * .26 * envelope
+      * Math.sin(t * 11 + lane * 3.7 + now / 1900)
+    const across = width * Math.cos(twist) + turbulence
+    const along = width * Math.sin(twist) * .32
+    return {
+      x: sourceX + dx * t - uy * across + ux * along,
+      y: sourceY + dy * t + ux * across + uy * along,
+    }
   }
+  streamCurves.value = lanes.map(lane => {
+    return Array.from({ length: 49 }, (_, index) => {
+      const point = pointOnLane(lane, index / 48)
+      return `${index ? 'L' : 'M'}${point.x.toFixed(1)},${point.y.toFixed(1)}`
+    }).join(' ')
+  })
   // Staggered particles orbit the source and stream continuously into the slot.
   fieldDots.value = Array.from({ length: 18 }, (_, i) => {
     const lane = lanes[i % lanes.length]
-    const progress = ((now / 1550 + Math.floor(i / lanes.length) / 3) % 1)
+    const progress = (now / (1450 + (i % 5) * 83) + i * .381966) % 1
     const point = pointOnLane(lane, progress)
     const fade = Math.min(1, progress * 4, (1 - progress) * 4)
     return { x: point.x, y: point.y, opacity: fade * (0.62 + 0.26 * Math.sin(i * 2.1)), size: 1.5 + (i % 3) * 0.55 }

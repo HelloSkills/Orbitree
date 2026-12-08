@@ -59,6 +59,7 @@
 .workspace-drawer-enter-from.workspace-drawer-right, .workspace-drawer-leave-to.workspace-drawer-right { transform: translateX(var(--drawer-exit-offset)); }
 .workspace-drawer-enter-to, .workspace-drawer-leave-from { transform: translateX(0); }
 .workspace-drawer-open { transform: translateX(0); }
+.workspace-drawer.workspace-detail { --drawer-width: min(400px, 100vw); }
 .workspace-tree { min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .workspace-tree-content {
   --tree-scroll-thumb: color-mix(in srgb, var(--muted) 30%, transparent);

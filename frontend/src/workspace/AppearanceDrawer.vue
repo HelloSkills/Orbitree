@@ -52,6 +52,9 @@ const panelTransition = ref<string>()
 const container = ref<HTMLDivElement>()
 const trigger = ref<HTMLButtonElement>()
 const drawer = ref<HTMLDivElement>()
+let outsidePointer: { id: number; x: number; y: number; dragged: boolean } | undefined
+let dragClickGuard: { x: number; y: number; time: number } | undefined
+let dragClickGuardTimer = 0
 const {
   swipe, reset: resetSwipe, transform: swipeTransform, settleDuration: swipeSettleDuration,
   preventSwipeClick, listeners: swipeListeners,
@@ -82,10 +85,45 @@ function close() {
 
 function closeOutside(event: MouseEvent) {
   if (!open.value) return
+  if (event.detail > 0 && dragClickGuard
+    && event.timeStamp - dragClickGuard.time < 300
+    && Math.hypot(event.clientX - dragClickGuard.x, event.clientY - dragClickGuard.y) < 6) {
+    dragClickGuard = undefined
+    window.clearTimeout(dragClickGuardTimer)
+    return
+  }
+  dragClickGuard = undefined
+  window.clearTimeout(dragClickGuardTimer)
   const path = event.composedPath()
   if ((container.value && path.includes(container.value)) || (drawer.value && path.includes(drawer.value))) return
   open.value = false
   resetSwipe()
+}
+
+function trackOutsidePointerDown(event: PointerEvent) {
+  if (!open.value || !event.isPrimary || event.button !== 0) return
+  outsidePointer = { id: event.pointerId, x: event.clientX, y: event.clientY, dragged: false }
+}
+
+function trackOutsidePointerMove(event: PointerEvent) {
+  if (outsidePointer?.id !== event.pointerId) return
+  if (Math.hypot(event.clientX - outsidePointer.x, event.clientY - outsidePointer.y) >= 8) outsidePointer.dragged = true
+}
+
+function trackOutsidePointerUp(event: PointerEvent) {
+  if (outsidePointer?.id !== event.pointerId) return
+  if (outsidePointer.dragged) {
+    const guard = dragClickGuard = { x: event.clientX, y: event.clientY, time: event.timeStamp }
+    window.clearTimeout(dragClickGuardTimer)
+    dragClickGuardTimer = window.setTimeout(() => {
+      if (dragClickGuard === guard) dragClickGuard = undefined
+    }, 300)
+  }
+  outsidePointer = undefined
+}
+
+function clearOutsidePointer(event: PointerEvent) {
+  if (outsidePointer?.id === event.pointerId) outsidePointer = undefined
 }
 
 function selectTab(index: number) {
@@ -116,8 +154,21 @@ function handleTabKeydown(event: KeyboardEvent) {
   void focusActiveTab()
 }
 
-onMounted(() => document.addEventListener('click', closeOutside, true))
-onUnmounted(() => document.removeEventListener('click', closeOutside, true))
+onMounted(() => {
+  document.addEventListener('pointerdown', trackOutsidePointerDown, true)
+  document.addEventListener('pointermove', trackOutsidePointerMove, true)
+  document.addEventListener('pointerup', trackOutsidePointerUp, true)
+  document.addEventListener('pointercancel', clearOutsidePointer, true)
+  document.addEventListener('click', closeOutside, true)
+})
+onUnmounted(() => {
+  document.removeEventListener('pointerdown', trackOutsidePointerDown, true)
+  document.removeEventListener('pointermove', trackOutsidePointerMove, true)
+  document.removeEventListener('pointerup', trackOutsidePointerUp, true)
+  document.removeEventListener('pointercancel', clearOutsidePointer, true)
+  document.removeEventListener('click', closeOutside, true)
+  window.clearTimeout(dragClickGuardTimer)
+})
 </script>
 
 <template>
