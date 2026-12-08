@@ -485,6 +485,7 @@
 .workspace button.topic-add-note:hover, .workspace button.topic-add-note:focus-visible { --ring-color: var(--success); }
 .workspace button.node-delete-action, .workspace button.note-completion-action { --ring-color: var(--border); border-color: transparent !important; }
 .workspace button.node-delete-action:hover { --ring-color: #c85c67; }
+.workspace button.topic-rename-action:hover, .workspace button.topic-rename-action:focus-visible { color: var(--accent); --ring-color: var(--accent); }
 .workspace button.note-completion-action:hover, .workspace button.note-completion-action[aria-pressed="true"] { --ring-color: var(--success); }
 .workspace button.note-link-action { --ring-color: currentColor; border-color: transparent !important; }
 .topic-link-success-ring { --ring-color: var(--success); border-color: transparent; }
@@ -546,7 +547,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 @media (hover: hover) { .workspace .vue-flow__node:hover { z-index: 10 !important; } }
 .graph-controls {
   position: absolute; z-index: 7; left: 50%; bottom: calc(var(--app-safe-bottom) + 12px); transform: translateX(-50%);
-  display: grid; justify-items: center; gap: 6px; width: max-content; max-width: calc(100% - 16px);
+  display: grid; justify-items: center; gap: 12px; width: max-content; max-width: calc(100% - 16px);
   pointer-events: none;
 }
 .graph-zoom-control {
@@ -570,6 +571,9 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   display: flex; align-items: center; justify-content: center; gap: 8px; pointer-events: auto;
 }
 .graph-actions .fit-button { height: 42px; min-width: 108px; white-space: nowrap; }
+.graph-actions > .gather-hint { flex: 0 0 108px; }
+.graph-actions .gather-hint .gather-button { width: 100%; min-width: 0; }
+.graph-actions .gather-hint .note-hint-popup { top: auto; bottom: calc(100% + 8px); }
 .cleanup-action { position: relative; display: flex; width: 108px; flex-shrink: 0; }
 .cleanup-action .cleanup-button { width: 100%; min-width: 0; }
 .cleanup-action .cleanup-button:disabled { pointer-events: none; }
@@ -808,6 +812,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   .graph-zoom-control { width: min(270px, 100%); opacity: .42; }
   .graph-actions { width: 100%; gap: 5px; }
   .graph-actions .fit-button, .graph-actions .create-menu-wrap, .graph-actions .cleanup-action { flex: 1 1 0; min-width: 0; }
+  .graph-actions > .gather-hint { flex: 1 1 0; min-width: 0; }
   .graph-actions .fit-button { padding-inline: 5px; font-size: 12px; }
 }
 @media (hover: none) {
@@ -839,7 +844,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
     position: absolute; left: 0; bottom: 0; transform: none;
     box-sizing: border-box; width: 100%; max-width: 100%;
     padding: 3px calc(var(--app-safe-right) + 12px) calc(var(--app-safe-bottom) + 6px) calc(var(--app-safe-left) + 12px);
-    gap: 3px; background: transparent;
+    gap: 9px; background: transparent;
   }
   .graph-actions { width: min(100%, 520px); gap: 5px; }
   .graph-actions .fit-button, .graph-actions .create-menu-wrap, .graph-actions .cleanup-action { flex: 1 1 0; min-width: 0; }

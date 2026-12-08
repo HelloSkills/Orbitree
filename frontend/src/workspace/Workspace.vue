@@ -14,6 +14,7 @@ import LinkAnimation from './LinkAnimation.vue'
 import BlackHole from './BlackHole.vue'
 import OrbitDock from './OrbitDock.vue'
 import CompletionMark from './CompletionMark.vue'
+import NoteHint from './NoteHint.vue'
 import SmoothRing from './SmoothRing.vue'
 import { normalizeOrbitSlots, placeInOrbit, type OrbitItem } from './orbit'
 import TreeNoteRow from './TreeNoteRow.vue'
@@ -2113,9 +2114,11 @@ function toggleDesktop(panel: 'tree') {
             <div v-if="!wormholeOpen" class="create-menu-wrap">
               <button class="fit-button create-trigger" type="button" @click="beginCreateNote()">+ Создать</button>
             </div>
-            <button v-if="shownTopics.length || shownStandaloneNotes.length" class="fit-button gather-button" :disabled="gathering || branchAnimating" @click="gatherTopics" aria-label="Собрать темы">
-              {{ gathering ? 'Собираем…' : 'Собрать' }}
-            </button>
+            <NoteHint v-if="shownTopics.length || shownStandaloneNotes.length" class="gather-hint" text="Собирает группы и заметки с учётом их приоритета и очерёдности.">
+              <button class="fit-button gather-button" :disabled="gathering || branchAnimating" @click="gatherTopics" aria-label="Собрать темы">
+                {{ gathering ? 'Собираем…' : 'Собрать' }}
+              </button>
+            </NoteHint>
             <div v-if="!wormholeOpen && (shownTopics.length || shownStandaloneNotes.length)" class="cleanup-action"
               :tabindex="!clearableTopics.length && !clearableStandaloneNotes.length ? 0 : undefined"
               :aria-describedby="!clearableTopics.length && !clearableStandaloneNotes.length ? 'cleanup-tooltip' : undefined">
