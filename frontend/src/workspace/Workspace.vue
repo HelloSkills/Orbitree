@@ -146,8 +146,10 @@ const cleanupDissolvingIds = ref(new Set<string>())
 let pasteShortcutExpiresAt = 0
 const selectedTopicId = ref('')
 const renamingTopicId = ref('')
-const topicRenameSurface = ref<'tree' | 'detail'>('tree')
+const topicRenameSurface = ref<'tree' | 'detail' | 'graph'>('tree')
 const topicTitleDraft = ref('')
+const topicRenameScreen = ref<XYPosition>({ x: 12, y: 12 })
+const graphRenameForm = ref<HTMLFormElement>()
 const draft = ref<{ kind: 'topic' | 'note'; topicId?: string; title: string; screen: XYPosition; position: XYPosition }>()
 const draftImage = ref<string>()
 let pendingTopicPointer: { id: string; pointerId: number; x: number; y: number } | undefined
@@ -1042,17 +1044,43 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
   }
 }
 
-function startRenameTopic(topic: DemoTopic, surface: 'tree' | 'detail' = 'tree') {
+function startRenameTopic(topic: DemoTopic, surface: 'tree' | 'detail' | 'graph' = 'tree') {
   if (wormholeOpen.value) return
   renamingTopicId.value = topic.id
   topicRenameSurface.value = surface
   topicTitleDraft.value = topic.title
   void nextTick(() => {
-    const selector = surface === 'tree' ? '.tree-topic-rename-input' : '.detail-topic-rename-input'
+    if (surface === 'graph') positionGraphRename()
+    const selector = surface === 'tree' ? '.tree-topic-rename-input' : surface === 'graph' ? '.graph-rename-topic-input' : '.detail-topic-rename-input'
     const input = document.querySelector<HTMLInputElement>(selector)
     input?.focus()
     input?.select()
   })
+}
+
+function positionGraphRename() {
+  if (!renamingTopicId.value || topicRenameSurface.value !== 'graph') return
+  const graphBox = graphElement.value?.getBoundingClientRect()
+  const topicBox = graphCardElement(renamingTopicId.value)?.getBoundingClientRect()
+  if (!graphBox || !topicBox) return
+  const formHeight = graphRenameForm.value?.offsetHeight ?? 100
+  const visual = window.visualViewport
+  const width = Math.min(290, (isMobileDraft() ? visual?.width ?? window.innerWidth : graphBox.width) - 24)
+  if (isMobileDraft()) {
+    const topLimit = Math.max(12, graphBox.top + 12)
+    const bottomLimit = (visual ? visual.offsetTop + visual.height : window.innerHeight) - formHeight - 12
+    let top = topicBox.top - formHeight - 12
+    if (top < topLimit) top = topicBox.bottom + 12
+    topicRenameScreen.value = {
+      x: Math.max(12, ((visual?.width ?? window.innerWidth) - width) / 2),
+      y: Math.max(topLimit, Math.min(top, bottomLimit)),
+    }
+    return
+  }
+  topicRenameScreen.value = {
+    x: Math.max(12, Math.min(topicBox.right - graphBox.left + 12, graphBox.width - width - 12)),
+    y: Math.max(12, Math.min(topicBox.top - graphBox.top + topicBox.height / 2 - formHeight / 2, graphBox.height - formHeight - 12)),
+  }
 }
 
 function saveTopicRename(topic: DemoTopic) {
@@ -1566,6 +1594,8 @@ window.addEventListener('paste', handlePaste)
 onMounted(() => {
   window.addEventListener('resize', updateDraftViewport)
   window.visualViewport?.addEventListener('resize', updateDraftViewport)
+  window.addEventListener('resize', positionGraphRename)
+  window.visualViewport?.addEventListener('resize', positionGraphRename)
   window.addEventListener('blur', finishCameraMove)
   window.addEventListener('pointermove', updateNoteLinkDrag, true)
   window.addEventListener('pointerup', handleGraphPointerUp, true)
@@ -1574,6 +1604,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('resize', updateDraftViewport)
   window.visualViewport?.removeEventListener('resize', updateDraftViewport)
+  window.removeEventListener('resize', positionGraphRename)
+  window.visualViewport?.removeEventListener('resize', positionGraphRename)
   window.removeEventListener('blur', finishCameraMove)
   window.removeEventListener('keydown', handleKeyboard, true)
   window.removeEventListener('pointerdown', handleDraftOutsidePointer, true)
@@ -1919,6 +1951,12 @@ function toggleDesktop(panel: 'tree') {
                 <span v-if="recentlyLinkedTopicId === data.id" class="topic-link-success-ring" aria-hidden="true"><SmoothRing :diameter="130" :thickness="2" /></span>
               </button>
               <div class="topic-node-actions">
+                <button v-if="!wormholeOpen" type="button" class="node-delete-action topic-rename-action nodrag nopan"
+                  :aria-label="`Переименовать группу ${data.title}`" title="Переименовать группу"
+                  @pointerdown.stop @mousedown.stop @click.stop="startRenameTopic(data, 'graph')">
+                  <SmoothRing :diameter="28" />
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4 11.5-11.5Z" /></svg>
+                </button>
                 <button v-if="!wormholeOpen" type="button" class="node-delete-action topic-delete-action nodrag nopan"
                   :aria-label="`Удалить группу ${data.title}`" title="Удалить группу"
                   @pointerdown.stop @mousedown.stop @click.stop="removeTopic(data)">
@@ -2015,6 +2053,15 @@ function toggleDesktop(panel: 'tree') {
             <span class="draft-help-row">{{ draft?.kind === 'note' ? (draftImage ? 'Enter — создать заметку · Esc — отменить' : 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить') : 'Enter — создать группу · Esc — отменить' }}</span>
             <span v-if="!draft?.topicId && !isMobileDraft()" class="draft-help-row">←/→ выбрать тип</span>
           </span>
+        </form>
+        <form v-if="renamingTopicId && topicRenameSurface === 'graph'" ref="graphRenameForm" class="graph-rename-topic" :style="{ left: `${topicRenameScreen.x}px`, top: `${topicRenameScreen.y}px` }"
+          @pointerdown.stop @mousedown.stop @dblclick.stop @submit.prevent="saveTopicRename(topics.find(topic => topic.id === renamingTopicId)!)">
+          <input v-model="topicTitleDraft" class="graph-rename-topic-input" :aria-label="`Новое название группы ${topics.find(topic => topic.id === renamingTopicId)?.title ?? ''}`"
+            maxlength="180" required @keydown.enter.stop.prevent="saveTopicRename(topics.find(topic => topic.id === renamingTopicId)!)"
+            @keydown.esc.stop.prevent="cancelTopicRename" @blur="saveTopicRename(topics.find(topic => topic.id === renamingTopicId)!)" placeholder="Название группы">
+          <button type="submit" class="draft-kind-option active graph-rename-submit" :disabled="!topicTitleDraft.trim()"
+            @pointerdown.prevent @mousedown.prevent>Переименовать группу</button>
+          <span>Enter — сохранить · Esc — отменить</span>
         </form>
         <div ref="graphControls" class="graph-controls">
           <div class="graph-zoom-control">
