@@ -579,7 +579,8 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   border-radius: 7px; background: var(--surface); color: var(--text); font: inherit;
 }
 .graph-create-draft span { color: var(--muted); font-size: 11px; }
-.graph-create-draft .draft-help { min-height: 0; overflow: visible; line-height: 16px; }
+.graph-create-draft .draft-help { height: 32px; overflow: auto; line-height: 16px; }
+.graph-create-draft .draft-help-row { display: block; }
 .graph-create-draft input:focus { border-color: var(--accent); outline: none; }
 .detail-input:focus, .detail-editor:focus { border-color: var(--accent); outline: none; }
 .detail-editor {

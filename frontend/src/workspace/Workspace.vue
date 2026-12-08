@@ -1269,6 +1269,13 @@ function setDraftKind(kind: 'topic' | 'note') {
   focusDraftTitle()
 }
 
+function activateDraftKind(kind: 'topic' | 'note') {
+  if (!draft.value) return
+  selectDraftKind(kind)
+  if (isMobileDraft() && draft.value.title.trim()) commitDraft()
+  else focusDraftTitle()
+}
+
 function beginCreateNote(topicId?: string, event?: MouseEvent) {
   if (topicId) selectedTopicId.value = topicId
   void beginCreate('note', topicId, event)
@@ -1999,11 +2006,14 @@ function toggleDesktop(panel: 'tree') {
           </div>
           <div v-if="!draft?.topicId" class="draft-kind-switch" role="group" aria-label="Что создать" @keydown="handleDraftKindKeydown">
             <button type="button" class="draft-kind-option" :class="{ active: draft?.kind === 'note' }"
-              :aria-pressed="draft?.kind === 'note'" @pointerdown.prevent @mousedown.prevent @click="setDraftKind('note')">Создать заметку</button>
+              :aria-pressed="draft?.kind === 'note'" @pointerdown.prevent @mousedown.prevent @click="activateDraftKind('note')">Создать заметку</button>
             <button type="button" class="draft-kind-option" :class="{ active: draft?.kind === 'topic' }"
-              :aria-pressed="draft?.kind === 'topic'" @pointerdown.prevent @mousedown.prevent @click="setDraftKind('topic')">Создать группу</button>
+              :aria-pressed="draft?.kind === 'topic'" @pointerdown.prevent @mousedown.prevent @click="activateDraftKind('topic')">Создать группу</button>
           </div>
-          <span class="draft-help">{{ draft?.kind === 'note' ? (draftImage ? 'Enter — создать заметку · Esc — отменить' : 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить') : 'Enter — создать группу · Esc — отменить' }}<template v-if="!draft?.topicId && !isMobileDraft()"> · ←/→ — выбрать тип</template></span>
+          <span class="draft-help">
+            <span class="draft-help-row">{{ draft?.kind === 'note' ? (draftImage ? 'Enter — создать заметку · Esc — отменить' : 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить') : 'Enter — создать группу · Esc — отменить' }}</span>
+            <span v-if="!draft?.topicId && !isMobileDraft()" class="draft-help-row">←/→ выбрать тип</span>
+          </span>
         </form>
         <div ref="graphControls" class="graph-controls">
           <div class="graph-zoom-control">
