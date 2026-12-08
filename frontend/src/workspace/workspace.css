@@ -51,10 +51,25 @@
 .workspace-actions button[aria-pressed="true"] { background: var(--active); border-color: var(--border); }
 .mobile-actions { display: none; }
 .workspace-grid { position: relative; display: flex; flex: 1; min-height: 0; }
+.desktop-corner-actions { position: absolute; z-index: 12; inset: 0; pointer-events: none; }
+.workspace .desktop-corner-button {
+  position: absolute; bottom: 24px; display: inline-flex; align-items: center; gap: 8px;
+  min-height: 40px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  border-radius: 10px; background: color-mix(in srgb, var(--surface) 72%, transparent); color: var(--text);
+  box-shadow: 0 6px 20px #0002; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  opacity: .72; pointer-events: auto; transition: opacity 160ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+.workspace .desktop-corner-button:hover, .workspace .desktop-corner-button:focus-visible { opacity: 1; border-color: var(--accent); background: color-mix(in srgb, var(--surface) 88%, transparent); }
+.workspace .desktop-corner-button[aria-pressed="true"] { opacity: .94; border-color: color-mix(in srgb, var(--accent) 70%, var(--border)); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+.workspace .desktop-corner-button:disabled { opacity: .42; cursor: not-allowed; }
+.desktop-corner-button svg { display: block; width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.tree-corner-button { left: 24px; }
+.archive-corner-button { right: 24px; }
 .workspace-drawer { --drawer-duration: 280ms; --drawer-edge-inset: 0px; position: absolute; z-index: 15; inset-block: 0; box-sizing: border-box; width: min(100%, calc(var(--drawer-width, var(--panel-width)) + var(--drawer-edge-inset))); padding: 16px; padding-bottom: calc(var(--app-safe-bottom) + 16px); background: var(--surface); box-shadow: 0 10px 28px #0005; overflow: auto; }
 .workspace-drawer-left { left: 0; --drawer-edge-inset: var(--app-safe-left); padding-left: calc(16px + var(--drawer-edge-inset)); border-right: 1px solid var(--border); transform: translateX(calc(-100% - 12px)); }
 .workspace-drawer-right { right: 0; --drawer-edge-inset: var(--app-safe-right); padding-right: calc(16px + var(--drawer-edge-inset)); border-left: 1px solid var(--border); --drawer-exit-offset: calc(100% + 12px); transform: translateX(var(--drawer-exit-offset)); }
 .workspace-drawer-enter-active, .workspace-drawer-leave-active { transition: transform var(--drawer-duration) cubic-bezier(.22,.75,.25,1); }
+.workspace-drawer-enter-active .delete-all-button { pointer-events: none; }
 .workspace-drawer-enter-from.workspace-drawer-left, .workspace-drawer-leave-to.workspace-drawer-left { transform: translateX(calc(-100% - 12px)); }
 .workspace-drawer-enter-from.workspace-drawer-right, .workspace-drawer-leave-to.workspace-drawer-right { transform: translateX(var(--drawer-exit-offset)); }
 .workspace-drawer-enter-to, .workspace-drawer-leave-from { transform: translateX(0); }
@@ -78,7 +93,7 @@
 @supports not selector(::-webkit-scrollbar) {
   :is(.workspace-tree-content, .detail-panel-content, .detail-editor) { scrollbar-width: thin; scrollbar-color: var(--tree-scroll-thumb) transparent; }
 }
-.tree-panel-footer { flex: 0 0 auto; display: flex; justify-content: center; padding-top: 10px; }
+.tree-panel-footer { flex: 0 0 auto; display: flex; justify-content: flex-end; padding: 10px 12px 0 0; }
 .tree-panel-footer .delete-all-button { width: 108px; min-width: 108px; height: 34px; min-height: 34px; flex: 0 0 auto; padding: 4px 8px; font-size: 12px; white-space: nowrap; }
 .workspace-detail { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .detail-panel-content { display: flex; flex-direction: column; gap: 20px; flex: 1 1 auto; min-height: 0; padding-inline-end: 12px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
@@ -353,12 +368,38 @@
 .workspace .vue-flow__node .topic-delete-action:focus-visible,
 .workspace .vue-flow__node:hover .topic-rename-action,
 .workspace .vue-flow__node .topic-rename-action:focus-visible { opacity: 1; pointer-events: auto; }
+.workspace button.archive-restore-action {
+  left: 50%; right: auto; top: -14px; bottom: auto; transform: translateX(-50%);
+  border-color: transparent; background: var(--surface); color: var(--success); opacity: .94; pointer-events: auto;
+  --ring-color: var(--success);
+}
+.workspace button.note-archive-restore-action { top: -14px; }
 .workspace-graph .vue-flow__node.dragging .topic-add-note,
 .workspace-graph .vue-flow__node.dragging .topic-delete-action,
 .workspace-graph .vue-flow__node.dragging .topic-rename-action { transition: none; }
 .workspace .note-node-shell:hover .note-delete-action,
 .workspace .note-node-shell .note-delete-action:focus-visible { opacity: 1; pointer-events: auto; }
 .workspace button.node-delete-action:hover { border-color: #c85c67; color: #c85c67; }
+.workspace button.archive-restore-action:hover, .workspace button.archive-restore-action:focus-visible {
+  border-color: var(--accent); color: var(--accent); --ring-color: var(--accent);
+}
+.archive-restoring { pointer-events: none; }
+.archive-restoring .topic-node, .archive-restoring .note-node {
+  animation: archive-restore-card 360ms cubic-bezier(.22,.75,.25,1) both;
+}
+.archive-restoring .archive-restore-action {
+  animation: archive-restore-icon 360ms cubic-bezier(.22,.75,.25,1) both;
+}
+@keyframes archive-restore-card {
+  0% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+  24% { opacity: 1; transform: translateY(-3px) scale(1.035); filter: blur(0); }
+  100% { opacity: 0; transform: translateY(-22px) scale(.72); filter: blur(1.5px); }
+}
+@keyframes archive-restore-icon {
+  0% { opacity: .94; transform: translateX(-50%) scale(1); }
+  28% { opacity: 1; transform: translateX(-50%) scale(1.08); }
+  100% { opacity: 0; transform: translateX(-50%) translateY(-20px) scale(.65); }
+}
 .tree-completion { color: var(--success); animation: topic-check-in 260ms ease 760ms both; }
 @keyframes topic-ring-trace { to { stroke-dashoffset: 0; } }
 @keyframes topic-ring-fade { to { opacity: 0; } }
@@ -664,7 +705,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   .graph-rename-topic {
     position: fixed; z-index: 23; width: min(290px, calc(var(--app-content-width) - 24px));
   }
-  .desktop-actions { display: none; }
+  .desktop-corner-actions { display: none; }
   .mobile-actions { display: flex; }
   .workspace-drawer { --drawer-width: min(340px, calc(100vw - 48px)); }
   .workspace-actions button, .fit-button, .complete-button { min-height: 40px; }

@@ -53,5 +53,17 @@ export function useWormhole(userId?: number) {
     }
   }
 
-  return { visibleTopics, archivedTopics, visibleStandaloneNotes, archivedStandaloneNotes, archivedCount, archiveCompleted, forgetArchivedItems, storedLocally }
+  function restoreArchivedItems(ids: ReadonlySet<string>) {
+    const next = new Set([...archived.value].filter(id => !ids.has(id)))
+    if (next.size === archived.value.size) return
+    archived.value = next
+    try {
+      localStorage.setItem(key, JSON.stringify([...next]))
+      storedLocally.value = true
+    } catch {
+      storedLocally.value = false
+    }
+  }
+
+  return { visibleTopics, archivedTopics, visibleStandaloneNotes, archivedStandaloneNotes, archivedCount, archiveCompleted, forgetArchivedItems, restoreArchivedItems, storedLocally }
 }

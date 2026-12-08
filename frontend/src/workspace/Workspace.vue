@@ -35,7 +35,7 @@ import './graph-palettes.css'
 
 const props = defineProps<{ userId?: number; userName?: string; initData?: string }>()
 const workspaceGrid = ref<HTMLDivElement | null>(null)
-const { visibleTopics, archivedTopics, visibleStandaloneNotes, archivedStandaloneNotes, archivedCount, archiveCompleted, forgetArchivedItems, storedLocally } = useWormhole(props.userId)
+const { visibleTopics, archivedTopics, visibleStandaloneNotes, archivedStandaloneNotes, archivedCount, archiveCompleted, forgetArchivedItems, restoreArchivedItems, storedLocally } = useWormhole(props.userId)
 const {
   palette, background, error, chainAnimation, edgeSpeed, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed, breathing, breathingStrength,
   magneticField, infiniteCanvas, setInfiniteCanvas, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
@@ -143,6 +143,8 @@ const cleanupMode = ref<'archive' | 'delete' | 'purge-archive'>('archive')
 const deleteAllDialog = ref<HTMLDialogElement>()
 const deleteScope = ref<'board' | 'archive'>('board')
 const cleanupDissolvingIds = ref(new Set<string>())
+const restoringArchivedIds = ref(new Set<string>())
+const archiveRestoreTimers = new Map<string, number>()
 let pasteShortcutExpiresAt = 0
 const selectedTopicId = ref('')
 const renamingTopicId = ref('')
@@ -1613,6 +1615,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('pointermove', updateNoteLinkDrag, true)
   window.removeEventListener('pointerup', handleGraphPointerUp, true)
   window.removeEventListener('pointercancel', cancelNoteLinkDrag, true)
+  archiveRestoreTimers.forEach(timer => window.clearTimeout(timer))
+  archiveRestoreTimers.clear()
   pendingNotePointer = undefined
   noteLinkDrag.value = undefined
   if (linkFlashTimer) clearTimeout(linkFlashTimer)
@@ -1719,6 +1723,23 @@ function toggleNoteComplete(id: string) {
   else completed.add(id)
 }
 
+function restoreArchivedItem(id: string) {
+  if (!wormholeOpen.value || restoringArchivedIds.value.has(id)) return
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    restoreArchivedItems(new Set([id]))
+    return
+  }
+  restoringArchivedIds.value = new Set([...restoringArchivedIds.value, id])
+  const timer = window.setTimeout(() => {
+    archiveRestoreTimers.delete(id)
+    restoreArchivedItems(new Set([id]))
+    const remaining = new Set(restoringArchivedIds.value)
+    remaining.delete(id)
+    restoringArchivedIds.value = remaining
+  }, 360)
+  archiveRestoreTimers.set(id, timer)
+}
+
 function toggleComplete() {
   if (activeNote.value) toggleNoteComplete(activeNote.value.id)
 }
@@ -1787,17 +1808,12 @@ function toggleDesktop(panel: 'tree') {
     <div class="workspace-bar">
       <div class="workspace-brand"><span class="brand-name">Orbitree</span><span v-if="wormholeOpen || userName" class="workspace-demo">{{ wormholeOpen ? 'Архив' : `@${userName}` }}</span></div>
       <div class="workspace-tools">
-      <div class="workspace-actions">
+      <div class="workspace-actions mobile-actions">
         <button type="button" class="wormhole-tab" :aria-pressed="wormholeOpen"
           :disabled="blackHoleActive || (!wormholeOpen && archivedCount === 0)" @click="toggleWormhole">
           <span>{{ wormholeOpen ? 'К графу' : 'Архив' }}</span>
           <span v-if="!wormholeOpen && archivedCount" class="wormhole-tab-count">{{ archivedCount }}</span>
         </button>
-      </div>
-      <div class="workspace-actions desktop-actions">
-        <button class="panel-trigger" :aria-pressed="treeVisible" @click="toggleDesktop('tree')">Дерево</button>
-      </div>
-      <div class="workspace-actions mobile-actions">
         <button class="mobile-panel-trigger" :aria-pressed="mobilePanel === 'tree'" @click="togglePanel('tree')">Дерево</button>
       </div>
       <AppearanceDrawer :target="workspaceGrid" :error="error"
@@ -1816,6 +1832,19 @@ function toggleDesktop(panel: 'tree') {
     </div>
 
     <div ref="workspaceGrid" class="workspace-grid" @pointerdown.capture="handleWorkspaceGridPointer" @click.capture="handleWorkspaceGridClickCapture">
+      <nav class="desktop-corner-actions" aria-label="Навигация по рабочей области">
+        <button class="desktop-corner-button tree-corner-button" :aria-pressed="treeVisible" @click="toggleDesktop('tree')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="6" cy="19" r="2"/><path d="M8 5h3a3 3 0 0 1 3 3v1a3 3 0 0 0 3 3M8 19h3a3 3 0 0 0 3-3v-1a3 3 0 0 1 3-3"/></svg>
+          <span>Дерево</span>
+        </button>
+        <button type="button" class="desktop-corner-button archive-corner-button" :aria-pressed="wormholeOpen"
+          :disabled="blackHoleActive || (!wormholeOpen && archivedCount === 0)" @click="toggleWormhole">
+          <svg v-if="!wormholeOpen" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v4H3zM5 9v10h14V9M9 13h6"/></svg>
+          <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+          <span>{{ wormholeOpen ? 'К графу' : 'Архив' }}</span>
+          <span v-if="!wormholeOpen && archivedCount" class="wormhole-tab-count">{{ archivedCount }}</span>
+        </button>
+      </nav>
       <DrawerPanel :open="isMobileWorkspace() ? mobilePanel === 'tree' : treeVisible" side="left" class="workspace-tree">
         <div class="workspace-tree-content">
         <div class="tree-panel-heading">
@@ -1924,7 +1953,7 @@ function toggleDesktop(panel: 'tree') {
             :unlinking="fadingEdgeNoteIds" :palette="palette" :background="shownBackground" />
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />
-            <div class="topic-node-shell" :class="{ 'orbit-transfer-hidden': orbitTransferIds.includes(data.id), 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
+            <div class="topic-node-shell" :class="{ 'orbit-transfer-hidden': orbitTransferIds.includes(data.id), 'cleanup-dissolving': cleanupDissolvingIds.has(data.id), 'archive-restoring': restoringArchivedIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
               <button class="topic-node" :class="{ 'topic-completed': completedTopics.has(data.id), 'topic-selected': selectedTopicId === data.id, 'link-drop-target': noteLinkDrag?.targetId === data.id, 'linked-flash': recentlyLinkedTopicId === data.id }"
                 :data-topic-id="data.id" :aria-expanded="expanded.has(data.id)" @click.stop.prevent @dblclick.stop.prevent
                 @keydown.enter.prevent.stop="toggleTopicFromKeyboard(data.id)" @keydown.space.prevent.stop="toggleTopicFromKeyboard(data.id)">
@@ -1945,6 +1974,12 @@ function toggleDesktop(panel: 'tree') {
                 <span v-if="recentlyLinkedTopicId === data.id" class="topic-link-success-ring" aria-hidden="true"><SmoothRing :diameter="130" :thickness="2" /></span>
               </button>
               <div class="topic-node-actions">
+                <button v-if="wormholeOpen" type="button" class="node-delete-action archive-restore-action nodrag nopan"
+                  :aria-label="`Вернуть группу ${data.title} на стол`" title="Вернуть группу на стол"
+                  @pointerdown.stop @mousedown.stop @click.stop.prevent="restoreArchivedItem(data.id)">
+                  <SmoothRing :diameter="28" />
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v6h16v-6M12 16V4m-5 5 5-5 5 5"/></svg>
+                </button>
                 <button v-if="!wormholeOpen" type="button" class="node-delete-action topic-rename-action nodrag nopan"
                   :aria-label="`Переименовать группу ${data.title}`" title="Переименовать группу"
                   @pointerdown.stop @mousedown.stop @click.stop="startRenameTopic(data, 'graph')">
@@ -1967,7 +2002,7 @@ function toggleDesktop(panel: 'tree') {
           </template>
           <template #node-note="{ data }">
             <Handle type="target" :position="Position.Left" class="graph-handle" />
-            <div class="note-node-shell" :class="{ 'orbit-transfer-hidden': orbitTransferIds.includes(data.id), 'link-source-active': noteLinkDrag?.noteId === data.id, 'link-drop-target': noteLinkDrag?.targetId === data.id, 'merging-into-topic': mergingTargetId === data.id, 'cleanup-dissolving': cleanupDissolvingIds.has(data.id) }" :data-merge-title="`${mergingGroupTitle}\n2 заметки`" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
+            <div class="note-node-shell" :class="{ 'orbit-transfer-hidden': orbitTransferIds.includes(data.id), 'link-source-active': noteLinkDrag?.noteId === data.id, 'link-drop-target': noteLinkDrag?.targetId === data.id, 'merging-into-topic': mergingTargetId === data.id, 'cleanup-dissolving': cleanupDissolvingIds.has(data.id), 'archive-restoring': restoringArchivedIds.has(data.id) }" :data-merge-title="`${mergingGroupTitle}\n2 заметки`" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
               <button class="note-node" :class="{ attachment: data.image, selected: activeNote?.id === data.id, completed: noteIsComplete(data.id) }"
                 :aria-pressed="activeNote?.id === data.id" @click="handleNoteClick(data, $event)" @dblclick.stop.prevent>
                 <span class="node-sheen" aria-hidden="true"></span>
@@ -1990,6 +2025,12 @@ function toggleDesktop(panel: 'tree') {
                 <CompletionMark />
               </button>
               <span v-else class="note-completion-badge" aria-label="Заметка завершена"><SmoothRing /><CompletionMark /></span>
+              <button v-if="wormholeOpen && standaloneIds.has(data.id)" type="button" class="node-delete-action archive-restore-action note-archive-restore-action nodrag nopan"
+                :aria-label="`Вернуть заметку ${data.title} на стол`" title="Вернуть заметку на стол"
+                @pointerdown.stop @mousedown.stop @click.stop.prevent="restoreArchivedItem(data.id)">
+                <SmoothRing :diameter="28" />
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v6h16v-6M12 16V4m-5 5 5-5 5 5"/></svg>
+              </button>
               <button v-if="!wormholeOpen && parentByNote.has(data.id)" type="button"
                 class="note-link-action note-unlink-action nodrag nopan" :aria-label="`Отсоединить заметку ${data.title} от группы`"
                 title="Отсоединить от группы" @pointerdown.stop.prevent @mousedown.stop.prevent
@@ -2085,6 +2126,7 @@ function toggleDesktop(panel: 'tree') {
               <span v-if="!clearableTopics.length && !clearableStandaloneNotes.length" id="cleanup-tooltip" class="cleanup-tooltip" role="tooltip">
                 <span>Очищаются группы, в которых завершены все заметки,</span>
                 <span>и завершённые заметки без группы.</span>
+                <span>Все очищенные элементы попадут в архив.</span>
               </span>
             </div>
             <button v-if="wormholeOpen && archivedCount" class="fit-button cleanup-button archive-cleanup-button" type="button"
