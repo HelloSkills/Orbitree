@@ -759,11 +759,11 @@ const { offset: breathingOffset, resetOffset: resetBreathingOffset } = useGraphB
       const reservedPosition = expansionReservations.value.get(node.id)
       const box = nodeBox(reservedPosition ? { ...current, position: reservedPosition } : current)
       const group = parentByNote.value.get(node.id)?.id ?? node.id
-      return { ...box, group, breathing: !closingNotes.has(node.id) && !orbitFlightVisual.value[node.id]
+      return { ...box, group, breathing: !closingNotes.has(node.id) && !cleanupDissolvingIds.value.has(node.id) && !orbitFlightVisual.value[node.id]
         && (orbitDisabling.value || !orbitTransferIds.value.includes(node.id)) }
     })
   },
-  computed(() => cameraMoving.value || cleanupRunning.value),
+  cameraMoving,
 )
 
 function handleGraphPointer(event: PointerEvent) {
