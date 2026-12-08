@@ -2111,14 +2111,14 @@ function toggleDesktop(panel: 'tree') {
             </button>
           </div>
           <div class="graph-actions">
-            <div v-if="!wormholeOpen" class="create-menu-wrap">
-              <button class="fit-button create-trigger" type="button" @click="beginCreateNote()">+ Создать</button>
-            </div>
             <NoteHint v-if="shownTopics.length || shownStandaloneNotes.length" class="gather-hint" text="Собирает группы и заметки с учётом их приоритета и очерёдности.">
               <button class="fit-button gather-button" :disabled="gathering || branchAnimating" @click="gatherTopics" aria-label="Собрать темы">
                 {{ gathering ? 'Собираем…' : 'Собрать' }}
               </button>
             </NoteHint>
+            <div v-if="!wormholeOpen" class="create-menu-wrap">
+              <button class="fit-button create-trigger" type="button" @click="beginCreateNote()">+ Создать</button>
+            </div>
             <div v-if="!wormholeOpen && (shownTopics.length || shownStandaloneNotes.length)" class="cleanup-action"
               :tabindex="!clearableTopics.length && !clearableStandaloneNotes.length ? 0 : undefined"
               :aria-describedby="!clearableTopics.length && !clearableStandaloneNotes.length ? 'cleanup-tooltip' : undefined">
