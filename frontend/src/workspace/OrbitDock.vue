@@ -24,7 +24,9 @@ const active = computed(() => Boolean(drag.value?.moved) || (props.graphDragging
 const ghost = computed(() => props.items.find(item => item?.id === drag.value?.id))
 const attraction = computed(() => {
   const slot = hover.value
-  const movingId = drag.value?.moved ? drag.value.id : props.graphDragging ? props.graphDragId : undefined
+  // The gravitational field is an attachment cue from the canvas only.
+  // Reordering objects that are already pinned inside the orbit uses swap feedback alone.
+  const movingId = props.graphDragging ? props.graphDragId : undefined
   const pointer = dragPoint.value
   if (slot === null || !movingId || !pointer || props.items[slot]?.id === movingId) return null
   const graphNode = Array.from(document.querySelectorAll<HTMLElement>('.vue-flow__node[data-id]'))
