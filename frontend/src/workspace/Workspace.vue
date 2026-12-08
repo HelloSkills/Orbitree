@@ -1239,7 +1239,7 @@ function updateDraftTitle(event: Event) {
   if (draft.value) draft.value.title = (event.target as HTMLInputElement).value
 }
 
-function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: MouseEvent) {
+async function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: MouseEvent) {
   if (wormholeOpen.value || cleanupRunning.value) return
   clearTimeout(reframeTimer)
   cancelGather()
@@ -1249,17 +1249,25 @@ function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: MouseEven
   mobilePanel.value = 'graph'
   const point = screenPoint(event)
   const graphBox = graphElement.value?.getBoundingClientRect()
-  const screen = {
-    x: Math.max(12, Math.min(point.x, (graphBox?.width ?? 440) - 270)),
-    y: Math.max(12, Math.min(point.y, (graphBox?.height ?? 360) - 100)),
-  }
-  draft.value = { kind, topicId, title: '', screen, position: flow.screenToFlowCoordinate({ x: point.x + (graphBox?.left ?? 0), y: point.y + (graphBox?.top ?? 0) }) }
+  draft.value = { kind, topicId, title: '', screen: point, position: flow.screenToFlowCoordinate({ x: point.x + (graphBox?.left ?? 0), y: point.y + (graphBox?.top ?? 0) }) }
   if (isMobileDraft()) {
     positionMobileDraft()
     updateDraftViewport()
-  } else if (draftForm.value) {
-    draftForm.value.style.left = `${screen.x}px`
-    draftForm.value.style.top = `${screen.y}px`
+  } else {
+    await nextTick()
+    const form = draftForm.value
+    if (form && draft.value) {
+      const width = form.offsetWidth
+      const height = form.offsetHeight
+      const graphWidth = graphBox?.width ?? 440
+      const graphHeight = graphBox?.height ?? 360
+      draft.value.screen = {
+        x: Math.max(width / 2 + 12, Math.min(point.x, graphWidth - width / 2 - 12)),
+        y: Math.max(height / 2 + 12, Math.min(point.y, graphHeight - height / 2 - 12)),
+      }
+      form.style.left = `${draft.value.screen.x}px`
+      form.style.top = `${draft.value.screen.y}px`
+    }
   }
   focusDraftTitle()
 }
@@ -2117,7 +2125,7 @@ function toggleDesktop(panel: 'tree') {
               </button>
             </NoteHint>
             <div v-if="!wormholeOpen" class="create-menu-wrap">
-              <button class="fit-button create-trigger" type="button" @click="beginCreateNote()">+ Создать</button>
+              <button class="fit-button create-trigger" type="button" aria-label="Создать" @click="beginCreateNote()">+</button>
             </div>
             <div v-if="!wormholeOpen && (shownTopics.length || shownStandaloneNotes.length)" class="cleanup-action"
               :tabindex="!clearableTopics.length && !clearableStandaloneNotes.length ? 0 : undefined"

@@ -48,6 +48,8 @@
   min-height: 42px; padding: 8px 12px; text-align: center;
   border: 1px solid var(--border); background: var(--surface); border-radius: 8px;
 }
+.workspace-actions button, .workspace .appearance-trigger, .workspace .desktop-corner-button,
+.workspace .graph-actions .fit-button { border-radius: 999px; }
 .workspace-actions button[aria-pressed="true"] { background: var(--active); border-color: var(--border); }
 .mobile-actions { display: none; }
 .workspace-grid { position: relative; display: flex; flex: 1; min-height: 0; }
@@ -55,7 +57,7 @@
 .workspace .desktop-corner-button {
   position: absolute; bottom: 24px; display: inline-flex; align-items: center; gap: 8px;
   min-height: 40px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
-  border-radius: 10px; background: color-mix(in srgb, var(--surface) 72%, transparent); color: var(--text);
+  border-radius: 999px; background: color-mix(in srgb, var(--surface) 72%, transparent); color: var(--text);
   box-shadow: 0 6px 20px #0002; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   opacity: .72; pointer-events: auto; transition: opacity 160ms ease, border-color 160ms ease, background-color 160ms ease;
 }
@@ -574,6 +576,21 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   display: flex; align-items: center; justify-content: center; gap: 8px; pointer-events: auto;
 }
 .graph-actions .fit-button { height: 42px; min-width: 108px; white-space: nowrap; }
+.graph-actions .create-trigger {
+  width: 48px; min-width: 48px; height: 48px; min-height: 48px; padding: 0;
+  position: relative; border-color: var(--accent); color: var(--accent); font-size: 0; line-height: 1;
+  transition: color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+.graph-actions .create-trigger::before, .graph-actions .create-trigger::after {
+  content: ''; position: absolute; left: 50%; top: 50%; border-radius: 2px; background: currentColor;
+  transform: translate(-50%, -50%);
+}
+.graph-actions .create-trigger::before { width: 14px; height: 2px; }
+.graph-actions .create-trigger::after { width: 2px; height: 14px; }
+.workspace .graph-actions .create-trigger:hover, .workspace .graph-actions .create-trigger:focus-visible {
+  border-color: var(--success); color: var(--success);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--success) 36%, transparent), 0 0 18px color-mix(in srgb, var(--success) 32%, transparent);
+}
 .graph-actions > .gather-hint { flex: 0 0 108px; }
 .graph-actions .gather-hint .gather-button { width: 100%; min-width: 0; }
 .graph-actions .gather-hint .note-hint-popup { top: auto; bottom: calc(100% + 8px); }
@@ -604,7 +621,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 .graph-create-draft {
   position: absolute; z-index: 20; display: grid; gap: 7px; width: 330px;
   padding: 12px; border: 1px solid var(--accent); border-radius: 11px;
-  background: var(--surface); box-shadow: 0 12px 32px #0008;
+  background: var(--surface); box-shadow: 0 12px 32px #0008; transform: translate(-50%, -50%);
 }
 .graph-rename-topic {
   position: absolute; z-index: 22; display: grid; gap: 6px; box-sizing: border-box; width: min(290px, calc(100% - 24px));
@@ -665,10 +682,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   box-sizing: border-box; border-radius: 10px; background: var(--active); color: var(--accent); font-size: 12px; line-height: 1;
 }
 .gather-button:disabled { cursor: default; opacity: 0.75; }
-.cleanup-button { border-color: color-mix(in srgb, var(--success) 65%, var(--border)); color: var(--success) !important; }
-.cleanup-button:not(:disabled):hover { box-shadow: 0 0 16px color-mix(in srgb, var(--success) 26%, transparent); }
 .cleanup-button:disabled { cursor: default; opacity: .42; }
-.archive-cleanup-button, .archive-cleanup-button:disabled { opacity: 1; box-shadow: 0 0 16px color-mix(in srgb, var(--success) 26%, transparent); }
 .graph-actions .cleanup-button { width: 108px; flex-shrink: 0; }
 .delete-all-button { border-color: color-mix(in srgb, var(--muted) 30%, var(--border)); color: var(--muted) !important; opacity: .36; box-shadow: none; transition: opacity 180ms ease; }
 .delete-all-button:not(:disabled):hover, .delete-all-button:not(:disabled):focus-visible {
@@ -820,6 +834,8 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   .graph-zoom-control { width: min(270px, 100%); opacity: .42; }
   .graph-actions { width: 100%; gap: 5px; }
   .graph-actions .fit-button, .graph-actions .create-menu-wrap, .graph-actions .cleanup-action { flex: 1 1 0; min-width: 0; }
+  .graph-actions .create-menu-wrap { flex: 0 0 44px; min-width: 44px; display: flex; justify-content: center; }
+  .graph-actions .create-trigger { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
   .graph-actions > .gather-hint { flex: 1 1 0; min-width: 0; }
   .graph-actions .fit-button { padding-inline: 5px; font-size: 12px; }
 }
@@ -843,7 +859,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   .workspace-demo { display: none; }
   .workspace-tools { flex-wrap: nowrap; gap: 4px; margin-inline-start: auto; }
   .workspace-actions { gap: 4px; }
-  .workspace-bar button { min-height: var(--mobile-toolbar-height); height: var(--mobile-toolbar-height); padding: 5px 7px; font-size: 13px; line-height: 18px; white-space: nowrap; border-radius: 6px; }
+  .workspace-bar button { min-height: var(--mobile-toolbar-height); height: var(--mobile-toolbar-height); padding: 5px 7px; font-size: 13px; line-height: 18px; white-space: nowrap; border-radius: 999px; }
   .workspace .panel-trigger, .workspace .mobile-panel-trigger { padding-inline: 7px; line-height: 18px; }
   .workspace-bar .wormhole-tab-count { min-width: 18px; height: 18px; font-size: 11px; padding-inline: 2px; }
   .workspace-graph { display: block; }
@@ -856,7 +872,9 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   }
   .graph-actions { width: min(100%, 520px); gap: 5px; }
   .graph-actions .fit-button, .graph-actions .create-menu-wrap, .graph-actions .cleanup-action { flex: 1 1 0; min-width: 0; }
-  .graph-actions .fit-button { width: 100%; height: 30px; min-height: 30px; padding: 3px 4px; font-size: 10px; line-height: 16px; border-radius: 6px; }
+  .graph-actions .create-menu-wrap { flex: 0 0 44px; min-width: 44px; display: flex; justify-content: center; }
+  .graph-actions .fit-button { width: 100%; height: 30px; min-height: 30px; padding: 3px 4px; font-size: 10px; line-height: 16px; border-radius: 999px; }
+  .graph-actions .create-trigger { width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 0; }
   .graph-zoom-control { grid-template-columns: 24px minmax(0, 1fr) 24px; }
   .graph-zoom-step { width: 24px; }
   .workspace-drawer { --drawer-width: min(340px, calc(var(--app-content-width) - 24px)); }
@@ -869,6 +887,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   .workspace-bar button { padding: 4px 6px; font-size: 12px; }
   .graph-controls { padding-inline: calc(var(--app-safe-left) + 22px) calc(var(--app-safe-right) + 22px); }
   .graph-actions .fit-button { height: 28px; min-height: 28px; padding: 2px 3px; font-size: 9.5px; }
+  .graph-actions .create-trigger { width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 0; }
 }
 
 @media (max-height: 500px) and (orientation: landscape) {
