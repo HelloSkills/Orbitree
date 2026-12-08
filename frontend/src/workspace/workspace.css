@@ -381,10 +381,13 @@
 .workspace .note-node-shell .note-delete-action:focus-visible { opacity: 1; pointer-events: auto; }
 .workspace button.node-delete-action:hover { border-color: #c85c67; color: #c85c67; }
 .workspace button.archive-restore-action:hover, .workspace button.archive-restore-action:focus-visible {
-  border-color: var(--accent); color: var(--accent); --ring-color: var(--accent);
+  border-color: var(--success); color: var(--success); --ring-color: var(--success);
 }
 .archive-restoring { pointer-events: none; }
 .archive-restoring .topic-node, .archive-restoring .note-node {
+  animation: archive-restore-card 360ms cubic-bezier(.22,.75,.25,1) both;
+}
+.archive-restoring .note-completion-badge {
   animation: archive-restore-card 360ms cubic-bezier(.22,.75,.25,1) both;
 }
 .archive-restoring .archive-restore-action {
@@ -661,7 +664,6 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   display: grid; place-items: center; flex: none; min-width: 20px; height: 20px; padding-inline: 3px;
   box-sizing: border-box; border-radius: 10px; background: var(--active); color: var(--accent); font-size: 12px; line-height: 1;
 }
-.gather-button { border-color: var(--accent); }
 .gather-button:disabled { cursor: default; opacity: 0.75; }
 .cleanup-button { border-color: color-mix(in srgb, var(--success) 65%, var(--border)); color: var(--success) !important; }
 .cleanup-button:not(:disabled):hover { box-shadow: 0 0 16px color-mix(in srgb, var(--success) 26%, transparent); }
@@ -801,6 +803,12 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 .workspace[data-wormhole="true"] .topic-completion-badge,
 .workspace[data-wormhole="true"] .note-completion-badge,
 .workspace[data-wormhole="true"] .tree-completion { animation: none; }
+.workspace[data-wormhole="true"] .archive-restoring .note-completion-badge {
+  animation: archive-restore-card 360ms cubic-bezier(.22,.75,.25,1) both;
+}
+.workspace button.archive-restore-action:hover, .workspace button.archive-restore-action:focus-visible {
+  color: var(--success); --ring-color: var(--success);
+}
 .background-swatch[data-background="plain"] { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--border); }
 
 @media (max-width: 540px) {
