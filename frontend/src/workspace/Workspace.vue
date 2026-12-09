@@ -2149,7 +2149,7 @@ function toggleDesktop(panel: 'tree') {
               <span v-if="!clearableTopics.length && !clearableStandaloneNotes.length" id="cleanup-tooltip" class="cleanup-tooltip" role="tooltip">
                 <span>Очищаются группы, в которых завершены все заметки,</span>
                 <span>и завершённые заметки без группы.</span>
-                <span>Все очищенные элементы попадут в архив.</span>
+                <span>Все очищенные элементы попадают в архив.</span>
               </span>
             </div>
             <button v-if="wormholeOpen && archivedCount" class="fit-button cleanup-button archive-cleanup-button" type="button"
