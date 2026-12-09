@@ -1758,6 +1758,15 @@ function togglePanel(panel: 'tree') {
   mobilePanel.value = mobilePanel.value === panel ? 'graph' : panel
 }
 
+function closeTreeFromSwipe() {
+  mobilePanel.value = 'graph'
+}
+
+function closeDetailFromSwipe() {
+  mobilePanel.value = 'graph'
+  detailVisible.value = false
+}
+
 function togglePanelPin() {
   treePinned.value = !treePinned.value
   if (!treePinned.value) return
@@ -1854,7 +1863,7 @@ function toggleDesktop(panel: 'tree') {
           <span v-if="!wormholeOpen && archivedCount" class="wormhole-tab-count">{{ archivedCount }}</span>
         </button>
       </nav>
-      <DrawerPanel :open="isMobileWorkspace() ? mobilePanel === 'tree' : treeVisible" side="left" class="workspace-tree">
+      <DrawerPanel :open="isMobileWorkspace() ? mobilePanel === 'tree' : treeVisible" side="left" class="workspace-tree" @swipe-close="closeTreeFromSwipe">
         <div class="workspace-tree-content">
         <div class="tree-panel-heading">
           <div class="panel-title">{{ wormholeOpen ? 'Завершённые группы' : 'Группы и заметки' }}</div>
@@ -2152,7 +2161,7 @@ function toggleDesktop(panel: 'tree') {
         </div>
       </div>
 
-      <DrawerPanel :open="Boolean(activeNote) && (isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible)" side="right" class="workspace-detail">
+      <DrawerPanel :open="Boolean(activeNote) && (isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible)" side="right" class="workspace-detail" @swipe-close="closeDetailFromSwipe">
         <template v-if="activeNote">
         <div class="detail-panel-content">
         <div v-if="activeTopic && renamingTopicId === activeTopic.id && topicRenameSurface === 'detail'" class="panel-title detail-topic-field">

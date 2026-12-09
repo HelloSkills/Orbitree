@@ -717,6 +717,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 .image-overlay { position: fixed; z-index: 30; inset: 0; box-sizing: border-box; display: grid; place-content: center; justify-items: center; gap: 12px; padding: calc(var(--app-safe-top) + 16px) calc(var(--app-safe-right) + 16px) calc(var(--app-safe-bottom) + 16px) calc(var(--app-safe-left) + 16px); background: #10101cee; }
 .image-overlay img { max-width: calc(var(--app-content-width) - 32px); max-height: max(0px, calc(var(--app-content-height) - 100px)); border-radius: 10px; }
 @media (max-width: 1020px), (pointer: coarse) {
+  .workspace-drawer { touch-action: pan-y pinch-zoom; }
   .graph-create-draft {
     position: fixed; z-index: 22;
     box-sizing: border-box; width: min(360px, calc(var(--app-content-width) - 24px));

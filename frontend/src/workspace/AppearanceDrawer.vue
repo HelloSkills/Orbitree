@@ -5,6 +5,7 @@ import NoteHint from './NoteHint.vue'
 import { linkAnimations, type LinkAnimationKind } from './linkAnimation'
 import { standardEdgeStrokes } from './standardEdgeStrokes'
 import { useAppearanceTabSwipe } from './useAppearanceTabSwipe'
+import { useDrawerSwipeClose } from './useDrawerSwipeClose'
 import { backgrounds, chainAnimations, palettes, type AppearanceBackground, type AppearancePalette, type ChainAnimation } from './useAppearance'
 
 defineProps<{
@@ -52,6 +53,7 @@ const panelTransition = ref<string>()
 const container = ref<HTMLDivElement>()
 const trigger = ref<HTMLButtonElement>()
 const drawer = ref<HTMLDivElement>()
+const dismissSwipe = useDrawerSwipeClose(drawer, 'right', close, () => open.value && activeTab.value === 0)
 let outsidePointer: { id: number; x: number; y: number; dragged: boolean } | undefined
 let dragClickGuard: { x: number; y: number; time: number } | undefined
 let dragClickGuardTimer = 0
@@ -71,6 +73,7 @@ async function focusActiveTab() {
 }
 
 function toggle() {
+  if (!open.value) dismissSwipe.reset()
   open.value = !open.value
   if (open.value) void focusActiveTab()
   else resetSwipe()
@@ -179,8 +182,13 @@ onUnmounted(() => {
     </button>
     <Teleport v-if="target" :to="target">
       <div class="appearance-drawer-viewport">
-        <Transition name="appearance-drawer-slide">
-          <div v-if="open" id="orbitree-appearance-drawer" ref="drawer" class="appearance-drawer" @keydown.esc.stop="close">
+        <Transition name="appearance-drawer-slide" @after-leave="dismissSwipe.reset">
+          <div v-if="open" id="orbitree-appearance-drawer" ref="drawer"
+            class="appearance-drawer" :class="{ 'appearance-swipe-dismissing': dismissSwipe.dismissing }"
+            :style="dismissSwipe.style()" @keydown.esc.stop="close"
+            @pointerdown.capture="dismissSwipe.listeners.pointerdown" @pointermove.capture="dismissSwipe.listeners.pointermove"
+            @pointerup.capture="dismissSwipe.listeners.pointerup" @pointercancel.capture="dismissSwipe.listeners.pointercancel"
+            @lostpointercapture.capture="dismissSwipe.listeners.lostpointercapture" @click.capture="dismissSwipe.preventSwipeClick">
             <div class="appearance-tabs" role="tablist" aria-label="Оформление" @keydown="handleTabKeydown">
               <button v-for="(tab, index) in tabs" :id="`appearance-tab-${tab.id}`" :key="tab.id" type="button"
                 class="appearance-tab" role="tab" :aria-selected="activeTab === index" :tabindex="activeTab === index ? 0 : -1"
@@ -503,6 +511,11 @@ onUnmounted(() => {
     --drawer-safe-left: var(--app-safe-left, 0px);
     width: 100%;
     border-left: 0;
+    touch-action: pan-y pinch-zoom;
+  }
+
+  .appearance-swipe-dismissing.appearance-drawer-slide-leave-to {
+    transform: translateX(100%);
   }
 
   .appearance-panels,
