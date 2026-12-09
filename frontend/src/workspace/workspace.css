@@ -833,7 +833,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   .appearance-short { display: inline; }
   .appearance-trigger > [aria-hidden="true"] { display: none; }
   .graph-controls { width: calc(100% - 14px); }
-  .graph-zoom-control { width: min(270px, 100%); opacity: .42; }
+  .graph-zoom-control { width: min(270px, 100%); opacity: .25; }
   .graph-actions { width: 100%; gap: 5px; }
   .graph-actions .fit-button, .graph-actions .create-menu-wrap, .graph-actions .cleanup-action { flex: 1 1 0; min-width: 0; }
   .graph-actions .create-menu-wrap { flex: 0 0 44px; min-width: 44px; display: flex; justify-content: center; }
@@ -842,7 +842,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   .graph-actions .fit-button { padding-inline: 5px; font-size: 12px; }
 }
 @media (hover: none) {
-  .graph-zoom-control { opacity: .42; }
+  .graph-zoom-control { opacity: .25; }
 }
 
 /* Touch controls float over the full canvas. Camera fitting reserves their
@@ -854,17 +854,17 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   .workspace textarea { font-size: 16px; }
   .workspace-bar {
     --mobile-toolbar-height: 36px;
-    flex-wrap: nowrap; gap: 6px; border-bottom: 0;
+    flex-wrap: nowrap; gap: 10px; border-bottom: 0;
     padding: calc(var(--app-safe-top) + 3px) calc(var(--app-safe-right) + 6px) 3px calc(var(--app-safe-left) + 6px);
   }
-  .workspace-brand { flex: 0 0 auto; align-self: center; align-items: center; height: var(--mobile-toolbar-height); font-size: 13px; line-height: 1; }
+  .workspace-brand { flex: 0 0 auto; align-self: center; align-items: center; height: var(--mobile-toolbar-height); font-size: 11px; line-height: 1; }
   .workspace-demo { display: none; }
   .workspace-tools { display: grid; flex: 1 1 auto; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; min-width: 0; margin-inline-start: 0; }
   .workspace-actions.mobile-actions { display: contents; }
   .workspace-tools > .mobile-actions > button, .workspace-tools > .appearance { width: 100%; min-width: 0; }
   .workspace-tools > .appearance .appearance-trigger { width: 100%; min-width: 0; padding-inline: 4px; }
   .workspace-actions { gap: 4px; }
-  .workspace-bar button { min-height: var(--mobile-toolbar-height); height: var(--mobile-toolbar-height); padding: 5px 7px; font-size: 13px; line-height: 18px; white-space: nowrap; border-radius: 999px; }
+  .workspace-bar button { min-height: var(--mobile-toolbar-height); height: var(--mobile-toolbar-height); padding: 5px 7px; font-size: 11px; line-height: 18px; white-space: nowrap; border-radius: 999px; }
   .workspace .panel-trigger, .workspace .mobile-panel-trigger { padding-inline: 7px; line-height: 18px; }
   .workspace-bar .wormhole-tab-count { min-width: 18px; height: 18px; font-size: 11px; padding-inline: 2px; }
   .workspace-graph { display: block; }
@@ -873,7 +873,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
     position: absolute; left: 0; bottom: 0; transform: none;
     box-sizing: border-box; width: 100%; max-width: 100%;
     padding: 3px calc(var(--app-safe-right) + 12px) calc(var(--app-safe-bottom) + 6px) calc(var(--app-safe-left) + 12px);
-    gap: 18px; background: transparent;
+    gap: 8px; background: transparent;
   }
   .graph-actions { width: auto; max-width: 100%; gap: 8px; }
   .graph-actions .fit-button, .graph-actions .create-menu-wrap, .graph-actions .cleanup-action { flex: 1 1 0; min-width: 0; }
@@ -890,7 +890,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 
 @media (max-width: 540px) and (orientation: portrait) {
   .workspace-bar { --mobile-toolbar-height: 34px; padding-top: calc(var(--app-safe-top) + 9px); padding-bottom: 5px; }
-  .workspace-bar button { padding: 4px 6px; font-size: 12px; }
+  .workspace-bar button { padding: 4px 6px; font-size: 11px; }
   .graph-controls { padding-inline: calc(var(--app-safe-left) + 22px) calc(var(--app-safe-right) + 22px); }
   .graph-actions .fit-button { height: 36px; min-height: 36px; padding: 3px 4px; font-size: 10px; line-height: 16px; }
   .graph-actions .create-trigger { width: 56px; min-width: 56px; height: 56px; min-height: 56px; padding: 0; font-size: 0; }
