@@ -1420,7 +1420,8 @@ function applyDelete(entry: DeletedEntry) {
 
 function removeTopic(topic: DemoTopic) {
   topic = topics.find(item => item.id === topic.id) ?? topic
-  if (!window.confirm(`Удалить группу «${topic.title}» вместе со всеми заметками?`)) return
+  const contents = topic.notes.length ? ' вместе со всеми заметками' : ''
+  if (!window.confirm(`Удалить группу «${topic.title}»${contents}?`)) return
   const index = topics.findIndex(item => item.id === topic.id)
   if (index < 0) return
   const entry: DeletedEntry = {
