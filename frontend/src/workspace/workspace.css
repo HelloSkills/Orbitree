@@ -884,6 +884,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   .graph-zoom-control { grid-template-columns: 24px minmax(0, 1fr) 24px; }
   .graph-zoom-step { width: 24px; }
   .workspace-drawer { --drawer-width: min(340px, calc(var(--app-content-width) - 24px)); }
+  .graph-actions .gather-hint .note-hint-popup { left: auto; right: 0; transform: none; max-width: calc(var(--app-content-width) - 16px); }
   .create-menu { box-sizing: border-box; max-width: calc(var(--app-content-width) - 16px); max-height: calc(var(--app-content-height) - 110px); overflow: auto; }
   .cleanup-tooltip { left: auto; right: 0; transform: none; max-width: calc(var(--app-content-width) - 16px); }
 }
