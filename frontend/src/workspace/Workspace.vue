@@ -41,7 +41,7 @@ const {
   palette, background, error, chainAnimation, edgeSpeed, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed, breathing, breathingStrength,
   magneticField, infiniteCanvas, setInfiniteCanvas, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
   setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled,
-  orbitEnabled, setOrbitEnabled,
+  orbitEnabled, setOrbitEnabled, tooltipsEnabled, setTooltipsEnabled,
 } = useAppearance()
 const edgeAnimationDuration = computed(() => {
   const slowDuration = 6
@@ -1823,7 +1823,7 @@ function toggleDesktop(panel: 'tree') {
 </script>
 
 <template>
-  <div class="workspace" :class="{ 'cleanup-running': cleanupRunning }" :data-mobile-panel="mobilePanel" :data-tree-open="treeVisible" :data-detail-open="detailVisible" :data-palette="palette" :data-wormhole="wormholeOpen">
+  <div class="workspace" :class="{ 'cleanup-running': cleanupRunning }" :data-mobile-panel="mobilePanel" :data-tree-open="treeVisible" :data-detail-open="detailVisible" :data-palette="palette" :data-wormhole="wormholeOpen" :data-tooltips-enabled="tooltipsEnabled">
     <Transition name="draft-dimming">
       <div v-if="draft" class="graph-create-dimming-overlay" aria-hidden="true"></div>
     </Transition>
@@ -1839,6 +1839,7 @@ function toggleDesktop(panel: 'tree') {
         <button class="mobile-panel-trigger" :aria-pressed="mobilePanel === 'tree'" @click="togglePanel('tree')">Дерево</button>
       </div>
       <AppearanceDrawer :target="workspaceGrid" :error="error"
+        :tooltips-enabled="tooltipsEnabled" @tooltips-enabled="setTooltipsEnabled"
         :orbit-enabled="orbitEnabled && !orbitDisabling" :orbit-available="orbitDesktop" @orbit-enabled="changeOrbitEnabled"
         :palette="palette" @palette="setPalette"
         :background="background" @background="setBackground" :graph-background="shownBackground"
@@ -1872,17 +1873,17 @@ function toggleDesktop(panel: 'tree') {
         <div class="tree-panel-heading">
           <div class="panel-title">{{ wormholeOpen ? 'Завершённые группы' : 'Группы и заметки' }}</div>
           <div class="tree-panel-actions" role="group" aria-label="Управление деревом">
-            <button type="button" title="Свернуть все группы" aria-label="Свернуть все группы"
+            <button type="button" v-app-tooltip="'Свернуть все группы'" aria-label="Свернуть все группы"
               :disabled="branchAnimating || allShownTopicsCollapsed" @click="setAllTopicsExpanded(false)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
             </button>
-            <button type="button" title="Открыть все группы" aria-label="Открыть все группы"
+            <button type="button" v-app-tooltip="'Открыть все группы'" aria-label="Открыть все группы"
               :disabled="branchAnimating || allShownTopicsExpanded" @click="setAllTopicsExpanded(true)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 14 5-5 5 5" /></svg>
             </button>
             <button type="button" class="tree-panel-pin" :aria-pressed="treePinned"
               :aria-label="treePinned ? 'Открепить дерево' : 'Закрепить дерево'"
-              :title="treePinned ? 'Открепить дерево' : 'Закрепить дерево'" @click.stop="togglePanelPin">
+              v-app-tooltip="treePinned ? 'Открепить дерево' : 'Закрепить дерево'" @click.stop="togglePanelPin">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v6l2 2v2H6v-2l2-2V3Z" /><path d="M12 13v8" /></svg>
             </button>
           </div>
@@ -1910,11 +1911,11 @@ function toggleDesktop(panel: 'tree') {
             <TreePin v-if="!wormholeOpen && renamingTopicId !== topic.id" :pinned="treeOrder.isPinned(topic.id)"
               :title="`группу ${topic.title}`" @toggle="treeOrder.togglePin(topic.id)" />
             <button v-if="!wormholeOpen && !(renamingTopicId === topic.id && topicRenameSurface === 'tree')" type="button" class="tree-rename-topic"
-              :aria-label="`Переименовать группу ${topic.title}`" title="Переименовать группу" @click="startRenameTopic(topic)">
+              :aria-label="`Переименовать группу ${topic.title}`" v-app-tooltip="'Переименовать группу'" @click="startRenameTopic(topic)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 4 4 4M4 20l4.5-1 11-11a2.12 2.12 0 0 0-3-3l-11 11L4 20Z" /></svg>
             </button>
             <button v-if="!wormholeOpen" type="button" class="tree-delete-topic"
-              :aria-label="`Удалить группу ${topic.title}`" title="Удалить группу"
+              :aria-label="`Удалить группу ${topic.title}`" v-app-tooltip="'Удалить группу'"
               @pointerdown.stop @mousedown.stop @click.stop="removeTopic(topic)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 13h11l1-13M9 7V4h6v3" /></svg>
             </button>
@@ -1997,19 +1998,19 @@ function toggleDesktop(panel: 'tree') {
               </button>
               <div class="topic-node-actions">
                 <button v-if="wormholeOpen" type="button" class="node-delete-action archive-restore-action nodrag nopan"
-                  :aria-label="`Вернуть группу ${data.title} на стол`" title="Вернуть группу на стол"
+                  :aria-label="`Вернуть группу ${data.title} на стол`" v-app-tooltip="'Вернуть группу на стол'"
                   @pointerdown.stop @mousedown.stop @click.stop.prevent="restoreArchivedItem(data.id)">
                   <SmoothRing :diameter="28" />
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v6h16v-6M12 16V4m-5 5 5-5 5 5"/></svg>
                 </button>
                 <button v-if="!wormholeOpen" type="button" class="node-delete-action topic-rename-action nodrag nopan"
-                  :aria-label="`Переименовать группу ${data.title}`" title="Переименовать группу"
+                  :aria-label="`Переименовать группу ${data.title}`" v-app-tooltip="'Переименовать группу'"
                   @pointerdown.stop @mousedown.stop @click.stop="startRenameTopic(data, 'graph')">
                   <SmoothRing :diameter="28" />
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4 11.5-11.5Z" /></svg>
                 </button>
                 <button v-if="!wormholeOpen" type="button" class="node-delete-action topic-delete-action nodrag nopan"
-                  :aria-label="`Удалить группу ${data.title}`" title="Удалить группу"
+                  :aria-label="`Удалить группу ${data.title}`" v-app-tooltip="'Удалить группу'"
                   @pointerdown.stop @mousedown.stop @click.stop="removeTopic(data)">
                 <SmoothRing :diameter="28" />
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 13h11l1-13M9 7V4h6v3" /></svg>
@@ -2048,33 +2049,33 @@ function toggleDesktop(panel: 'tree') {
               </button>
               <span v-else class="note-completion-badge" aria-label="Заметка завершена"><SmoothRing /><CompletionMark /></span>
               <button v-if="wormholeOpen && standaloneIds.has(data.id)" type="button" class="node-delete-action archive-restore-action note-archive-restore-action nodrag nopan"
-                :aria-label="`Вернуть заметку ${data.title} на стол`" title="Вернуть заметку на стол"
+                :aria-label="`Вернуть заметку ${data.title} на стол`" v-app-tooltip="'Вернуть заметку на стол'"
                 @pointerdown.stop @mousedown.stop @click.stop.prevent="restoreArchivedItem(data.id)">
                 <SmoothRing :diameter="28" />
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v6h16v-6M12 16V4m-5 5 5-5 5 5"/></svg>
               </button>
               <button v-if="!wormholeOpen && parentByNote.has(data.id)" type="button"
                 class="note-link-action note-unlink-action nodrag nopan" :aria-label="`Отсоединить заметку ${data.title} от группы`"
-                title="Отсоединить от группы" @pointerdown.stop.prevent @mousedown.stop.prevent
+                v-app-tooltip="'Отсоединить от группы'" @pointerdown.stop.prevent @mousedown.stop.prevent
                 @click.stop.prevent="unlinkNote(parentByNote.get(data.id)!.id, data.id)">
                 <SmoothRing :diameter="26" />
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.72M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.72-1.72" /><path d="m5 5 14 14" /></svg>
               </button>
               <button v-else-if="!wormholeOpen && standaloneIds.has(data.id)" type="button"
                 class="note-link-action nodrag nopan" :aria-label="`Связать заметку ${data.title} с группой или заметкой`"
-                title="Зажмите и перетащите к группе или заметке" @pointerdown.stop.prevent="startNoteLink($event, data)" @click.stop.prevent>
+                v-app-tooltip="'Зажмите и перетащите к группе или заметке'" @pointerdown.stop.prevent="startNoteLink($event, data)" @click.stop.prevent>
                 <SmoothRing :diameter="26" />
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.72M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.72-1.72" /></svg>
               </button>
               <button v-if="!wormholeOpen" type="button" class="node-delete-action note-delete-action nodrag nopan"
-                :aria-label="`Удалить заметку ${data.title}`" title="Удалить заметку"
+                :aria-label="`Удалить заметку ${data.title}`" v-app-tooltip="'Удалить заметку'"
                 @pointerdown.stop @mousedown.stop @click.stop="removeNote(data)">
                 <SmoothRing :diameter="28" />
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 13h11l1-13M9 7V4h6v3" /></svg>
               </button>
               <button v-if="!wormholeOpen && standaloneIds.has(data.id)" type="button"
                 class="topic-add-note standalone-add-note nodrag nopan" :aria-label="`Превратить заметку ${data.title} в группу`"
-                title="Превратить заметку в группу" @pointerdown.stop @mousedown.stop
+                v-app-tooltip="'Превратить заметку в группу'" @pointerdown.stop @mousedown.stop
                 @click.stop="convertStandaloneToTopic(data)">
                 <SmoothRing :diameter="30" />
                 <span class="node-add-icon" aria-hidden="true"></span>
@@ -2132,7 +2133,7 @@ function toggleDesktop(panel: 'tree') {
             </button>
           </div>
           <div class="graph-actions">
-            <NoteHint v-if="shownTopics.length || shownStandaloneNotes.length" class="gather-hint" :disabled="wormholeOpen" text="Собирает группы и заметки с учётом их приоритета и очерёдности.">
+            <NoteHint v-if="shownTopics.length || shownStandaloneNotes.length" class="gather-hint" :disabled="wormholeOpen || !tooltipsEnabled" text="Собирает группы и заметки с учётом их приоритета и очерёдности.">
               <button class="fit-button gather-button" :disabled="gathering || branchAnimating" @click="gatherTopics" aria-label="Собрать темы">
                 {{ gathering ? 'Собираем…' : 'Собрать' }}
               </button>
@@ -2144,13 +2145,13 @@ function toggleDesktop(panel: 'tree') {
               </button>
             </div>
             <div v-if="!wormholeOpen && (shownTopics.length || shownStandaloneNotes.length)" class="cleanup-action"
-              :tabindex="!clearableTopics.length && !clearableStandaloneNotes.length ? 0 : undefined"
-              :aria-describedby="!clearableTopics.length && !clearableStandaloneNotes.length ? 'cleanup-tooltip' : undefined">
+              :tabindex="tooltipsEnabled && !clearableTopics.length && !clearableStandaloneNotes.length ? 0 : undefined"
+              :aria-describedby="tooltipsEnabled && !clearableTopics.length && !clearableStandaloneNotes.length ? 'cleanup-tooltip' : undefined">
               <button class="fit-button cleanup-button" :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering || (!clearableTopics.length && !clearableStandaloneNotes.length)"
                 @click="sweepWorkspace('archive')" aria-label="Очистить: отправить завершённые группы в архив">
                 {{ cleanupRunning && cleanupMode === 'archive' ? 'Распад…' : 'Очистить' }}
               </button>
-              <span v-if="!clearableTopics.length && !clearableStandaloneNotes.length" id="cleanup-tooltip" class="cleanup-tooltip" role="tooltip">
+              <span v-if="tooltipsEnabled && !clearableTopics.length && !clearableStandaloneNotes.length" id="cleanup-tooltip" class="cleanup-tooltip" role="tooltip">
                 <span>Очищаются группы, в которых завершены все заметки,</span>
                 <span>и завершённые заметки без группы.</span>
                 <span>Все очищенные элементы попадают в архив.</span>
@@ -2174,14 +2175,14 @@ function toggleDesktop(panel: 'tree') {
             @keydown.esc.stop.prevent="cancelTopicRename" @blur="saveTopicRename(activeTopic)">
         </div>
         <button v-else-if="activeTopic && !wormholeOpen" type="button" class="panel-title detail-topic-title"
-          :aria-label="`Переименовать группу ${activeTopic.title}`" title="Нажмите, чтобы переименовать группу"
+          :aria-label="`Переименовать группу ${activeTopic.title}`" v-app-tooltip="'Нажмите, чтобы переименовать группу'"
           @click="startRenameTopic(activeTopic, 'detail')">{{ activeTopic.title }}</button>
         <div v-else class="panel-title detail-topic-placeholder">{{ activeTopic?.title ?? 'Без группы' }}</div>
         <input v-if="!wormholeOpen" v-model="activeNote.title" class="detail-title detail-input" maxlength="180" aria-label="Название заметки">
         <div v-else class="detail-title">{{ activeNote.title }}</div>
         <AutoGrowTextarea v-if="!wormholeOpen" v-model="activeNote.text" :note-id="activeNote.id" class="detail-text detail-editor" placeholder="Текст заметки" aria-label="Текст заметки" />
         <div v-else class="detail-text">{{ activeNote.text }}</div>
-        <NoteLinks :key="`links-${activeNote.id}`" v-model="activeNote.links" :readonly="wormholeOpen"
+        <NoteLinks :key="`links-${activeNote.id}`" v-model="activeNote.links" :readonly="wormholeOpen" :tooltips-enabled="tooltipsEnabled"
           :active="isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible" />
         <button v-if="activeNote.image" class="image-preview" aria-label="Увеличить скриншот" @click="imageOpen = true">
           <img :src="activeNote.image" alt="Демонстрационный скриншот заметки">

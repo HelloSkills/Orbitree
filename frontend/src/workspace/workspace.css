@@ -535,6 +535,10 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 .node-tooltip strong, .node-tooltip span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .node-tooltip span { color: var(--muted); }
 @media (hover: hover) { .note-node:hover .node-tooltip { display: grid; gap: 5px; } }
+@media (hover: none) {
+  .note-node .node-tooltip { display: grid; opacity: 0; visibility: hidden; transition: opacity 120ms ease, visibility 0s linear; }
+  .note-node:active .node-tooltip { opacity: 1; visibility: visible; transition-delay: 450ms; }
+}
 .workspace-graph.graph-is-dragging .note-node .node-tooltip,
 .workspace-graph .vue-flow__node.dragging .node-tooltip {
   display: none;
@@ -591,6 +595,9 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 .workspace .graph-actions .create-trigger:hover, .workspace .graph-actions .create-trigger:focus-visible {
   color: var(--success); --ring-color: var(--success);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--success) 36%, transparent), 0 0 18px color-mix(in srgb, var(--success) 32%, transparent);
+}
+.workspace[data-tooltips-enabled="false"] [role="tooltip"]:not(.node-tooltip):not(.always-tooltip) {
+  display: none !important; visibility: hidden !important; opacity: 0 !important;
 }
 .graph-actions > .gather-hint { flex: 0 0 108px; }
 .graph-actions .gather-hint .gather-button { width: 100%; min-width: 0; }
@@ -899,6 +906,17 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   .graph-controls { padding-inline: calc(var(--app-safe-left) + 22px) calc(var(--app-safe-right) + 22px); }
   .graph-actions .fit-button { height: 36px; min-height: 36px; padding: 3px 4px; font-size: 10px; line-height: 16px; }
   .graph-actions .create-trigger { width: 56px; min-width: 56px; height: 56px; min-height: 56px; padding: 0; font-size: 0; }
+}
+
+@media (hover: none) {
+  .workspace[data-tooltips-enabled="true"] .note-hint:hover .note-hint-popup,
+  .workspace[data-tooltips-enabled="true"] .cleanup-action:hover .cleanup-tooltip { opacity: 0; visibility: hidden; }
+  .workspace[data-tooltips-enabled="true"] .note-hint:active .note-hint-popup,
+  .workspace[data-tooltips-enabled="true"] .cleanup-action:has(:active) .cleanup-tooltip {
+    opacity: 1; visibility: visible; transition-delay: 450ms;
+  }
+  .workspace .tooltip-setting-hint:hover .always-tooltip { opacity: 0; visibility: hidden; }
+  .workspace .tooltip-setting-hint:active .always-tooltip { opacity: 1; visibility: visible; transition-delay: 450ms; }
 }
 
 @media (max-width: 600px) {

@@ -1,4 +1,5 @@
 import { onMounted, ref } from 'vue'
+import { setAppTooltipsEnabled } from './appTooltip'
 import { themeScheme, type ThemeScheme } from './ThemeScheme'
 import { linkAnimations, type LinkAnimationKind } from './linkAnimation'
 
@@ -39,6 +40,7 @@ export function useAppearance() {
   const magneticField = ref(true)
   const infiniteCanvas = ref(false)
   const orbitEnabled = ref(false)
+  const tooltipsEnabled = ref(true)
   // Temporarily disabled, including saved preferences and the old test URL.
   const blackHoleEnabled = ref(false)
 
@@ -51,6 +53,7 @@ export function useAppearance() {
         breathing: breathing.value, breathingStrength: breathingStrength.value, magneticField: magneticField.value,
         infiniteCanvas: infiniteCanvas.value,
         orbitEnabled: orbitEnabled.value,
+        tooltipsEnabled: tooltipsEnabled.value,
         blackHoleEnabled: false,
       }))
     } catch {
@@ -120,12 +123,19 @@ export function useAppearance() {
 
   function setOrbitEnabled(value: boolean) { error.value = ''; orbitEnabled.value = value; save() }
 
+  function setTooltipsEnabled(value: boolean) {
+    error.value = ''
+    tooltipsEnabled.value = value
+    setAppTooltipsEnabled(value)
+    save()
+  }
+
   onMounted(async () => {
     try {
       const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Partial<{
         palette: AppearancePalette; background: Background; chainAnimation: ChainAnimation
         animatedEdges: boolean; edgeSpeed: number; linkAnimation: LinkAnimationKind; linkSpeed: number
-        breathing: boolean; breathingStrength: number; magneticField: boolean; infiniteCanvas: boolean; orbitEnabled: boolean
+        breathing: boolean; breathingStrength: number; magneticField: boolean; infiniteCanvas: boolean; orbitEnabled: boolean; tooltipsEnabled: boolean
       }>
       const savedPalette = palettes.find(item => item.id === saved.palette)
       if (savedPalette) palette.value = savedPalette.id
@@ -142,18 +152,20 @@ export function useAppearance() {
       if (typeof saved.magneticField === 'boolean') magneticField.value = saved.magneticField
       if (typeof saved.infiniteCanvas === 'boolean') infiniteCanvas.value = saved.infiniteCanvas
       if (typeof saved.orbitEnabled === 'boolean') orbitEnabled.value = saved.orbitEnabled
+      if (typeof saved.tooltipsEnabled === 'boolean') tooltipsEnabled.value = saved.tooltipsEnabled
       if (typeof saved.breathingStrength === 'number' && Number.isFinite(saved.breathingStrength)) {
         breathingStrength.value = Math.max(0, Math.min(100, Math.round(saved.breathingStrength)))
       }
     } catch {
       // Use the defaults when browser preferences are unavailable.
     }
+    setAppTooltipsEnabled(tooltipsEnabled.value)
   })
 
   return {
     palette, background, error, chainAnimation, edgeSpeed, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed, breathing, breathingStrength,
     magneticField, infiniteCanvas, setInfiniteCanvas, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
     setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled,
-    orbitEnabled, setOrbitEnabled,
+    orbitEnabled, setOrbitEnabled, tooltipsEnabled, setTooltipsEnabled,
   }
 }

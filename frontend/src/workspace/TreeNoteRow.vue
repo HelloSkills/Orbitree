@@ -32,10 +32,10 @@ function save() {
     </button>
     <template v-if="!readonly && !editing">
       <TreePin :pinned="pinned" :title="`заметку ${note.title}`" @toggle="emit('pin')" />
-      <button type="button" class="tree-rename-topic" :aria-label="`Переименовать заметку ${note.title}`" title="Переименовать заметку" @click.stop="rename" @dragstart.prevent.stop>
+      <button type="button" class="tree-rename-topic" :aria-label="`Переименовать заметку ${note.title}`" v-app-tooltip="'Переименовать заметку'" @click.stop="rename" @dragstart.prevent.stop>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 4 4 4M4 20l4.5-1 11-11a2.12 2.12 0 0 0-3-3l-11 11L4 20Z" /></svg>
       </button>
-      <button type="button" class="tree-delete-topic" :aria-label="`Удалить заметку ${note.title}`" title="Удалить заметку" @click.stop="emit('remove')" @dragstart.prevent.stop>
+      <button type="button" class="tree-delete-topic" :aria-label="`Удалить заметку ${note.title}`" v-app-tooltip="'Удалить заметку'" @click.stop="emit('remove')" @dragstart.prevent.stop>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 13h11l1-13M9 7V4h6v3" /></svg>
       </button>
     </template>

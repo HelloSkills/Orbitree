@@ -19,6 +19,7 @@ defineProps<{
   breathing: boolean
   breathingStrength: number
   magneticField: boolean
+  tooltipsEnabled: boolean
   chainAnimation: ChainAnimation
   edgeSpeed: number
   edgeAnimationDuration: number
@@ -35,6 +36,7 @@ const emit = defineEmits<{
   breathing: [boolean]
   breathingStrength: [number]
   magneticField: [boolean]
+  tooltipsEnabled: [boolean]
   chainAnimation: [ChainAnimation]
   edgeSpeed: [number]
   linkAnimation: [LinkAnimationKind]
@@ -44,7 +46,7 @@ const emit = defineEmits<{
 const tabs = [
   { id: 'look', label: 'Внешний вид' },
   { id: 'physics', label: 'Анимация' },
-  { id: 'features', label: 'Физика' },
+  { id: 'features', label: 'Возможности' },
 ]
 
 const open = ref(false)
@@ -192,7 +194,7 @@ onUnmounted(() => {
             <div class="appearance-tabs" role="tablist" aria-label="Оформление" @keydown="handleTabKeydown">
               <button v-for="(tab, index) in tabs" :id="`appearance-tab-${tab.id}`" :key="tab.id" type="button"
                 class="appearance-tab" role="tab" :aria-selected="activeTab === index" :tabindex="activeTab === index ? 0 : -1"
-                :aria-controls="`appearance-panel-${tab.id}`" :aria-label="tab.label" :title="tab.label" @click="selectTab(index)">
+                :aria-controls="`appearance-panel-${tab.id}`" :aria-label="tab.label" v-app-tooltip="tab.label" @click="selectTab(index)">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
                   stroke-linejoin="round" aria-hidden="true">
                   <template v-if="tab.id === 'look'">
@@ -287,7 +289,16 @@ onUnmounted(() => {
                   </div>
                   <div v-else-if="tab.id === 'features'" class="appearance-features">
                     <div>
-                      <NoteHint class="feature-hint" text="Придаёт небольшое движение в пространстве группам и заметкам">
+                      <NoteHint class="feature-hint tooltip-setting-hint" always text="Скрывает подсказки по всему приложению">
+                      <label class="appearance-toggle">
+                        <input type="checkbox" role="switch" :checked="tooltipsEnabled" @change="emit('tooltipsEnabled', ($event.currentTarget as HTMLInputElement).checked)">
+                        <span class="appearance-switch-track" aria-hidden="true"></span>
+                        <span>Подсказки</span>
+                      </label>
+                      </NoteHint>
+                    </div>
+                    <div>
+                      <NoteHint class="feature-hint" :disabled="!tooltipsEnabled" text="Придаёт небольшое движение в пространстве группам и заметкам">
                       <label class="appearance-toggle">
                         <input type="checkbox" role="switch" :checked="breathing" @change="emit('breathing', ($event.currentTarget as HTMLInputElement).checked)">
                         <span class="appearance-switch-track" aria-hidden="true"></span>
@@ -305,7 +316,7 @@ onUnmounted(() => {
                       </Transition>
                     </div>
                     <div>
-                      <NoteHint class="feature-hint" text="Создаёт вокруг групп и заметок магнитное поле, которое мягко отталкивает соседние объекты.">
+                      <NoteHint class="feature-hint" :disabled="!tooltipsEnabled" text="Создаёт вокруг групп и заметок магнитное поле, которое мягко отталкивает соседние объекты.">
                       <label class="appearance-toggle">
                         <input type="checkbox" role="switch" :checked="magneticField" @change="emit('magneticField', ($event.currentTarget as HTMLInputElement).checked)">
                         <span class="appearance-switch-track" aria-hidden="true"></span>
@@ -314,7 +325,7 @@ onUnmounted(() => {
                       </NoteHint>
                     </div>
                     <div>
-                      <NoteHint class="feature-hint" text="Холст становится бесконечным не имея границ">
+                      <NoteHint class="feature-hint" :disabled="!tooltipsEnabled" text="Холст становится бесконечным не имея границ">
                       <label class="appearance-toggle">
                         <input type="checkbox" role="switch" :checked="infiniteCanvas" @change="emit('infiniteCanvas', ($event.currentTarget as HTMLInputElement).checked)">
                         <span class="appearance-switch-track" aria-hidden="true"></span>
@@ -323,7 +334,7 @@ onUnmounted(() => {
                       </NoteHint>
                     </div>
                     <div v-if="orbitAvailable">
-                      <NoteHint class="feature-hint" text="Показывает слева пять мест для быстрого доступа к закреплённым группам и заметкам.">
+                      <NoteHint class="feature-hint" :disabled="!tooltipsEnabled" text="Показывает слева пять мест для быстрого доступа к закреплённым группам и заметкам.">
                       <label class="appearance-toggle orbit-setting">
                         <input type="checkbox" role="switch" :checked="orbitEnabled" @change="emit('orbitEnabled', ($event.currentTarget as HTMLInputElement).checked)">
                         <span class="appearance-switch-track" aria-hidden="true"></span>

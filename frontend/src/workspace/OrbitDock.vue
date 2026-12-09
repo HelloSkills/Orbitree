@@ -157,16 +157,16 @@ onBeforeUnmount(cancel)
               <small v-if="items[index]!.kind === 'topic'">{{ items[index]!.count }} заметок</small>
               <span v-if="items[index]!.completed" class="orbit-completion-badge" aria-hidden="true"><SmoothRing /><CompletionMark /></span>
               <button v-if="items[index]!.kind === 'topic'" type="button" class="topic-add-note orbit-action orbit-add-note" :aria-label="`Добавить заметку в ${items[index]!.title}`"
-                title="Добавить заметку" @pointerdown.stop @mousedown.stop @click.stop="emit('addNote', items[index]!.id, $event)">
+                v-app-tooltip="'Добавить заметку'" @pointerdown.stop @mousedown.stop @click.stop="emit('addNote', items[index]!.id, $event)">
                 <SmoothRing :diameter="30" /><span class="node-add-icon" aria-hidden="true"></span>
               </button>
               <button type="button" class="node-delete-action orbit-action" :class="items[index]!.kind === 'topic' ? 'topic-delete-action orbit-delete-topic' : 'note-delete-action orbit-delete-note'"
                 :aria-label="items[index]!.kind === 'topic' ? `Удалить группу ${items[index]!.title}` : `Удалить заметку ${items[index]!.title}`"
-                :title="items[index]!.kind === 'topic' ? 'Удалить группу' : 'Удалить заметку'" @pointerdown.stop @mousedown.stop @click.stop="emit('remove', items[index]!.id)">
+                v-app-tooltip="items[index]!.kind === 'topic' ? 'Удалить группу' : 'Удалить заметку'" @pointerdown.stop @mousedown.stop @click.stop="emit('remove', items[index]!.id)">
                 <SmoothRing :diameter="28" />
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 13h11l1-13M9 7V4h6v3" /></svg>
               </button>
-              <button type="button" class="node-delete-action orbit-release" :aria-label="`Вернуть ${items[index]!.title} на поле`" title="Вернуть на поле" @pointerdown.stop @click.stop="release(items[index]!, $event)">
+              <button type="button" class="node-delete-action orbit-release" :aria-label="`Вернуть ${items[index]!.title} на поле`" v-app-tooltip="'Вернуть на поле'" @pointerdown.stop @click.stop="release(items[index]!, $event)">
                 <SmoothRing :diameter="28" />
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6" /></svg>
               </button>
