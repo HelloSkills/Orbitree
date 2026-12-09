@@ -140,6 +140,7 @@ const detailDismissedClicks = new WeakSet<Event>()
 let recentNodePointer: { x: number; y: number; at: number } | undefined
 const imageOpen = ref(false)
 const cleanupRunning = ref(false)
+const cleanupAnimationActive = ref(false)
 const cleanupMode = ref<'archive' | 'delete' | 'purge-archive'>('archive')
 const deleteAllDialog = ref<HTMLDialogElement>()
 const deleteScope = ref<'board' | 'archive'>('board')
@@ -722,6 +723,7 @@ function setGraphScale(event: Event) {
   applyGraphScale(Number((event.target as HTMLInputElement).value))
 }
 function applyGraphScale(percent: number) {
+  if (cleanupAnimationActive.value) return
   percent = Math.max(0, Math.min(100, percent))
   const zoom = zoomControlMin + (percent / 100) * (zoomControlMax - zoomControlMin)
   const camera = flow.getViewport()
@@ -948,7 +950,7 @@ function setAllTopicsExpanded(open: boolean) {
 }
 
 function openDeleteAllConfirmation(scope: 'board' | 'archive' = 'board') {
-  if (!loaded.value || cleanupRunning.value || wormholeOpen.value !== (scope === 'archive') || blackHoleActive.value || gathering.value || branchAnimating.value
+  if (!loaded.value || cleanupRunning.value || cleanupAnimationActive.value || wormholeOpen.value !== (scope === 'archive') || blackHoleActive.value || gathering.value || branchAnimating.value
     || (scope === 'archive' ? !archivedCount.value : !visibleTopics.value.length && !visibleStandaloneNotes.value.length)) return
   deleteScope.value = scope
   deleteAllDialog.value?.showModal()
@@ -981,12 +983,13 @@ function deleteBoardItems(targets: DemoTopic[], standaloneTargets: DemoNote[]) {
 }
 
 async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
-  if (!loaded.value || cleanupRunning.value || wormholeOpen.value !== (mode === 'purge-archive') || blackHoleActive.value || gathering.value || branchAnimating.value) return
+  if (!loaded.value || cleanupRunning.value || cleanupAnimationActive.value || wormholeOpen.value !== (mode === 'purge-archive') || blackHoleActive.value || gathering.value || branchAnimating.value) return
   const targets = [...(mode === 'purge-archive' ? archivedTopics.value : mode === 'delete' ? visibleTopics.value : clearableTopics.value)].filter(topic => !orbitProtectedRoots.value.has(topic.id))
   const standaloneTargets = [...(mode === 'purge-archive' ? archivedStandaloneNotes.value : mode === 'delete' ? visibleStandaloneNotes.value : clearableStandaloneNotes.value)].filter(note => !orbitProtectedIds.value.has(note.id))
   if (!targets.length && !standaloneTargets.length) return
 
   cleanupRunning.value = true
+  cleanupAnimationActive.value = true
   cleanupMode.value = mode
   cancelGather()
   stopPhysics()
@@ -996,6 +999,7 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
 
   let dust: ReturnType<typeof prepareCleanupDust>
   let decorations: ReturnType<typeof prepareCleanupDecorations> | undefined
+  let dustPlayback: Promise<void> | undefined
   try {
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (!reduceMotion) {
@@ -1021,7 +1025,7 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
           const ids = dust.ids
           cleanupDissolvingIds.value = ids
           await nextTick()
-          await dust.play()
+          dustPlayback = dust.play()
         }
       }
     }
@@ -1038,6 +1042,10 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
       activeNote.value = shownTopics.value[0]?.notes[0] ?? shownStandaloneNotes.value[0]
     }
     if (!shownTopics.value.some(topic => topic.id === selectedTopicId.value)) selectedTopicId.value = ''
+    // Commit archive/delete state before the dissolve finishes so the counter
+    // and the rest of the workspace can update while the effect keeps playing.
+    cleanupRunning.value = false
+    await dustPlayback
   } finally {
     // Let Vue Flow remove archived/deleted nodes before restoring their styles.
     await nextTick()
@@ -1045,6 +1053,7 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
     decorations?.dispose()
     cleanupDissolvingIds.value = new Set()
     cleanupRunning.value = false
+    cleanupAnimationActive.value = false
   }
 }
 
@@ -1100,6 +1109,11 @@ function cancelTopicRename() {
 
 function handleGraphWheel(event: WheelEvent) {
   cancelGather()
+  if (cleanupAnimationActive.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    return
+  }
   if (blackHoleActive.value) {
     event.preventDefault()
     event.stopPropagation()
@@ -1957,9 +1971,9 @@ function toggleDesktop(panel: 'tree') {
         </div>
         <div class="tree-panel-footer">
           <button v-if="!wormholeOpen && (shownTopics.length || shownStandaloneNotes.length)" class="fit-button delete-all-button" type="button"
-            :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering" @click="openDeleteAllConfirmation('board')"
+            :disabled="!loaded || cleanupAnimationActive || cleanupRunning || branchAnimating || blackHoleActive || gathering" @click="openDeleteAllConfirmation('board')"
             aria-label="Удалить все заметки и группы с доски">
-            {{ cleanupRunning && cleanupMode === 'delete' ? 'Удаляем…' : 'Удалить всё' }}
+            {{ cleanupAnimationActive && cleanupMode === 'delete' ? 'Удаляем…' : 'Удалить всё' }}
           </button>
         </div>
       </DrawerPanel>
@@ -1971,7 +1985,8 @@ function toggleDesktop(panel: 'tree') {
         @wheel.capture="handleGraphWheel" @auxclick.capture="blockAuxClick" @dblclick="handleGraphDoubleClick">
         <VueFlow id="orbitree-workspace" v-model:nodes="nodes"
           :min-zoom="zoomControlMin" :max-zoom="zoomControlMax" :zoom-on-scroll="false"
-          :auto-pan-on-node-drag="infiniteCanvas"
+          :pan-on-drag="!cleanupAnimationActive" :pan-on-scroll="!cleanupAnimationActive"
+          :zoom-on-pinch="!cleanupAnimationActive" :auto-pan-on-node-drag="infiniteCanvas && !cleanupAnimationActive"
           :translate-extent="infiniteCanvas ? infiniteGraphExtent : graphExtent"
           :node-extent="infiniteCanvas ? infiniteGraphExtent : graphExtent"
           :nodes-connectable="false" :elements-selectable="false"
@@ -2130,12 +2145,12 @@ function toggleDesktop(panel: 'tree') {
         </form>
         <div ref="graphControls" class="graph-controls">
           <div class="graph-zoom-control">
-            <button class="graph-zoom-step" type="button" aria-label="Уменьшить масштаб" @click="nudgeGraphScale(-5)">
+            <button class="graph-zoom-step" type="button" :disabled="cleanupAnimationActive" aria-label="Уменьшить масштаб" @click="nudgeGraphScale(-5)">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" /></svg>
             </button>
-            <input type="range" min="0" max="100" step="1" :value="scalePercent"
+            <input type="range" min="0" max="100" step="1" :value="scalePercent" :disabled="cleanupAnimationActive"
               aria-label="Масштаб графа" @input="setGraphScale">
-            <button class="graph-zoom-step" type="button" aria-label="Увеличить масштаб" @click="nudgeGraphScale(5)">
+            <button class="graph-zoom-step" type="button" :disabled="cleanupAnimationActive" aria-label="Увеличить масштаб" @click="nudgeGraphScale(5)">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10" /></svg>
             </button>
           </div>
@@ -2154,9 +2169,9 @@ function toggleDesktop(panel: 'tree') {
             <div v-if="!wormholeOpen && (shownTopics.length || shownStandaloneNotes.length)" class="cleanup-action"
               :tabindex="tooltipsEnabled && !clearableTopics.length && !clearableStandaloneNotes.length ? 0 : undefined"
               :aria-describedby="tooltipsEnabled && !clearableTopics.length && !clearableStandaloneNotes.length ? 'cleanup-tooltip' : undefined">
-              <button class="fit-button cleanup-button" :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering || (!clearableTopics.length && !clearableStandaloneNotes.length)"
+              <button class="fit-button cleanup-button" :disabled="!loaded || cleanupAnimationActive || cleanupRunning || branchAnimating || blackHoleActive || gathering || (!clearableTopics.length && !clearableStandaloneNotes.length)"
                 @click="sweepWorkspace('archive')" aria-label="Очистить: отправить завершённые группы в архив">
-                {{ cleanupRunning && cleanupMode === 'archive' ? 'Распад…' : 'Очистить' }}
+                {{ cleanupAnimationActive && cleanupMode === 'archive' ? 'Распад…' : 'Очистить' }}
               </button>
               <span v-if="tooltipsEnabled && !clearableTopics.length && !clearableStandaloneNotes.length" id="cleanup-tooltip" class="cleanup-tooltip" role="tooltip">
                 <span>Очищаются группы, в которых завершены все заметки,</span>
@@ -2165,9 +2180,9 @@ function toggleDesktop(panel: 'tree') {
               </span>
             </div>
             <button v-if="wormholeOpen && archivedCount" class="fit-button cleanup-button archive-cleanup-button" type="button"
-              :disabled="!loaded || cleanupRunning || branchAnimating || blackHoleActive || gathering || !archivedCount"
+              :disabled="!loaded || cleanupAnimationActive || cleanupRunning || branchAnimating || blackHoleActive || gathering || !archivedCount"
               @click="openDeleteAllConfirmation('archive')" aria-label="Очистить архив безвозвратно">
-              {{ cleanupRunning && cleanupMode === 'purge-archive' ? 'Распад…' : 'Очистить' }}
+              {{ cleanupAnimationActive && cleanupMode === 'purge-archive' ? 'Распад…' : 'Очистить' }}
             </button>
           </div>
         </div>
