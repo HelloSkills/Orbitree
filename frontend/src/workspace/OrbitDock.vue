@@ -213,7 +213,7 @@ onBeforeUnmount(cancel)
 .orbit-empty { display: grid; place-items: center; width: 16px; height: 16px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 50%; background: color-mix(in srgb, var(--canvas) 35%, transparent); opacity: .55; transition: all 200ms; }
 .orbit-active .orbit-empty { opacity: .7; }
 .orbit-hover .orbit-empty { width: 32px; height: 32px; opacity: 1; background: color-mix(in srgb, var(--accent) 14%, var(--canvas)); border-color: var(--accent); box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 18%, transparent); }
-.orbit-card { position: relative; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 146px; height: 52px; padding: 8px 10px; border: 1px solid var(--node-border); border-radius: 26px; background: color-mix(in srgb, var(--note-fill) 85%, transparent); color: var(--text); font: inherit; font-size: 12px; cursor: grab; touch-action: none; user-select: none; box-shadow: 0 3px 20px #0002; transition: border-color 200ms, opacity 200ms; }
+.orbit-card { position: relative; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 146px; height: 52px; padding: 8px 10px; border: 2px solid var(--node-border); border-radius: 26px; background: color-mix(in srgb, var(--note-fill) 85%, transparent); color: var(--text); font: inherit; font-size: 12px; cursor: grab; touch-action: none; user-select: none; box-shadow: 0 3px 20px #0002; transition: border-color 200ms, opacity 200ms; }
 .orbit-topic { width: 92px; height: 92px; border-radius: 50%; background: color-mix(in srgb, var(--topic) 85%, transparent); border-color: var(--topic-open-border); }
 .orbit-topic { --ring-color: var(--topic-open-border); border-color: transparent !important; }
 .orbit-topic.orbit-completed { --ring-color: var(--success); }
@@ -224,7 +224,7 @@ onBeforeUnmount(cancel)
 .orbit-card small { color: var(--muted); font-size: 10px; }
 .orbit-completed { border-color: var(--success); }
 .orbit-card.orbit-completed { background: color-mix(in srgb, var(--success) 12%, var(--canvas)); }
-.orbit-completion-badge { position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; border: 1px solid currentColor; border-radius: 50%; background: var(--surface); color: var(--success); font-size: 11px; font-weight: 700; line-height: 1; pointer-events: none; z-index: 1; }
+.orbit-completion-badge { position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; border: 2px solid currentColor; border-radius: 50%; background: var(--surface); color: var(--success); font-size: 11px; font-weight: 700; line-height: 1; pointer-events: none; z-index: 1; }
 .orbit-topic .orbit-completion-badge { right: 0; bottom: 2px; font-size: 14px; background: var(--surface); }
 .orbit-completion-badge { --ring-color: currentColor; border-color: transparent; }
 .orbit-topic, .orbit-empty, .orbit-completion-badge, .orbit-card .orbit-release { border-width: 0 !important; }

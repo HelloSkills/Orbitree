@@ -377,7 +377,7 @@ onUnmounted(() => {
   pointer-events: auto;
   -webkit-user-select: none;
   user-select: none;
-  border-left: 1px solid var(--border);
+  border-left: 2px solid var(--border);
   background: var(--surface);
   box-shadow: 0 10px 28px #0005;
 }
@@ -446,8 +446,8 @@ onUnmounted(() => {
   overflow: clip;
   padding: 8px;
   border: 0;
-  border-inline-end: 1px solid var(--border);
-  border-block-end: 1px solid var(--border);
+  border-inline-end: 2px solid var(--border);
+  border-block-end: 2px solid var(--border);
   background: transparent;
   color: var(--muted);
   transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
@@ -574,7 +574,7 @@ onUnmounted(() => {
 
 .appearance-look > section + section,
 .appearance-physics > section + section {
-  border-block-start: 1px solid var(--border);
+  border-block-start: 2px solid var(--border);
   padding-block-start: 20px;
 }
 
@@ -697,7 +697,7 @@ onUnmounted(() => {
 }
 
 .appearance-features > div + div {
-  border-block-start: 1px solid var(--border);
+  border-block-start: 2px solid var(--border);
   padding-block-start: 9px;
 }
 
@@ -727,10 +727,10 @@ onUnmounted(() => {
   box-sizing: border-box;
   height: 18px;
   padding: 2px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 100px;
   background: color-mix(in srgb, var(--muted) 24%, var(--surface));
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition: background-color 140ms ease;
 }
 
 .appearance-switch-track::before {
@@ -743,7 +743,6 @@ onUnmounted(() => {
 }
 
 .appearance-toggle input:checked + .appearance-switch-track {
-  border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 45%, var(--surface));
 }
 

@@ -135,7 +135,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
 .note-link-address { position: relative; }
 .note-link-address a, .note-link-row input {
   display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; height: var(--link-height);
-  padding: 8px 12px; border: 1px solid var(--border); border-radius: 7px;
+  padding: 8px 12px; border: 2px solid var(--border); border-radius: 7px;
   background: var(--surface); color: var(--text); font: inherit; text-decoration: none; text-align: left; outline: none;
 }
 .note-link-address a { justify-content: flex-start; }
@@ -144,16 +144,16 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
 .note-links svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .workspace .note-link-control {
   display: grid; place-items: center; flex: 0 0 var(--link-height); width: var(--link-height); height: var(--link-height);
-  padding: 0; border: 1px solid var(--border); border-radius: 7px; background: transparent; color: var(--muted);
+  padding: 0; border: 2px solid var(--border); border-radius: 7px; background: transparent; color: var(--muted);
 }
 .workspace .note-link-control:hover { color: var(--accent); border-color: var(--accent); }
 .note-link-actions { position: relative; display: flex; gap: 6px; flex: 0 0 calc(var(--link-height) * 2 + 6px); width: calc(var(--link-height) * 2 + 6px); }
 .workspace .note-link-delete, .workspace .note-link-open { opacity: .35; transition: opacity 160ms ease, color 160ms ease, border-color 160ms ease; }
 .workspace .note-link-open:hover, .workspace .note-link-open:focus-visible { opacity: 1; }
 .workspace .note-link-delete:hover, .workspace .note-link-delete:focus-visible, .workspace .note-link-delete[aria-expanded="true"] { opacity: 1; color: #d66b7d; border-color: #d66b7d; }
-.note-link-confirm { position: absolute; z-index: 20; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 24px #0005; }
+.note-link-confirm { position: absolute; z-index: 20; padding: 10px 12px; border: 2px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 24px #0005; }
 .note-link-confirm { right: 0; top: calc(100% + 6px); display: flex; flex-wrap: wrap; gap: 8px; width: 210px; }
 .note-link-confirm > span { width: 100%; font-size: 13px; }
-.workspace .note-link-confirm button { padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font-size: 12px; }
+.workspace .note-link-confirm button { padding: 5px 9px; border: 2px solid var(--border); border-radius: 6px; background: var(--surface); font-size: 12px; }
 .workspace .note-link-confirm .note-link-confirm-delete { color: #d66b7d; }
 </style>
