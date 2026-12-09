@@ -2128,7 +2128,7 @@ function toggleDesktop(panel: 'tree') {
             </button>
           </div>
           <div class="graph-actions">
-            <NoteHint v-if="shownTopics.length || shownStandaloneNotes.length" class="gather-hint" text="Собирает группы и заметки с учётом их приоритета и очерёдности.">
+            <NoteHint v-if="shownTopics.length || shownStandaloneNotes.length" class="gather-hint" :disabled="wormholeOpen" text="Собирает группы и заметки с учётом их приоритета и очерёдности.">
               <button class="fit-button gather-button" :disabled="gathering || branchAnimating" @click="gatherTopics" aria-label="Собрать темы">
                 {{ gathering ? 'Собираем…' : 'Собрать' }}
               </button>

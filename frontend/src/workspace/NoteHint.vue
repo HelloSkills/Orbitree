@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { useId } from 'vue'
-defineProps<{ text: string }>()
+defineProps<{ text: string; disabled?: boolean }>()
 const id = useId()
 </script>
 
 <template>
-  <span class="note-hint" :aria-describedby="id">
+  <span class="note-hint" :aria-describedby="disabled ? undefined : id">
     <slot />
-    <span :id="id" class="note-hint-popup" role="tooltip">{{ text }}</span>
+    <span v-if="!disabled" :id="id" class="note-hint-popup" role="tooltip">{{ text }}</span>
   </span>
 </template>
 
