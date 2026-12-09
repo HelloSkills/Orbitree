@@ -289,7 +289,7 @@ onUnmounted(() => {
                   </div>
                   <div v-else-if="tab.id === 'features'" class="appearance-features">
                     <div>
-                      <NoteHint class="feature-hint tooltip-setting-hint" always text="Скрывает подсказки по всему приложению">
+                      <NoteHint class="feature-hint tooltip-setting-hint" always text="Отображает подсказки по всему приложению">
                       <label class="appearance-toggle">
                         <input type="checkbox" role="switch" :checked="tooltipsEnabled" @change="emit('tooltipsEnabled', ($event.currentTarget as HTMLInputElement).checked)">
                         <span class="appearance-switch-track" aria-hidden="true"></span>
