@@ -387,13 +387,13 @@
 }
 .archive-restoring { pointer-events: none; }
 .archive-restoring .topic-node, .archive-restoring .note-node {
-  animation: archive-restore-card 360ms cubic-bezier(.22,.75,.25,1) both;
+  animation: archive-restore-card 480ms cubic-bezier(.22,.75,.25,1) both;
 }
 .archive-restoring .note-completion-badge {
-  animation: archive-restore-card 360ms cubic-bezier(.22,.75,.25,1) both;
+  animation: archive-restore-card 480ms cubic-bezier(.22,.75,.25,1) both;
 }
 .archive-restoring .archive-restore-action {
-  animation: archive-restore-icon 360ms cubic-bezier(.22,.75,.25,1) both;
+  animation: archive-restore-icon 480ms cubic-bezier(.22,.75,.25,1) both;
 }
 @keyframes archive-restore-card {
   0% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }

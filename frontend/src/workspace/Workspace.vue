@@ -146,6 +146,7 @@ const deleteScope = ref<'board' | 'archive'>('board')
 const cleanupDissolvingIds = ref(new Set<string>())
 const restoringArchivedIds = ref(new Set<string>())
 const archiveRestoreTimers = new Map<string, number>()
+const archiveRestoreDuration = 480
 let pasteShortcutExpiresAt = 0
 const selectedTopicId = ref('')
 const renamingTopicId = ref('')
@@ -1738,14 +1739,17 @@ function restoreArchivedItem(id: string) {
     restoreArchivedItems(new Set([id]))
     return
   }
-  restoringArchivedIds.value = new Set([...restoringArchivedIds.value, id])
+  const topic = archivedTopics.value.find(item => item.id === id)
+  const restoringIds = new Set([id, ...(topic?.notes.map(note => note.id) ?? [])])
+  const restoringNoteIds = new Set(topic?.notes.map(note => note.id) ?? [])
+  restoringArchivedIds.value = new Set([...restoringArchivedIds.value, ...restoringIds])
+  unlinkingNoteIds.value = new Set([...unlinkingNoteIds.value, ...restoringNoteIds])
   const timer = window.setTimeout(() => {
     archiveRestoreTimers.delete(id)
     restoreArchivedItems(new Set([id]))
-    const remaining = new Set(restoringArchivedIds.value)
-    remaining.delete(id)
-    restoringArchivedIds.value = remaining
-  }, 360)
+    restoringArchivedIds.value = new Set([...restoringArchivedIds.value].filter(itemId => !restoringIds.has(itemId)))
+    unlinkingNoteIds.value = new Set([...unlinkingNoteIds.value].filter(noteId => !restoringNoteIds.has(noteId)))
+  }, archiveRestoreDuration)
   archiveRestoreTimers.set(id, timer)
 }
 
