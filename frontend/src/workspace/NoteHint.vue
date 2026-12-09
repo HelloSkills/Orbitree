@@ -17,7 +17,7 @@ const id = useId()
   position: absolute; z-index: 20; top: calc(100% + 6px); left: 50%; transform: translateX(-50%);
   width: max-content; max-width: min(280px, calc(100vw - 64px)); box-sizing: border-box;
   padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
-  color: var(--text); box-shadow: 0 8px 24px #0005; font-size: 12px; font-weight: 400; line-height: 1.5;
+  color: var(--muted); box-shadow: 0 8px 24px #0005; font-size: 12px; font-weight: 400; line-height: 1.5;
   text-align: center; overflow-wrap: anywhere; pointer-events: none; opacity: 0; visibility: hidden;
   transition: opacity 120ms ease;
 }

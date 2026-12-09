@@ -518,7 +518,7 @@ onUnmounted(() => {
   }
 
   .appearance-drawer {
-    --drawer-offscreen: translateY(100%);
+    --drawer-offscreen: translateX(100%);
     --drawer-safe-left: var(--app-safe-left, 0px);
     width: 100%;
     border-left: 0;

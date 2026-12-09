@@ -1832,11 +1832,14 @@ function toggleDesktop(panel: 'tree') {
       <div class="workspace-brand"><span class="brand-name">Orbitree</span><span v-if="wormholeOpen || userName" class="workspace-demo">{{ wormholeOpen ? 'Архив' : `@${userName}` }}</span></div>
       <div class="workspace-tools">
       <div class="workspace-actions mobile-actions">
-        <button type="button" class="wormhole-tab" :aria-pressed="wormholeOpen"
-          :disabled="blackHoleActive || (!wormholeOpen && archivedCount === 0)" @click="toggleWormhole">
-          <span>{{ wormholeOpen ? 'К графу' : 'Архив' }}</span>
-          <span v-if="!wormholeOpen && archivedCount" class="wormhole-tab-count">{{ archivedCount }}</span>
-        </button>
+        <NoteHint class="archive-mobile-hint" :disabled="!tooltipsEnabled"
+          :text="wormholeOpen ? 'Вернуться к графу' : 'Сюда попадают завершённые заметки и группы — их можно восстановить в любой момент.'">
+          <button type="button" class="wormhole-tab" :aria-pressed="wormholeOpen"
+            :disabled="blackHoleActive || (!wormholeOpen && archivedCount === 0)" @click="toggleWormhole">
+            <span>{{ wormholeOpen ? 'К графу' : 'Архив' }}</span>
+            <span v-if="!wormholeOpen && archivedCount" class="wormhole-tab-count">{{ archivedCount }}</span>
+          </button>
+        </NoteHint>
         <button class="mobile-panel-trigger" :aria-pressed="mobilePanel === 'tree'" @click="togglePanel('tree')">Дерево</button>
       </div>
       <AppearanceDrawer :target="workspaceGrid" :error="error"
@@ -1861,13 +1864,16 @@ function toggleDesktop(panel: 'tree') {
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="6" cy="19" r="2"/><path d="M8 5h3a3 3 0 0 1 3 3v1a3 3 0 0 0 3 3M8 19h3a3 3 0 0 0 3-3v-1a3 3 0 0 1 3-3"/></svg>
           <span>Дерево</span>
         </button>
-        <button type="button" class="desktop-corner-button archive-corner-button" :aria-pressed="wormholeOpen"
-          :disabled="blackHoleActive || (!wormholeOpen && archivedCount === 0)" @click="toggleWormhole">
-          <svg v-if="!wormholeOpen" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v4H3zM5 9v10h14V9M9 13h6"/></svg>
-          <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
-          <span>{{ wormholeOpen ? 'К графу' : 'Архив' }}</span>
-          <span v-if="!wormholeOpen && archivedCount" class="wormhole-tab-count">{{ archivedCount }}</span>
-        </button>
+        <NoteHint class="desktop-archive-hint" :disabled="!tooltipsEnabled"
+          :text="wormholeOpen ? 'Вернуться к графу' : 'Сюда попадают завершённые заметки и группы — их можно восстановить в любой момент.'">
+          <button type="button" class="desktop-corner-button archive-corner-button" :aria-pressed="wormholeOpen"
+            :disabled="blackHoleActive || (!wormholeOpen && archivedCount === 0)" @click="toggleWormhole">
+            <svg v-if="!wormholeOpen" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v4H3zM5 9v10h14V9M9 13h6"/></svg>
+            <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+            <span>{{ wormholeOpen ? 'К графу' : 'Архив' }}</span>
+            <span v-if="!wormholeOpen && archivedCount" class="wormhole-tab-count">{{ archivedCount }}</span>
+          </button>
+        </NoteHint>
       </nav>
       <DrawerPanel :open="isMobileWorkspace() ? mobilePanel === 'tree' : treeVisible" side="left" class="workspace-tree" @swipe-close="closeTreeFromSwipe">
         <div class="workspace-tree-content">
