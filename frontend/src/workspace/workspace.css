@@ -885,7 +885,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   .graph-zoom-step { width: 24px; }
   .workspace-drawer { --drawer-width: min(340px, calc(var(--app-content-width) - 24px)); }
   .graph-actions .gather-hint .note-hint-popup, .graph-actions .cleanup-tooltip {
-    position: fixed; z-index: 20; top: auto; bottom: calc(var(--app-safe-bottom) + 61px); left: 50%; right: auto; transform: translateX(-50%);
+    position: fixed; z-index: 20; top: auto; bottom: calc(var(--app-safe-bottom) + 66px); left: 50%; right: auto; transform: translateX(-50%);
     box-sizing: border-box; width: 340px; max-width: calc(var(--app-content-width) - 24px); padding: 10px;
     border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--muted);
     box-shadow: 0 5px 20px #0007; font-size: 12px; line-height: 18px; text-align: center; white-space: normal;
