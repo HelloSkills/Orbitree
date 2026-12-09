@@ -1990,7 +1990,7 @@ function toggleDesktop(panel: 'tree') {
           :translate-extent="infiniteCanvas ? infiniteGraphExtent : graphExtent"
           :node-extent="infiniteCanvas ? infiniteGraphExtent : graphExtent"
           :nodes-connectable="false" :elements-selectable="false"
-          :delete-key-code="null" :node-drag-threshold="24" :zoom-on-double-click="false" fit-view-on-init
+          :delete-key-code="null" :node-drag-threshold="4" :zoom-on-double-click="false" fit-view-on-init
           @move="handleCameraMove" @move-end="finishCameraMove"
           @node-drag-start="startOrbitGraphDrag" @node-drag="moveOrbitGraphDrag" @node-drag-stop="endOrbitGraphDrag">
           <GraphBackground :background="shownBackground" :grid-color="gridColor" />
