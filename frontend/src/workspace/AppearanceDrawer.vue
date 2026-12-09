@@ -178,7 +178,7 @@ onUnmounted(() => {
   <div ref="container" class="appearance" @keydown.esc.stop="close">
     <button ref="trigger" class="appearance-trigger" type="button" :aria-expanded="open" aria-controls="orbitree-appearance-drawer" @click="toggle">
       <span aria-hidden="true">◐</span> <span class="appearance-label">Оформление</span>
-      <span class="appearance-short">Тема</span>
+      <span class="appearance-short">Оформление</span>
     </button>
     <Teleport v-if="target" :to="target">
       <div class="appearance-drawer-viewport">
