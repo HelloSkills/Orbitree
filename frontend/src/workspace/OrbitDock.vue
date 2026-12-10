@@ -215,7 +215,7 @@ onBeforeUnmount(cancel)
 .orbit-dock-right .orbit-card .orbit-release { right: auto; left: -14px; }
 .orbit-dock-right .orbit-release > svg:not(.smooth-ring) { transform: scaleX(-1); }
 .orbit-structure { position: absolute; inset: 0; z-index: 1; }
-.orbit-scroll { height: 100%; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #9c8ac322 transparent; pointer-events: none; display: flex; flex-direction: column; }
+.orbit-scroll { height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #9c8ac322 transparent; pointer-events: none; display: flex; flex-direction: column; }
 .orbit-card { pointer-events: auto; }
 .orbit-chain-active { opacity: .16; border-color: var(--accent) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent), 0 0 22px color-mix(in srgb, var(--accent) 24%, transparent); }
 .orbit-graph-drag .orbit-card { pointer-events: none; }
