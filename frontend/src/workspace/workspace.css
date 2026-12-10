@@ -892,14 +892,15 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   .workspace textarea { font-size: 16px; }
   .workspace-bar {
     --mobile-toolbar-height: 36px;
-    flex-wrap: wrap; gap: 8px; border-bottom: 0;
+    flex-wrap: nowrap; gap: 8px; border-bottom: 0;
     padding: calc(var(--app-safe-top) + 3px) calc(var(--app-safe-right) + 6px) 3px calc(var(--app-safe-left) + 6px);
   }
   .workspace-brand { flex: 0 0 auto; align-self: center; align-items: center; height: var(--mobile-toolbar-height); font-size: 11px; line-height: 1; }
-  .workspace .workspace-brand { flex-basis: 100%; gap: 7px; height: 30px; font-size: 20px; }
+  .workspace .workspace-brand { flex: 0 0 30px; gap: 0; height: 30px; }
+  .workspace-brand .brand-name { display: none; }
   .brand-orbit { width: 30px; height: 25px; }
   .workspace-demo { display: none; }
-  .workspace-tools { display: grid; flex: 1 1 100%; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; min-width: 0; margin-inline-start: 0; }
+  .workspace-tools { display: grid; flex: 1 1 0; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; min-width: 0; margin-inline-start: 0; }
   .workspace-actions.mobile-actions { display: contents; }
   .workspace-tools > .mobile-actions > button, .workspace-tools > .mobile-actions > .archive-mobile-hint, .workspace-tools > .appearance { width: 100%; min-width: 0; }
   .archive-mobile-hint .wormhole-tab { width: 100%; min-width: 0; }
