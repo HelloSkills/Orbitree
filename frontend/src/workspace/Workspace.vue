@@ -185,6 +185,7 @@ const noteLinkDrag = ref<{
   noteId: string
   pointerId: number
   from: XYPosition
+  sourceOffset: XYPosition
   point: XYPosition
   targetId?: string
 }>()
@@ -863,7 +864,8 @@ function startNoteLink(event: PointerEvent, note: DemoNote) {
   event.stopPropagation()
   const box = button.getBoundingClientRect()
   const from = graphPoint(box.left + box.width / 2, box.top + box.height / 2)
-  noteLinkDrag.value = { noteId: note.id, pointerId: event.pointerId, from, point: from }
+  const sourceOffset = nodeOffset(note.id) ?? { x: 0, y: 0 }
+  noteLinkDrag.value = { noteId: note.id, pointerId: event.pointerId, from, sourceOffset, point: from }
   button.setPointerCapture?.(event.pointerId)
 }
 
@@ -1204,6 +1206,19 @@ function nodeOffset(id: string) {
     absorption: pull.absorption, contact: pull.contact,
   }
 }
+
+const noteLinkPreviewFrom = computed<XYPosition | undefined>(() => {
+  const drag = noteLinkDrag.value
+  if (!drag) return
+  // Keep the original grab point anchored to the source node while its breathing
+  // transform changes. This only affects the temporary link preview.
+  const currentOffset = nodeOffset(drag.noteId) ?? { x: 0, y: 0 }
+  const zoom = viewport.value.zoom || 1
+  return {
+    x: drag.from.x + (currentOffset.x - drag.sourceOffset.x) * zoom,
+    y: drag.from.y + (currentOffset.y - drag.sourceOffset.y) * zoom,
+  }
+})
 
 function nodeMotionStyle(id: string) {
   const flight = orbitFlightVisual.value[id]
@@ -2229,7 +2244,7 @@ function toggleDesktop(panel: 'tree') {
         <OrbitDock v-if="orbitActive" ref="orbitDock" :left="orbitLeft" :right="orbitRight" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :graph-drag-id="draggingId" :breathing="breathing" :focused-topic-id="orbitFlyingTopicId" :returning-topic-id="orbitReturningTopicId" :flight-visuals="orbitFlightVisual" :transfer-ids="orbitTransferIds" :transfer-busy="orbitFlightBusy" :swap-ids="orbitSwapIds" :add-pulse="orbitGroupPulse"
           @formation="updateOrbitFormation"
           @select="selectOrbitItem" @drop="dropFromOrbit" @add-note="addNoteToOrbitGroup" @remove="removeOrbitItem" />
-        <LinkAnimation v-if="noteLinkDrag" class="note-link-preview-layer" :from="noteLinkDrag.from" :to="noteLinkDrag.point"
+        <LinkAnimation v-if="noteLinkDrag" class="note-link-preview-layer" :from="noteLinkPreviewFrom" :to="noteLinkDrag.point"
           :animation="linkAnimation" :speed="linkSpeed" :targeted="Boolean(noteLinkDrag.targetId)" :color-key="palette" />
         <div v-if="blackHoleCenter" class="black-hole-layer">
           <BlackHole :center="blackHoleCenter.screen" :strength="blackHolePull" />
