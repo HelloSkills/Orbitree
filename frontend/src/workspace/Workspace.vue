@@ -959,6 +959,10 @@ function openDeleteAllConfirmation(scope: 'board' | 'archive' = 'board') {
 async function confirmDeleteAll() {
   if (!deleteAllDialog.value?.open) return
   deleteAllDialog.value.close()
+  if (isMobileWorkspace()) {
+    mobilePanel.value = 'graph'
+    await nextTick()
+  }
   await sweepWorkspace(deleteScope.value === 'archive' ? 'purge-archive' : 'delete')
 }
 
