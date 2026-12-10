@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import LinkAnimation from './LinkAnimation.vue'
 import NoteHint from './NoteHint.vue'
 import { linkAnimations, type LinkAnimationKind } from './linkAnimation'
@@ -68,6 +68,7 @@ const {
   activeTab.value = index
   if (drawer.value?.querySelector('[role="tablist"]')?.contains(document.activeElement)) void focusActiveTab()
 })
+const tabPosition = computed(() => activeTab.value - (swipe.value ? swipe.value.offset / swipe.value.width : 0))
 
 async function focusActiveTab() {
   await nextTick()
@@ -191,7 +192,11 @@ onUnmounted(() => {
             @pointerdown.capture="dismissSwipe.listeners.pointerdown" @pointermove.capture="dismissSwipe.listeners.pointermove"
             @pointerup.capture="dismissSwipe.listeners.pointerup" @pointercancel.capture="dismissSwipe.listeners.pointercancel"
             @lostpointercapture.capture="dismissSwipe.listeners.lostpointercapture" @click.capture="dismissSwipe.preventSwipeClick">
-            <div class="appearance-tabs" role="tablist" aria-label="Оформление" @keydown="handleTabKeydown">
+            <div class="appearance-tabs" :class="{ 'appearance-tabs-dragging': swipe && swipe.destination === undefined }"
+              :style="{ '--tab-position': tabPosition, '--appearance-swipe-duration': `${swipeSettleDuration}ms` }"
+              role="tablist" aria-label="Оформление" @keydown="handleTabKeydown"
+              @click.capture="preventSwipeClick" v-on="swipeListeners">
+              <span class="appearance-tab-indicator" aria-hidden="true"></span>
               <button v-for="(tab, index) in tabs" :id="`appearance-tab-${tab.id}`" :key="tab.id" type="button"
                 class="appearance-tab" role="tab" :aria-selected="activeTab === index" :tabindex="activeTab === index ? 0 : -1"
                 :aria-controls="`appearance-panel-${tab.id}`" :aria-label="tab.label" v-app-tooltip="tab.label" @click="selectTab(index)">
@@ -238,8 +243,8 @@ onUnmounted(() => {
                       <h3>Фон холста</h3>
                       <div class="appearance-options">
                         <button v-for="item in backgrounds" :key="item.id" type="button" :aria-pressed="background === item.id" @click="emit('background', item.id)">
-                          <span>{{ item.label }}</span>
                           <span class="background-swatch" :data-background="item.id" aria-hidden="true"></span>
+                          <span>{{ item.label }}</span>
                         </button>
                       </div>
                     </section>
@@ -383,9 +388,31 @@ onUnmounted(() => {
 }
 
 .appearance-tabs {
+  position: relative;
   display: flex;
   flex: none;
-  padding-inline: var(--drawer-safe-left) var(--drawer-safe-right);
+  margin: 14px calc(16px + var(--drawer-safe-right)) 8px calc(16px + var(--drawer-safe-left));
+  padding: 4px;
+  border: 2px solid var(--border);
+  border-radius: 999px;
+  isolation: isolate;
+  touch-action: pan-y;
+}
+
+.appearance-tab-indicator {
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  width: calc((100% - 8px) / 3);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 45%, var(--active));
+  transform: translateX(calc(var(--tab-position) * 100%));
+  transition: transform var(--appearance-swipe-duration, 220ms) cubic-bezier(.22,.75,.25,1);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.appearance-tabs-dragging .appearance-tab-indicator {
+  transition: none;
 }
 
 .appearance-panels {
@@ -446,11 +473,10 @@ onUnmounted(() => {
   overflow: clip;
   padding: 8px;
   border: 0;
-  border-inline-end: 2px solid var(--border);
-  border-block-end: 2px solid var(--border);
+  border-radius: 999px;
   background: transparent;
   color: var(--muted);
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+  transition: color 160ms ease;
 }
 
 .appearance-tab:last-child {
@@ -458,13 +484,13 @@ onUnmounted(() => {
 }
 
 .appearance-tab svg {
-  flex: 0 0 18px;
-  width: 18px;
-  height: 18px;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
 }
 
 .appearance-tab-label {
-  display: grid;
+  display: none;
   grid-template-columns: 0fr;
   min-width: 0;
   pointer-events: none;
@@ -487,12 +513,11 @@ onUnmounted(() => {
 }
 
 .appearance-tab:hover {
-  background: var(--hover);
+  background: transparent;
+  color: var(--text);
 }
 
 .appearance-tab[aria-selected="true"] {
-  border-block-end-color: var(--accent);
-  background: var(--active);
   color: var(--text);
 }
 
@@ -506,6 +531,7 @@ onUnmounted(() => {
 }
 
 .appearance-tab:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
   outline-offset: -3px;
 }
 

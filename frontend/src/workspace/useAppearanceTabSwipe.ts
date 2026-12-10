@@ -34,7 +34,8 @@ export function useAppearanceTabSwipe(
   function start(event: PointerEvent) {
     if (pointer || swipe.value || !event.isPrimary || event.button !== 0) return
     suppressClick = false
-    if (!window.matchMedia('(max-width: 600px)').matches) return
+    if (!window.matchMedia('(max-width: 600px)').matches
+      && !(event.currentTarget instanceof Element && event.currentTarget.matches('.appearance-tabs'))) return
     if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
     pointer = { id: event.pointerId, x: event.clientX, y: event.clientY }
   }

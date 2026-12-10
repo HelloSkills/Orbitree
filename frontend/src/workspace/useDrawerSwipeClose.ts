@@ -30,7 +30,7 @@ export function useDrawerSwipeClose(
     if (!window.matchMedia('(max-width: 1020px), (pointer: coarse)').matches
       || !canStart() || pointer || !event.isPrimary || event.button !== 0) return
     const target = event.target
-    if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"]')) return
+    if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"], [role="tablist"]')) return
     const panel = element.value
     if (!panel) return
     suppressClick = false

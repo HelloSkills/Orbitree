@@ -1843,7 +1843,13 @@ function toggleDesktop(panel: 'tree') {
       <div v-if="draft" class="graph-create-dimming-overlay" aria-hidden="true"></div>
     </Transition>
     <div class="workspace-bar">
-      <div class="workspace-brand"><span class="brand-name">Orbitree</span><span v-if="wormholeOpen || userName" class="workspace-demo">{{ wormholeOpen ? 'Архив' : `@${userName}` }}</span></div>
+      <div class="workspace-brand">
+        <svg class="brand-orbit" viewBox="0 0 40 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="20" cy="16" r="11" />
+          <ellipse cx="20" cy="16" rx="19" ry="6" transform="rotate(-30 20 16)" />
+        </svg>
+        <span class="brand-name">Orbitree</span><span v-if="wormholeOpen || userName" class="workspace-demo">{{ wormholeOpen ? 'Архив' : `@${userName}` }}</span>
+      </div>
       <div class="workspace-tools">
       <div class="workspace-actions mobile-actions">
         <NoteHint class="archive-mobile-hint" :disabled="!tooltipsEnabled"

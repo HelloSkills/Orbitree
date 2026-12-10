@@ -37,7 +37,8 @@
 .workspace button { box-sizing: border-box; font: inherit; line-height: 20px; color: inherit; cursor: pointer; }
 .workspace button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .workspace-bar { display: flex; flex: 0 0 auto; flex-wrap: wrap; box-sizing: border-box; width: 100%; min-width: 0; justify-content: space-between; align-items: center; gap: 8px 12px; padding: calc(var(--app-safe-top) + 12px) calc(var(--app-safe-right) + 18px) 12px calc(var(--app-safe-left) + 18px); border-bottom: 2px solid var(--border); }
-.workspace-brand { display: flex; align-items: baseline; gap: 9px; font-weight: 650; }
+.workspace-brand { display: flex; align-items: center; gap: 9px; font-weight: 650; }
+.brand-orbit { display: block; flex: none; align-self: center; width: 34px; height: 28px; color: var(--accent); }
 .brand-mark { align-self: center; color: var(--accent); font-size: 20px; transform: translateY(-6px); }
 .brand-name, .workspace-demo { line-height: 1; }
 .workspace-demo, .panel-title, .tree-count { color: var(--muted); font-size: 12px; }
@@ -787,6 +788,10 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 .appearance-look button, .appearance-physics .chain-animation-options button {
   min-height: 38px; border: 2px solid var(--border); background: var(--surface); border-radius: 8px; padding: 8px 10px;
 }
+.appearance-look .appearance-palettes button { border-radius: 999px; padding: 10px 12px; }
+.appearance-look .appearance-options button { border-radius: 22px; padding: 10px; }
+.appearance-look .background-swatch { border-radius: 14px; height: 64px; }
+.appearance-physics .chain-animation-options button { border-radius: 18px; padding: 10px; }
 .appearance-trigger { white-space: nowrap; }
 .appearance-toggle {
   display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 12px;
@@ -887,12 +892,14 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   .workspace textarea { font-size: 16px; }
   .workspace-bar {
     --mobile-toolbar-height: 36px;
-    flex-wrap: nowrap; gap: 10px; border-bottom: 0;
+    flex-wrap: wrap; gap: 8px; border-bottom: 0;
     padding: calc(var(--app-safe-top) + 3px) calc(var(--app-safe-right) + 6px) 3px calc(var(--app-safe-left) + 6px);
   }
   .workspace-brand { flex: 0 0 auto; align-self: center; align-items: center; height: var(--mobile-toolbar-height); font-size: 11px; line-height: 1; }
+  .workspace .workspace-brand { flex-basis: 100%; gap: 7px; height: 30px; font-size: 20px; }
+  .brand-orbit { width: 30px; height: 25px; }
   .workspace-demo { display: none; }
-  .workspace-tools { display: grid; flex: 1 1 auto; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; min-width: 0; margin-inline-start: 0; }
+  .workspace-tools { display: grid; flex: 1 1 100%; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; min-width: 0; margin-inline-start: 0; }
   .workspace-actions.mobile-actions { display: contents; }
   .workspace-tools > .mobile-actions > button, .workspace-tools > .mobile-actions > .archive-mobile-hint, .workspace-tools > .appearance { width: 100%; min-width: 0; }
   .archive-mobile-hint .wormhole-tab { width: 100%; min-width: 0; }
