@@ -108,6 +108,12 @@ const shownTopics = computed(() => wormholeOpen.value ? archivedTopics.value : v
 const shownStandaloneNotes = computed(() => wormholeOpen.value ? archivedStandaloneNotes.value : visibleStandaloneNotes.value)
 const orbitActive = computed(() => orbitDesktop.value && orbitEnabled.value && !wormholeOpen.value)
 const orbitDisabling = ref(false)
+const orbitLeftProgress = ref<number>()
+const orbitRightProgress = ref<number>()
+function updateOrbitFormation(side: 'left' | 'right', progress: number) {
+  if (side === 'left') orbitLeftProgress.value = progress
+  else orbitRightProgress.value = progress
+}
 const orbitDock = ref<InstanceType<typeof OrbitDock>>()
 const orbitFlyingTopicId = ref<string | null>(null)
 const orbitFlightBusy = ref(false)
@@ -279,7 +285,7 @@ async function animateOrbitTransfers(ids: string[], prepareTargets: () => Promis
     const from = source.getBoundingClientRect()
     const initial = transferSnapshot(source)
     const overlay = document.createElement('div')
-    Object.assign(overlay.style, { position: 'fixed', left: '0', top: '0', zIndex: '1000', pointerEvents: 'none',
+    Object.assign(overlay.style, { position: 'fixed', left: '0', top: '0', zIndex: '24', pointerEvents: 'none',
       transformOrigin: '50% 50%', willChange: 'transform', isolation: 'isolate' })
     overlay.setAttribute('aria-hidden', 'true')
     overlay.append(initial.element)
@@ -383,7 +389,7 @@ async function animateOrbitReorder(id: string, slot: number, next: (string | nul
       const snapshot = transferSnapshot(card)
       const layer = document.createElement('div')
       Object.assign(layer.style, { position: 'fixed', left: '0', top: '0', width: bounds.width + 'px', height: bounds.height + 'px',
-        zIndex: '1000', pointerEvents: 'none', willChange: 'transform', isolation: 'isolate' })
+        zIndex: '24', pointerEvents: 'none', willChange: 'transform', isolation: 'isolate' })
       snapshot.element.style.transform = 'scale(' + bounds.width / snapshot.width + ',' + bounds.height / snapshot.height + ')'
       snapshot.element.style.opacity = journey.id === orbitFlyingTopicId.value ? '0.16' : '1'
       layer.setAttribute('aria-hidden', 'true')
@@ -497,6 +503,9 @@ async function dropFromOrbit(id: string, slot: number | null, point: XYPosition)
 async function changeOrbitEnabled(enabled: boolean, side?: 'left' | 'right') {
   if (orbitDisabling.value) return
   if (enabled) {
+    if (side === 'right') orbitRightProgress.value = 0
+    else if (side === 'left') orbitLeftProgress.value = 0
+    else { orbitLeftProgress.value = 0; orbitRightProgress.value = 0 }
     if (side) setOrbitSide(side, true)
     else setOrbitEnabled(true)
     await nextTick()
@@ -1878,8 +1887,9 @@ function toggleDesktop(panel: 'tree') {
       </div>
       <AppearanceDrawer :target="workspaceGrid" :error="error"
         :tooltips-enabled="tooltipsEnabled" @tooltips-enabled="setTooltipsEnabled"
-        :orbit-enabled="orbitEnabled && !orbitDisabling" :orbit-available="orbitDesktop" @orbit-enabled="changeOrbitEnabled"
-        :orbit-left="orbitLeft" :orbit-right="orbitRight" :orbit-busy="orbitDisabling || orbitFlightBusy" @orbit-side="changeOrbitSide"
+        :orbit-enabled="orbitEnabled" :orbit-available="orbitDesktop" @orbit-enabled="changeOrbitEnabled"
+        :orbit-left="orbitLeft" :orbit-right="orbitRight" :orbit-left-progress="orbitLeftProgress" :orbit-right-progress="orbitRightProgress"
+        :orbit-busy="orbitDisabling || orbitFlightBusy" @orbit-side="changeOrbitSide"
         :palette="palette" @palette="setPalette"
         :background="background" @background="setBackground" :graph-background="shownBackground"
         :chain-animation="chainAnimation" @chain-animation="setChainAnimation"
@@ -2127,6 +2137,7 @@ function toggleDesktop(panel: 'tree') {
           </template>
         </VueFlow>
         <OrbitDock v-if="orbitActive" ref="orbitDock" :left="orbitLeft" :right="orbitRight" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :graph-drag-id="draggingId" :breathing="breathing" :focused-topic-id="orbitFlyingTopicId" :returning-topic-id="orbitReturningTopicId" :flight-visuals="orbitFlightVisual" :transfer-ids="orbitTransferIds" :transfer-busy="orbitFlightBusy" :swap-ids="orbitSwapIds" :add-pulse="orbitGroupPulse"
+          @formation="updateOrbitFormation"
           @select="selectOrbitItem" @drop="dropFromOrbit" @add-note="addNoteToOrbitGroup" @remove="removeOrbitItem" />
         <LinkAnimation v-if="noteLinkDrag" class="note-link-preview-layer" :from="noteLinkDrag.from" :to="noteLinkDrag.point"
           :animation="linkAnimation" :speed="linkSpeed" :targeted="Boolean(noteLinkDrag.targetId)" :color-key="palette" />

@@ -804,12 +804,12 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 .appearance-speed input { width: 100%; margin: 0; accent-color: var(--accent); }
 .chain-animation-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .appearance-physics .chain-animation-options button {
-  display: grid; justify-items: start; gap: 5px; min-height: 48px; padding: 6px 8px;
+  display: grid; justify-items: start; gap: 5px; min-height: 62px; padding: 6px 8px;
   font-size: 11px; line-height: 1.2; text-align: start;
 }
 .appearance-physics .chain-animation-options button[aria-pressed="true"] { border-color: var(--accent); background: var(--active); color: var(--text); }
-.chain-animation-preview { position: relative; display: block; height: 9px; overflow: hidden; }
-.chain-animation-preview::before { content: ''; position: absolute; inset: 4px 0 auto; height: 2px; opacity: .75; }
+.chain-animation-preview { position: relative; display: block; height: 28px; overflow: hidden; }
+.chain-animation-preview::before { content: ''; position: absolute; inset: 13px 0 auto; height: 2px; opacity: .75; }
 .chain-animation-preview i { position: absolute; }
 .chain-animation-preview[data-animation="pulse"]::before { opacity: .8; }
 .appearance-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
@@ -828,17 +828,17 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   box-shadow: inset 0 0 0 2px #0002;
 }
 .appearance-error { color: var(--muted); font-size: 12px; }
-.background-swatch { display: block; height: 38px; border-radius: 5px; }
+.background-swatch { display: block; width: 100%; height: 38px; border-radius: 5px; }
 .graph-background { position: absolute; pointer-events: none; will-change: transform; }
 .graph-background > svg { display: block; }
-.background-swatch { background-size: cover; background-position: center; }
+.background-swatch { background-size: cover; background-position: center center; }
 .graph-starfield, .background-swatch[data-background="space"] {
   background-color: var(--graph-canvas, #060810);
   background-image:
     url('/demo/starfield.png'),
     radial-gradient(ellipse 43% 40% at 50% 50%, color-mix(in srgb, var(--nebula-core, color-mix(in srgb, var(--dark-tint) 75%, black)) 45%, transparent) 0%, color-mix(in srgb, var(--nebula-mid, color-mix(in srgb, var(--dark-tint) 44%, black)) 24%, transparent) 35%, color-mix(in srgb, var(--nebula-mid, color-mix(in srgb, var(--dark-tint) 44%, black)) 8%, transparent) 70%, transparent 100%);
   background-size: cover;
-  background-position: center;
+  background-position: center center;
   background-repeat: no-repeat;
 }
 .graph-starfield {

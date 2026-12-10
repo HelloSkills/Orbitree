@@ -23,7 +23,7 @@ function paint() {
   if (dirty) ctx.clearRect(dirty.x, dirty.y, dirty.width, dirty.height)
   const from = props.from ?? { x: 5, y: height * .65 }
   const to = props.to ?? { x: width - 5, y: height * .3 }
-  const motion = { time: motionTime, seed: motionSeed, strength: props.miniature ? .35 : 1 }
+  const motion = props.miniature ? undefined : { time: motionTime, seed: motionSeed }
   dirty = linkPaintBounds(from, to, motion)
   paintLinkAnimation(ctx, from, to, props.animation, time, color, props.miniature, motion)
 }

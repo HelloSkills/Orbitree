@@ -7,6 +7,7 @@ const props = defineProps<{ left: boolean; right: boolean; items: (OrbitItem | n
 const emit = defineEmits<{
   select: [id: string]; drop: [id: string, slot: number | null, point: { x: number; y: number }]
   addNote: [id: string, event: MouseEvent]; remove: [id: string]
+  formation: [side: 'left' | 'right', progress: number]
 }>()
 const leftDock = ref<InstanceType<typeof OrbitDock>>()
 const rightDock = ref<InstanceType<typeof OrbitDock>>()
@@ -47,11 +48,13 @@ defineExpose({ hitTest, clearHover, getAnchorCenter, getAnchorSize, getOrbitPoin
   <OrbitDock v-if="left" ref="leftDock" v-bind="props" :items="items.slice(0, orbitCapacity)" side="left"
     :incoming-drag-id="orbitDrag?.side === 'right' ? orbitDrag.id : undefined"
     @drag-move="(id, point) => moveOrbitDrag(id, point, 'left')" @drag-end="endOrbitDrag"
+    @formation="(side, progress) => emit('formation', side, progress)"
     @select="emit('select', $event)" @remove="emit('remove', $event)" @add-note="(id, event) => emit('addNote', id, event)"
     @drop="(id, slot, point) => drop(id, slot, point, 0)" />
   <OrbitDock v-if="right" ref="rightDock" v-bind="props" :items="items.slice(orbitCapacity)" side="right" :slot-offset="orbitCapacity"
     :incoming-drag-id="orbitDrag?.side === 'left' ? orbitDrag.id : undefined"
     @drag-move="(id, point) => moveOrbitDrag(id, point, 'right')" @drag-end="endOrbitDrag"
+    @formation="(side, progress) => emit('formation', side, progress)"
     @select="emit('select', $event)" @remove="emit('remove', $event)" @add-note="(id, event) => emit('addNote', id, event)"
     @drop="(id, slot, point) => drop(id, slot, point, orbitCapacity)" />
 </template>

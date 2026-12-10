@@ -13,6 +13,7 @@ const emit = defineEmits<{
   remove: [id: string]
   dragMove: [id: string, point: { x: number; y: number }]
   dragEnd: []
+  formation: [side: 'left' | 'right', progress: number]
 }>()
 const scroller = ref<HTMLElement>()
 const rail = ref<HTMLElement>()
@@ -93,6 +94,10 @@ function getOrbitPoint(index: number) {
 }
 function releaseFrame(progress: number, time: number) { dust.value?.releaseFrame(progress, time) }
 function assemble() { return dust.value?.assemble() }
+function updateFormation(progress: number) {
+  dustFormation.value = progress
+  emit('formation', props.side ?? 'left', progress)
+}
 defineExpose({ hitTest, clearHover, getAnchorCenter, getAnchorSize, getOrbitPoint, releaseFrame, assemble })
 
 function start(event: PointerEvent, item: OrbitItem) {
@@ -188,7 +193,7 @@ onBeforeUnmount(cancel)
           <span v-else class="orbit-empty" :aria-label="`Свободное место ${index + 1}`"><SmoothRing :diameter="16" /></span>
         </div>
         </div>
-        <OrbitDust ref="dust" :attraction="attraction" @formation="dustFormation = $event" />
+        <OrbitDust ref="dust" :attraction="attraction" @formation="updateFormation" />
       </div>
     </div>
     <Teleport to="body">

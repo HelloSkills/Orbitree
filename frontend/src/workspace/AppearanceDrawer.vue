@@ -18,6 +18,8 @@ defineProps<{
   orbitEnabled: boolean
   orbitLeft: boolean
   orbitRight: boolean
+  orbitLeftProgress?: number
+  orbitRightProgress?: number
   orbitBusy: boolean
   breathing: boolean
   breathingStrength: number
@@ -73,6 +75,10 @@ const {
   if (drawer.value?.querySelector('[role="tablist"]')?.contains(document.activeElement)) void focusActiveTab()
 })
 const tabPosition = computed(() => activeTab.value - (swipe.value ? swipe.value.offset / swipe.value.width : 0))
+function orbitSideStyle(enabled: boolean, progress: number | undefined) {
+  const amount = Math.max(0, Math.min(1, progress ?? (enabled ? 1 : 0)))
+  return { '--orbit-progress': amount.toFixed(3), '--orbit-fill': `${(amount * 100).toFixed(2)}%` }
+}
 
 async function focusActiveTab() {
   await nextTick()
@@ -267,9 +273,9 @@ onUnmounted(() => {
                           @click="emit('chainAnimation', item.id)">
                           <span>{{ item.label }}</span>
                           <svg v-if="item.id === 'standard'" class="standard-chain-preview" :data-palette="palette"
-                            :data-background="graphBackground" viewBox="0 0 160 12" preserveAspectRatio="none" aria-hidden="true">
+                            :data-background="graphBackground" viewBox="0 0 160 28" preserveAspectRatio="none" aria-hidden="true">
                             <g fill="none" stroke-linecap="round">
-                              <path v-for="layer in standardEdgeStrokes" :key="layer.width" d="M 4 6 H 156"
+                              <path v-for="layer in standardEdgeStrokes" :key="layer.width" d="M 4 14 H 156"
                                 :stroke="'var(--standard-preview-track)'"
                                 :stroke-width="layer.width" :stroke-opacity="layer.opacity" vector-effect="non-scaling-stroke" />
                             </g>
@@ -352,8 +358,16 @@ onUnmounted(() => {
                       </NoteHint>
                       <Transition name="dropdownOpacity">
                         <div v-if="orbitEnabled" class="orbit-side-options">
-                          <label><input type="checkbox" :checked="orbitLeft" :disabled="orbitBusy || (orbitLeft && !orbitRight)" @change="emit('orbitSide', 'left', ($event.currentTarget as HTMLInputElement).checked)"> Левая орбита</label>
-                          <label><input type="checkbox" :checked="orbitRight" :disabled="orbitBusy || (orbitRight && !orbitLeft)" @change="emit('orbitSide', 'right', ($event.currentTarget as HTMLInputElement).checked)"> Правая орбита</label>
+                          <button type="button" class="orbit-side-button" :style="orbitSideStyle(orbitLeft, orbitLeftProgress)" :aria-pressed="orbitLeft"
+                            :disabled="orbitBusy || (orbitLeft && !orbitRight)" @click="emit('orbitSide', 'left', !orbitLeft)">
+                            <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="3" fill="currentColor" stroke="none"/><ellipse cx="16" cy="16" rx="13" ry="6" transform="rotate(-28 16 16)"/></svg>
+                            <span>Левая орбита</span>
+                          </button>
+                          <button type="button" class="orbit-side-button" :style="orbitSideStyle(orbitRight, orbitRightProgress)" :aria-pressed="orbitRight"
+                            :disabled="orbitBusy || (orbitRight && !orbitLeft)" @click="emit('orbitSide', 'right', !orbitRight)">
+                            <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="3" fill="currentColor" stroke="none"/><ellipse cx="16" cy="16" rx="13" ry="6" transform="rotate(28 16 16)"/></svg>
+                            <span>Правая орбита</span>
+                          </button>
                         </div>
                       </Transition>
                     </div>
@@ -597,7 +611,6 @@ onUnmounted(() => {
   line-height: 18px;
 }
 
-.appearance-look,
 .appearance-physics {
   gap: 20px;
 }
@@ -614,6 +627,20 @@ onUnmounted(() => {
   padding-block-start: 20px;
 }
 
+.appearance-look {
+  gap: 0;
+  padding-block-start: 8px;
+}
+
+.appearance-look > section {
+  gap: 16px;
+}
+
+.appearance-look > section + section {
+  margin-block-start: 16px;
+  padding-block-start: 16px;
+}
+
 .appearance-look .appearance-palettes button {
   justify-content: flex-start;
   gap: 9px;
@@ -621,7 +648,8 @@ onUnmounted(() => {
 }
 
 .appearance-look .appearance-options button {
-  text-align: start;
+  justify-items: center;
+  text-align: center;
 }
 
 :is(.appearance-look, .appearance-physics) button[aria-pressed] {
@@ -645,6 +673,8 @@ onUnmounted(() => {
   width: 100%;
   min-width: 0;
   height: 28px;
+  overflow: hidden;
+  border-radius: 999px;
 }
 
 .appearance-physics .chain-animation-preview {
@@ -655,7 +685,7 @@ onUnmounted(() => {
   --standard-preview-track: var(--accent);
   display: block;
   width: 100%;
-  height: 12px;
+  height: 28px;
 }
 
 .appearance-physics .chain-animation-preview[data-animation="dashed"]::before {
@@ -677,7 +707,7 @@ onUnmounted(() => {
 }
 
 .appearance-physics .chain-animation-preview[data-animation="pulse"] i {
-  inset: 4px auto auto 0;
+  inset: 13px auto auto 0;
   width: 50%;
   height: 2px;
   border-radius: 999px;
@@ -687,10 +717,6 @@ onUnmounted(() => {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .standard-chain-preview g {
-    animation: chain-preview-drift 4s ease-in-out infinite alternate;
-  }
-
   .appearance-physics .chain-animation-preview[data-animation="dashed"]::before {
     animation: chain-preview-dashes var(--chain-preview-duration) linear infinite;
   }
@@ -698,11 +724,6 @@ onUnmounted(() => {
   .appearance-physics .chain-animation-preview[data-animation="pulse"] i {
     animation: chain-preview-pulse var(--chain-preview-duration) linear infinite;
   }
-}
-
-@keyframes chain-preview-drift {
-  from { transform: translateY(1px); }
-  to { transform: translateY(-1px); }
 }
 
 @keyframes chain-preview-dashes {
@@ -738,9 +759,13 @@ onUnmounted(() => {
 }
 
 .feature-hint { display: flex; width: 100%; justify-self: stretch; }
-.orbit-side-options { display: grid; gap: 12px; padding: 14px 0 4px 46px; color: var(--muted); font-size: 13px; }
-.orbit-side-options label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
-.orbit-side-options input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.orbit-side-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 14px 0 4px; }
+.orbit-side-button { --orbit-fill: 0%; display: flex; min-width: 0; min-height: 64px; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px; border: 2px solid color-mix(in srgb, var(--accent) var(--orbit-fill), var(--border)); border-radius: 16px; background: color-mix(in srgb, var(--active) var(--orbit-fill), var(--surface)); color: var(--muted); font-size: 12px; line-height: 16px; }
+.orbit-side-button svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.orbit-side-button[aria-pressed="true"] { color: var(--text); }
+.orbit-side-button[aria-pressed="true"] svg { color: var(--accent); }
+.orbit-side-button:disabled { cursor: default; }
+@media (hover: hover) { .orbit-side-button:not(:disabled):hover { border-color: color-mix(in srgb, var(--accent) 58%, var(--border)); background: color-mix(in srgb, var(--active) 70%, var(--surface)); color: var(--text); } }
 .feature-hint .appearance-toggle { width: 100%; }
 
 .appearance-features .appearance-toggle {
