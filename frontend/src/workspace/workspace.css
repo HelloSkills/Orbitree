@@ -910,6 +910,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   .workspace .panel-trigger, .workspace .mobile-panel-trigger { padding-inline: 7px; line-height: 18px; }
   .workspace-bar .wormhole-tab-count { min-width: 18px; height: 18px; font-size: 11px; padding-inline: 2px; }
   .workspace-graph { display: block; }
+  .workspace-drawer-left.workspace-tree { border-right: 0; }
   .workspace-graph > .vue-flow { width: 100%; height: 100%; }
   .graph-controls {
     position: absolute; left: 0; bottom: 0; transform: none;
