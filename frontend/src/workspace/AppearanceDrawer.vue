@@ -760,12 +760,10 @@ onUnmounted(() => {
 
 .feature-hint { display: flex; width: 100%; justify-self: stretch; }
 .orbit-side-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 14px 0 4px; }
-.orbit-side-button { --orbit-fill: 0%; display: flex; min-width: 0; min-height: 64px; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px; border: 2px solid color-mix(in srgb, var(--accent) var(--orbit-fill), var(--border)); border-radius: 16px; background: color-mix(in srgb, var(--active) var(--orbit-fill), var(--surface)); color: var(--muted); font-size: 12px; line-height: 16px; }
+.orbit-side-button { --orbit-fill: 0%; display: flex; min-width: 0; min-height: 64px; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px; border: 2px solid color-mix(in srgb, var(--accent) var(--orbit-fill), var(--border)); border-radius: 16px; background: color-mix(in srgb, var(--active) var(--orbit-fill), var(--surface)); color: color-mix(in srgb, var(--text) var(--orbit-fill), var(--muted)); font-size: 12px; line-height: 16px; }
 .orbit-side-button svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; }
-.orbit-side-button[aria-pressed="true"] { color: var(--text); }
-.orbit-side-button[aria-pressed="true"] svg { color: var(--accent); }
 .orbit-side-button:disabled { cursor: default; }
-@media (hover: hover) { .orbit-side-button:not(:disabled):hover { border-color: color-mix(in srgb, var(--accent) 58%, var(--border)); background: color-mix(in srgb, var(--active) 70%, var(--surface)); color: var(--text); } }
+@media (hover: hover) { .orbit-side-button:not(:disabled):hover { filter: brightness(1.08); } }
 .feature-hint .appearance-toggle { width: 100%; }
 
 .appearance-features .appearance-toggle {
