@@ -32,7 +32,7 @@ type DustParticle = {
 
 export type CleanupDustAnimation = {
   ids: Set<string>
-  play: () => Promise<void>
+  play: (retainSources?: boolean) => Promise<void>
   dispose: () => void
 }
 
@@ -268,7 +268,7 @@ export function prepareCleanupDust(targets: CleanupDustTarget[], graph: HTMLElem
   return {
     ids,
     dispose,
-    play: () => new Promise<void>(resolve => {
+    play: (retainSources = true) => new Promise<void>(resolve => {
       const width = Math.max(1, graph.clientWidth)
       const height = Math.max(1, graph.clientHeight)
       canvas = document.createElement('canvas')
@@ -330,7 +330,9 @@ export function prepareCleanupDust(targets: CleanupDustTarget[], graph: HTMLElem
       const draw = (now: number) => {
         // Keep the live rendering until the dust is ready, then blend away
         // differences in text, shadows and decorations instead of flashing.
-        const reveal = Math.min(1, Math.max(0, (now - start) / handoffDuration))
+        // Immediate archive commits remove the DOM cards in this frame. Their
+        // replacement must already be opaque; there is no live layer to blend.
+        const reveal = retainSources ? Math.min(1, Math.max(0, (now - start) / handoffDuration)) : 1
         if (reveal !== lastReveal) {
           lastReveal = reveal
           // Keep one opaque layer throughout the hand-off. Fading both layers

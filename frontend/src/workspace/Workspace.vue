@@ -1025,7 +1025,7 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
           const ids = dust.ids
           cleanupDissolvingIds.value = ids
           await nextTick()
-          dustPlayback = dust.play()
+          dustPlayback = dust.play(false)
         }
       }
     }
