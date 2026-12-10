@@ -97,12 +97,26 @@ const completedTopics = computed(() => new Set(
 const clearableTopics = computed(() => visibleTopics.value.filter(topic => !orbitProtectedRoots.value.has(topic.id) && topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id))))
 const clearableStandaloneNotes = computed(() => visibleStandaloneNotes.value.filter(note => !orbitProtectedIds.value.has(note.id) && completed.has(note.id)))
 const activeNote = ref<DemoNote | undefined>(visibleTopics.value[0]?.notes[0])
+const activeGroup = ref<DemoTopic>()
+const activeGroupText = computed({
+  get: () => activeGroup.value?.text ?? '',
+  set: (value: string) => { if (activeGroup.value) activeGroup.value.text = value },
+})
+const activeGroupLinks = computed<string[]>({
+  get: () => activeGroup.value?.links ?? [],
+  set: (value: string[]) => { if (activeGroup.value) activeGroup.value.links = value },
+})
+const activeGroupImages = computed<string[]>(() => activeGroup.value?.images ?? [])
 watch(loaded, ready => {
   if (!ready) return
   const id = activeNote.value?.id
   activeNote.value = [...visibleTopics.value.flatMap(topic => topic.notes), ...visibleStandaloneNotes.value].find(note => note.id === id)
     ?? visibleTopics.value[0]?.notes[0] ?? visibleStandaloneNotes.value[0]
 })
+const imageGallery = computed(() => activeGroup.value
+  ? activeGroup.value.images ?? []
+  : activeNote.value?.image ? [activeNote.value.image] : [])
+const currentGalleryImage = computed(() => imageGallery.value[imageIndex.value])
 const wormholeOpen = ref(false)
 const shownTopics = computed(() => wormholeOpen.value ? archivedTopics.value : visibleTopics.value)
 const shownStandaloneNotes = computed(() => wormholeOpen.value ? archivedStandaloneNotes.value : visibleStandaloneNotes.value)
@@ -145,6 +159,8 @@ let detailDismissedOnPointer = false
 const detailDismissedClicks = new WeakSet<Event>()
 let recentNodePointer: { x: number; y: number; at: number } | undefined
 const imageOpen = ref(false)
+const imageIndex = ref(0)
+const groupImageInput = ref<HTMLInputElement>()
 const cleanupRunning = ref(false)
 const cleanupAnimationActive = ref(false)
 const cleanupMode = ref<'archive' | 'delete' | 'purge-archive'>('archive')
@@ -795,7 +811,7 @@ const { offset: breathingOffset, resetOffset: resetBreathingOffset } = useGraphB
 )
 
 function handleGraphPointer(event: PointerEvent) {
-  if (event.target instanceof Element && event.target.closest('.graph-controls')) return
+  if (event.target instanceof Element && event.target.closest('.graph-controls, .topic-info-action')) return
   if (cleanupRunning.value) { event.stopPropagation(); return }
   pendingTopicPointer = undefined
   pendingNotePointer = undefined
@@ -911,7 +927,7 @@ function handleGraphPointerUp(event: PointerEvent) {
         const targetIndex = standaloneNotes.findIndex(note => note.id === other.id)
         mergingTargetId.value = ''
         if (sourceIndex < 0 || targetIndex < 0) return
-        const group: DemoTopic = { id: crypto.randomUUID(), title: nextGroupTitle(topics), notes: [other, source] }
+        const group: DemoTopic = { id: crypto.randomUUID(), title: nextGroupTitle(topics), notes: [other, source], text: '', links: [], images: [] }
         const drift = breathingOffset(other.id)
         setNewTopicPosition(group.id, { x: position.x + (drift?.x ?? 0), y: position.y + (drift?.y ?? 0) })
         standaloneNotes.splice(Math.max(sourceIndex, targetIndex), 1)
@@ -1376,7 +1392,7 @@ function convertStandaloneToTopic(note: DemoNote) {
   if (index < 0) return
   const nodePosition = findNode(note.id)?.position ?? { x: 300, y: 200 }
   // Keep the original note as the group's first child so its text and attachment remain accessible.
-  const topic: DemoTopic = { id: crypto.randomUUID(), title: note.title, notes: [note] }
+  const topic: DemoTopic = { id: crypto.randomUUID(), title: note.title, notes: [note], text: '', links: [], images: [] }
   standaloneNotes.splice(index, 1)
   topics.push(topic)
   expanded.add(topic.id)
@@ -1391,7 +1407,7 @@ function commitDraft() {
   const title = item.title.trim()
   if (!title) { focusDraftTitle(); return }
   if (item.kind === 'topic') {
-    const topic: DemoTopic = { id: crypto.randomUUID(), title, notes: [] }
+    const topic: DemoTopic = { id: crypto.randomUUID(), title, notes: [], text: '', links: [], images: [] }
     setNewTopicPosition(topic.id, { x: item.position.x - 58, y: item.position.y - 58 })
     topics.push(topic)
     savePositions()
@@ -1434,6 +1450,12 @@ function applyDelete(entry: DeletedEntry) {
   if (entry.kind === 'topic') {
     const index = topics.findIndex(item => item.id === entry.topic.id)
     if (index < 0) return
+    if (activeGroup.value?.id === entry.topic.id) {
+      activeGroup.value = undefined
+      imageOpen.value = false
+      detailVisible.value = false
+      if (mobilePanel.value === 'detail') mobilePanel.value = 'graph'
+    }
     if (entry.topic.notes.some(note => note.id === activeNote.value?.id)) activeNote.value = undefined
     entry.topic.notes.forEach(note => completed.delete(note.id))
     topics.splice(index, 1)
@@ -1615,14 +1637,25 @@ async function handlePaste(event: ClipboardEvent) {
   if (wormholeOpen.value || cleanupRunning.value || Date.now() > pasteShortcutExpiresAt) return
   pasteShortcutExpiresAt = 0
   const creatingNote = draft.value?.kind === 'note' ? draft.value : undefined
-  const file = Array.from(event.clipboardData?.items ?? []).find(item => item.type.startsWith('image/'))?.getAsFile()
+  const files = Array.from(event.clipboardData?.items ?? [])
+    .filter(item => item.type.startsWith('image/'))
+    .flatMap(item => { const file = item.getAsFile(); return file ? [file] : [] })
+  if (!files.length) return
+  const topic = activeGroup.value
+  if (topic && (isMobileWorkspace() ? mobilePanel.value === 'detail' : detailVisible.value)) {
+    event.preventDefault()
+    topic.images ??= []
+    try { topic.images.push(...await Promise.all(files.map(readImage))) } catch { /* Leave existing images untouched on read failure. */ }
+    return
+  }
+  const file = files[0]
   if (!file) return
   if (draft.value?.kind === 'topic') { event.preventDefault(); return }
-  const topic = creatingNote?.topicId ? topics.find(item => item.id === creatingNote.topicId) : selectedTopic.value
+  const noteTopic = creatingNote?.topicId ? topics.find(item => item.id === creatingNote.topicId) : selectedTopic.value
   event.preventDefault()
   try {
     const image = await readImage(file)
-    if (!topic) {
+    if (!noteTopic) {
       draftImage.value = image
       if (!creatingNote) await beginCreate('note', undefined)
       return
@@ -1633,8 +1666,8 @@ async function handlePaste(event: ClipboardEvent) {
       text: '', image,
     }
     draft.value = undefined
-    topic.notes.push(note)
-    if (!expanded.has(topic.id)) toggleTopic(topic.id)
+    noteTopic.notes.push(note)
+    if (!expanded.has(noteTopic.id)) toggleTopic(noteTopic.id)
   } catch { /* The clipboard remains untouched if the image cannot be read. */ }
 }
 
@@ -1675,6 +1708,7 @@ async function toggleWormhole() {
   savedViews[wormholeOpen.value ? 'wormhole' : 'main'] = flow.getViewport()
   const opening = !wormholeOpen.value
   wormholeOpen.value = opening
+  activeGroup.value = undefined
   activeNote.value = shownTopics.value[0]?.notes[0] ?? shownStandaloneNotes.value[0]
   imageOpen.value = false
   mobilePanel.value = 'graph'
@@ -1695,6 +1729,8 @@ async function toggleWormhole() {
 
 function selectNote(note: DemoNote, expandParent = true, event?: MouseEvent) {
   const keepDetailClosed = event ? detailDismissedClicks.has(event) : false
+  activeGroup.value = undefined
+  imageOpen.value = false
   activeNote.value = note
   selectedTopicId.value = ''
   if (expandParent && activeTopic.value) expanded.add(activeTopic.value.id)
@@ -1702,6 +1738,53 @@ function selectNote(note: DemoNote, expandParent = true, event?: MouseEvent) {
     detailVisible.value = true
     mobilePanel.value = 'detail'
   }
+}
+
+function openGroupDetails(topic: DemoTopic) {
+  if (!shownTopics.value.some(item => item.id === topic.id)) return
+  topic.text ??= ''
+  topic.links ??= []
+  topic.images ??= []
+  activeGroup.value = topic
+  imageIndex.value = 0
+  imageOpen.value = false
+  selectedTopicId.value = topic.id
+  detailVisible.value = true
+  mobilePanel.value = 'detail'
+}
+
+function openGalleryImage(index: number) {
+  if (index < 0 || index >= imageGallery.value.length) return
+  imageIndex.value = index
+  imageOpen.value = true
+}
+
+function moveGalleryImage(direction: -1 | 1) {
+  const count = imageGallery.value.length
+  if (count < 2) return
+  imageIndex.value = (imageIndex.value + direction + count) % count
+}
+
+function chooseGroupImages() { groupImageInput.value?.click() }
+
+async function addGroupImages(event: Event) {
+  const input = event.currentTarget as HTMLInputElement
+  const files = Array.from(input.files ?? []).filter(file => file.type.startsWith('image/'))
+  input.value = ''
+  const topic = activeGroup.value
+  if (!topic || wormholeOpen.value || !files.length) return
+  try {
+    topic.images ??= []
+    topic.images.push(...await Promise.all(files.map(readImage)))
+  } catch { /* Keep already saved group images if a selected file cannot be read. */ }
+}
+
+function removeGroupImage(index: number) {
+  const images = activeGroup.value?.images
+  if (wormholeOpen.value || !images) return
+  images.splice(index, 1)
+  if (imageIndex.value >= images.length) imageIndex.value = Math.max(0, images.length - 1)
+  if (!images.length) imageOpen.value = false
 }
 
 function handleNoteClick(note: DemoNote, event: MouseEvent) {
@@ -1821,6 +1904,7 @@ function handleWorkspaceGridPointer(event: PointerEvent) {
   const target = event.target
   if (target.closest('.graph-controls, .appearance-drawer')) return
   detailDismissedOnPointer = false
+  if (target.closest('.topic-info-action')) return
   // Orbit note selection commits on pointerup; do not dismiss its drawer on pointerdown.
   if (target.closest('.orbit-note')) return
   if (target.closest('.note-node')) {
@@ -2050,6 +2134,12 @@ function toggleDesktop(panel: 'tree') {
                 <span v-if="recentlyLinkedTopicId === data.id" class="topic-link-success-ring" aria-hidden="true"><SmoothRing :diameter="130" :thickness="2" /></span>
               </button>
               <div class="topic-node-actions">
+                <button type="button" class="node-delete-action topic-info-action nodrag nopan"
+                  :aria-label="`Информация о группе ${data.title}`" v-app-tooltip="'Информация о группе'"
+                  @pointerdown.stop @mousedown.stop @click.stop.prevent="openGroupDetails(data)">
+                  <SmoothRing :diameter="28" />
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>
+                </button>
                 <button v-if="wormholeOpen" type="button" class="node-delete-action archive-restore-action nodrag nopan"
                   :aria-label="`Вернуть группу ${data.title} на стол`" v-app-tooltip="'Вернуть группу на стол'"
                   @pointerdown.stop @mousedown.stop @click.stop.prevent="restoreArchivedItem(data.id)">
@@ -2220,32 +2310,69 @@ function toggleDesktop(panel: 'tree') {
         </div>
       </div>
 
-      <DrawerPanel :open="Boolean(activeNote) && (isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible)" side="right" class="workspace-detail" @swipe-close="closeDetailFromSwipe">
-        <template v-if="activeNote">
-        <div class="detail-panel-content">
-        <div v-if="activeTopic && renamingTopicId === activeTopic.id && topicRenameSurface === 'detail'" class="panel-title detail-topic-field">
-          <input v-model="topicTitleDraft" class="detail-topic-rename-input" :aria-label="`Название группы ${activeTopic.title}`"
-            maxlength="180" @keydown.enter.stop.prevent="saveTopicRename(activeTopic)"
-            @keydown.esc.stop.prevent="cancelTopicRename" @blur="saveTopicRename(activeTopic)">
-        </div>
-        <button v-else-if="activeTopic && !wormholeOpen" type="button" class="panel-title detail-topic-title"
-          :aria-label="`Переименовать группу ${activeTopic.title}`" v-app-tooltip="'Нажмите, чтобы переименовать группу'"
-          @click="startRenameTopic(activeTopic, 'detail')">{{ activeTopic.title }}</button>
-        <div v-else class="panel-title detail-topic-placeholder">{{ activeTopic?.title ?? 'Без группы' }}</div>
-        <input v-if="!wormholeOpen" v-model="activeNote.title" class="detail-title detail-input" maxlength="180" aria-label="Название заметки">
-        <div v-else class="detail-title">{{ activeNote.title }}</div>
-        <AutoGrowTextarea v-if="!wormholeOpen" v-model="activeNote.text" :note-id="activeNote.id" class="detail-text detail-editor" placeholder="Текст заметки" aria-label="Текст заметки" />
-        <div v-else class="detail-text">{{ activeNote.text }}</div>
-        <NoteLinks :key="`links-${activeNote.id}`" v-model="activeNote.links" :readonly="wormholeOpen" :tooltips-enabled="tooltipsEnabled"
-          :active="isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible" />
-        <button v-if="activeNote.image" class="image-preview" aria-label="Увеличить скриншот" @click="imageOpen = true">
-          <img :src="activeNote.image" alt="Демонстрационный скриншот заметки">
-        </button>
-        </div>
-        <div v-if="!wormholeOpen" class="detail-panel-footer">
-          <button class="complete-button" @click="toggleComplete">{{ completed.has(activeNote.id) ? 'Вернуть в работу' : 'Завершить' }}</button>
-          <button class="detail-remove" type="button" @click="removeActiveNote">Удалить заметку</button>
-        </div>
+      <DrawerPanel :open="Boolean(activeGroup || activeNote) && (isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible)" side="right" class="workspace-detail" @swipe-close="closeDetailFromSwipe">
+        <template v-if="activeGroup">
+          <div class="detail-panel-content">
+            <div v-if="renamingTopicId === activeGroup.id && topicRenameSurface === 'detail'" class="panel-title detail-topic-field">
+              <input v-model="topicTitleDraft" class="detail-topic-rename-input" :aria-label="`Название группы ${activeGroup.title}`"
+                maxlength="180" @keydown.enter.stop.prevent="saveTopicRename(activeGroup)"
+                @keydown.esc.stop.prevent="cancelTopicRename" @blur="saveTopicRename(activeGroup)">
+            </div>
+            <button v-else-if="!wormholeOpen" type="button" class="panel-title detail-topic-title"
+              :aria-label="`Переименовать группу ${activeGroup.title}`" v-app-tooltip="'Нажмите, чтобы переименовать группу'"
+              @click="startRenameTopic(activeGroup, 'detail')">{{ activeGroup.title }}</button>
+            <div v-else class="panel-title detail-topic-placeholder">{{ activeGroup.title }}</div>
+            <AutoGrowTextarea v-if="!wormholeOpen" v-model="activeGroupText" :note-id="activeGroup.id" class="detail-text detail-editor"
+              placeholder="Информация о группе" aria-label="Информация о группе" />
+            <div v-else-if="activeGroup.text" class="detail-text">{{ activeGroup.text }}</div>
+            <NoteLinks :key="`group-links-${activeGroup.id}`" v-model="activeGroupLinks" :readonly="wormholeOpen" :tooltips-enabled="tooltipsEnabled"
+              owner-label="группе" :active="isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible" />
+            <section v-if="activeGroupImages.length || !wormholeOpen" class="topic-image-section" aria-label="Скриншоты группы">
+              <div v-if="activeGroupImages.length" class="topic-image-list">
+                <div v-for="(image, index) in activeGroupImages" :key="`${activeGroup.id}-image-${index}`" class="topic-image-item">
+                  <button type="button" class="topic-image-preview" :aria-label="`Открыть скриншот ${index + 1} из ${activeGroupImages.length}`"
+                    @click="openGalleryImage(index)">
+                    <img :src="image" :alt="`Скриншот ${index + 1} группы ${activeGroup.title}`">
+                  </button>
+                  <button v-if="!wormholeOpen" type="button" class="topic-image-remove" :aria-label="`Удалить скриншот ${index + 1}`"
+                    @click="removeGroupImage(index)">×</button>
+                </div>
+              </div>
+              <input v-if="!wormholeOpen" ref="groupImageInput" class="topic-image-input" type="file" accept="image/*" multiple
+                aria-label="Выбрать скриншоты группы" @change="addGroupImages">
+              <button v-if="!wormholeOpen" type="button" class="topic-image-add" @click="chooseGroupImages">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                <span>Добавить скриншот</span>
+              </button>
+              <p v-if="!wormholeOpen" class="topic-image-hint">Также можно вставить изображение из буфера обмена.</p>
+            </section>
+          </div>
+        </template>
+        <template v-else-if="activeNote">
+          <div class="detail-panel-content">
+            <div v-if="activeTopic && renamingTopicId === activeTopic.id && topicRenameSurface === 'detail'" class="panel-title detail-topic-field">
+              <input v-model="topicTitleDraft" class="detail-topic-rename-input" :aria-label="`Название группы ${activeTopic.title}`"
+                maxlength="180" @keydown.enter.stop.prevent="saveTopicRename(activeTopic)"
+                @keydown.esc.stop.prevent="cancelTopicRename" @blur="saveTopicRename(activeTopic)">
+            </div>
+            <button v-else-if="activeTopic && !wormholeOpen" type="button" class="panel-title detail-topic-title"
+              :aria-label="`Переименовать группу ${activeTopic.title}`" v-app-tooltip="'Нажмите, чтобы переименовать группу'"
+              @click="startRenameTopic(activeTopic, 'detail')">{{ activeTopic.title }}</button>
+            <div v-else class="panel-title detail-topic-placeholder">{{ activeTopic?.title ?? 'Без группы' }}</div>
+            <input v-if="!wormholeOpen" v-model="activeNote.title" class="detail-title detail-input" maxlength="180" aria-label="Название заметки">
+            <div v-else class="detail-title">{{ activeNote.title }}</div>
+            <AutoGrowTextarea v-if="!wormholeOpen" v-model="activeNote.text" :note-id="activeNote.id" class="detail-text detail-editor" placeholder="Текст заметки" aria-label="Текст заметки" />
+            <div v-else class="detail-text">{{ activeNote.text }}</div>
+            <NoteLinks :key="`links-${activeNote.id}`" v-model="activeNote.links" :readonly="wormholeOpen" :tooltips-enabled="tooltipsEnabled"
+              :active="isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible" />
+            <button v-if="activeNote.image" class="image-preview" aria-label="Увеличить скриншот" @click="openGalleryImage(0)">
+              <img :src="activeNote.image" alt="Демонстрационный скриншот заметки">
+            </button>
+          </div>
+          <div v-if="!wormholeOpen" class="detail-panel-footer">
+            <button class="complete-button" @click="toggleComplete">{{ completed.has(activeNote.id) ? 'Вернуть в работу' : 'Завершить' }}</button>
+            <button class="detail-remove" type="button" @click="removeActiveNote">Удалить заметку</button>
+          </div>
         </template>
       </DrawerPanel>
     </div>
@@ -2259,9 +2386,17 @@ function toggleDesktop(panel: 'tree') {
         <button type="button" class="delete-all-confirm" @click="confirmDeleteAll">{{ deleteScope === 'archive' ? 'Да, очистить архив' : 'Да, удалить всё' }}</button>
       </div>
     </dialog>
-    <div v-if="imageOpen && activeNote?.image" class="image-overlay" @click.self="imageOpen = false" @keydown.esc="imageOpen = false">
+    <div v-if="imageOpen && currentGalleryImage" class="image-overlay" role="dialog" aria-modal="true" aria-label="Просмотр скриншотов"
+      tabindex="-1" @click.self="imageOpen = false" @keydown.esc="imageOpen = false" @keydown.left.prevent="moveGalleryImage(-1)" @keydown.right.prevent="moveGalleryImage(1)">
       <button type="button" autofocus aria-label="Закрыть скриншот" @click="imageOpen = false">Закрыть</button>
-      <img :src="activeNote.image" alt="Демонстрационный скриншот заметки">
+      <button v-if="imageGallery.length > 1" type="button" class="image-gallery-nav image-gallery-prev" aria-label="Предыдущий скриншот" @click="moveGalleryImage(-1)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+      </button>
+      <img :src="currentGalleryImage" :alt="activeGroup ? `Скриншот группы ${activeGroup.title}` : 'Скриншот заметки'">
+      <span v-if="imageGallery.length > 1" class="image-gallery-count">{{ imageIndex + 1 }} / {{ imageGallery.length }}</span>
+      <button v-if="imageGallery.length > 1" type="button" class="image-gallery-nav image-gallery-next" aria-label="Следующий скриншот" @click="moveGalleryImage(1)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+      </button>
     </div>
   </div>
 </template>

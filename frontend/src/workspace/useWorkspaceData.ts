@@ -47,7 +47,12 @@ export function useWorkspaceData(userId?: number, initData?: string) {
     orbitSlots.value = normalizeOrbitSlots(data.orbitSlots)
     treePreferences.value = { pinned: data.treePreferences?.pinned ?? [], order: data.treePreferences?.order ?? {} }
     savedPositions.value = data.positions ?? {}
-    if (Array.isArray(data.topics)) topics.splice(0, topics.length, ...data.topics)
+    if (Array.isArray(data.topics)) topics.splice(0, topics.length, ...data.topics.map(topic => ({
+      ...topic,
+      text: typeof topic.text === 'string' ? topic.text : '',
+      links: Array.isArray(topic.links) ? topic.links : [],
+      images: Array.isArray(topic.images) ? topic.images : [],
+    })))
     if (Array.isArray(data.standaloneNotes)) standaloneNotes.splice(0, standaloneNotes.length, ...data.standaloneNotes)
     if (Array.isArray(data.completed)) {
       completed.clear()

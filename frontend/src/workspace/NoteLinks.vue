@@ -3,7 +3,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { normalizeNoteLink, noteLinkHref } from './noteLinks'
 import NoteHint from './NoteHint.vue'
 
-const props = withDefaults(defineProps<{ modelValue?: string[]; active: boolean; readonly?: boolean; tooltipsEnabled?: boolean }>(), { modelValue: () => [], tooltipsEnabled: true })
+const props = withDefaults(defineProps<{ modelValue?: string[]; active: boolean; readonly?: boolean; tooltipsEnabled?: boolean; ownerLabel?: string }>(), { modelValue: () => [], tooltipsEnabled: true, ownerLabel: 'заметке' })
 const emit = defineEmits<{ 'update:modelValue': [value: string[]] }>()
 type Row = { id: string; value: string; url?: string; editing?: boolean }
 const rows = ref<Row[]>(props.modelValue.flatMap(value => {
@@ -85,8 +85,8 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
 </script>
 
 <template>
-  <section v-if="!readonly || rows.length" ref="root" class="note-links" aria-label="Ссылки заметки" @keydown.stop>
-    <NoteHint v-if="!rows.length && !readonly" :disabled="!tooltipsEnabled" text="Добавить ссылки к заметке">
+  <section v-if="!readonly || rows.length" ref="root" class="note-links" :aria-label="`Ссылки к ${ownerLabel}`" @keydown.stop>
+    <NoteHint v-if="!rows.length && !readonly" :disabled="!tooltipsEnabled" :text="`Добавить ссылки к ${ownerLabel}`">
     <button type="button" class="note-link-control" aria-label="Добавить ссылку" @click="add">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2" /></svg>
     </button>
@@ -119,7 +119,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
         </div>
       </div>
     </div>
-    <NoteHint v-if="rows.length && !readonly" :disabled="!tooltipsEnabled" text="Добавить ещё ссылку">
+    <NoteHint v-if="rows.length && !readonly" :disabled="!tooltipsEnabled" :text="`Добавить ещё одну ссылку к ${ownerLabel}`">
     <button type="button" class="note-link-control" aria-label="Добавить ещё ссылку" @click="add">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
     </button>
