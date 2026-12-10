@@ -612,7 +612,8 @@ onUnmounted(() => {
 }
 
 .appearance-physics {
-  gap: 20px;
+  gap: 0;
+  padding-block-start: 8px;
 }
 
 .appearance-look > section,
@@ -639,6 +640,20 @@ onUnmounted(() => {
 .appearance-look > section + section {
   margin-block-start: 16px;
   padding-block-start: 16px;
+}
+
+.appearance-physics > section {
+  gap: 16px;
+}
+
+.appearance-physics > section + section {
+  margin-block-start: 16px;
+  padding-block-start: 16px;
+}
+
+.appearance-features {
+  gap: 0;
+  padding-block-start: 8px;
 }
 
 .appearance-look .appearance-palettes button {
@@ -755,7 +770,8 @@ onUnmounted(() => {
 
 .appearance-features > div + div {
   border-block-start: 2px solid var(--border);
-  padding-block-start: 9px;
+  margin-block-start: 16px;
+  padding-block-start: 16px;
 }
 
 .feature-hint { display: flex; width: 100%; justify-self: stretch; }
