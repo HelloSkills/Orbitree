@@ -1849,6 +1849,10 @@ onBeforeUnmount(() => clearTimeout(reframeTimer))
 async function selectNoteFromTree(note: DemoNote, event: MouseEvent) {
   cancelGather()
   selectNote(note, true, event)
+  if (isMobileWorkspace()) {
+    detailVisible.value = false
+    mobilePanel.value = treePinned.value ? 'tree' : 'graph'
+  }
   await nextTick()
   const node = findNode(note.id)
   const target = noteTarget(note.id) ?? node?.position
