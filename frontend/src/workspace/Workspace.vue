@@ -24,6 +24,7 @@ import { useAppearance } from './useAppearance'
 import { useGraphBreathing } from './useGraphBreathing'
 import { useBlackHole } from './useBlackHole'
 import { prepareCleanupDecorations, prepareCleanupDust } from './cleanupDust'
+import { prepareGravityCollapse } from './gravityCollapse'
 import { useWormhole } from './useWormhole'
 import { clampGraphBox, graphEdgeInset, nodeBox } from './graphCollision'
 import { frameGather } from './graphGather'
@@ -708,6 +709,7 @@ async function selectOrbitItem(id: string) {
   } finally { orbitFlightBusy.value = false }
 }
 function toggleTopic(id: string) {
+  if (cleanupAnimationActive.value) return
   if (orbitFlightBusy.value) return
   if (id === orbitFlyingTopicId.value) return selectOrbitItem(id)
   return toggleGraphTopic(id)
@@ -857,6 +859,7 @@ function findLinkTarget(clientX: number, clientY: number): { id: string; point: 
 }
 
 function startNoteLink(event: PointerEvent, note: DemoNote) {
+  if (cleanupAnimationActive.value) return
   if (wormholeOpen.value || blackHoleActive.value || gathering.value || branchAnimating.value) return
   const button = event.currentTarget
   if (!(button instanceof HTMLButtonElement)) return
@@ -1041,8 +1044,12 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
   let dust: ReturnType<typeof prepareCleanupDust>
   let decorations: ReturnType<typeof prepareCleanupDecorations> | undefined
   let dustPlayback: Promise<void> | undefined
+  let collapse: ReturnType<typeof prepareGravityCollapse> | undefined
   try {
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (mode !== 'archive' && !reduceMotion) {
+      await collapseGroupsBeforeDelete(targets)
+    }
     if (!reduceMotion) {
       await nextTick()
       await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
@@ -1059,8 +1066,14 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
         })
         // The dust sprite contains the card itself, not its action buttons or
         // hover glow. Fade those first and hold them hidden during the hand-off.
-        decorations = prepareCleanupDecorations(dustTargets)
-        dust = prepareCleanupDust(dustTargets, graph)
+        if (mode !== 'archive') {
+          const roots = new Set([...targets.map(topic => topic.id), ...standaloneTargets.map(note => note.id)])
+          collapse = prepareGravityCollapse(dustTargets.filter(target => roots.has(target.id)), graph)
+          dustPlayback = collapse.play()
+        } else {
+          decorations = prepareCleanupDecorations(dustTargets)
+          dust = prepareCleanupDust(dustTargets, graph)
+        }
 
         if (dust) {
           const ids = dust.ids
@@ -1071,6 +1084,7 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
       }
     }
 
+    if (mode !== 'archive') await dustPlayback
     preservePositionsOnNextRefresh()
     if (mode === 'delete' || mode === 'purge-archive') {
       deleteBoardItems(targets, standaloneTargets)
@@ -1091,6 +1105,7 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
     // Let Vue Flow remove archived/deleted nodes before restoring their styles.
     await nextTick()
     dust?.dispose()
+    collapse?.dispose()
     decorations?.dispose()
     cleanupDissolvingIds.value = new Set()
     cleanupRunning.value = false
@@ -1492,7 +1507,64 @@ function applyDelete(entry: DeletedEntry) {
   }
 }
 
+async function collapseGroupsBeforeDelete(groups: DemoTopic[]) {
+  await Promise.all(groups.filter(topic => expanded.has(topic.id)).map(topic =>
+    toggleGraphTopic(topic.id, { concurrent: true, fitCamera: false, closeDuration: .24 })))
+  await nextTick()
+}
+
+const deletionEffects = new Set<ReturnType<typeof prepareGravityCollapse>>()
+onBeforeUnmount(() => deletionEffects.forEach(effect => effect.dispose()))
+
+async function animateDelete(entry: DeletedEntry) {
+  if (cleanupAnimationActive.value || cleanupRunning.value || branchAnimating.value || orbitFlightBusy.value) return
+  cleanupAnimationActive.value = true
+  cleanupRunning.value = true
+  cancelGather()
+  stopPhysics()
+  noteLinkDrag.value = undefined
+  pendingNotePointer = undefined
+  pendingTopicPointer = undefined
+  const id = entry.kind === 'topic' ? entry.topic.id : entry.note.id
+  let effect: ReturnType<typeof prepareGravityCollapse> | undefined
+  let fadingLink = false
+  try {
+    if (isMobileWorkspace()) mobilePanel.value = 'graph'
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (!reduced) {
+      if (entry.kind === 'topic') await collapseGroupsBeforeDelete([entry.topic])
+      else if (entry.kind === 'note') {
+        unlinkingNoteIds.value = new Set(unlinkingNoteIds.value).add(id)
+        fadingLink = true
+        await nextTick()
+        await new Promise(resolve => window.setTimeout(resolve, 480))
+      }
+      await nextTick()
+      const source = orbitCardElement(id) ?? graphCardElement(id)?.closest<HTMLElement>('[data-cleanup-node-id]')
+      if (source && graphElement.value) {
+        effect = prepareGravityCollapse([{ id, element: source }], graphElement.value)
+        deletionEffects.add(effect)
+      }
+    }
+    // Keep the original in its layout context until the entire subtree shrinks.
+    await effect?.play()
+    preservePositionsOnNextRefresh()
+    applyDelete(entry)
+    undoStack.push(entry)
+    if (undoStack.length > 100) undoStack.shift()
+    redoStack.length = 0
+  } finally {
+    await nextTick()
+    effect?.dispose()
+    if (effect) deletionEffects.delete(effect)
+    if (fadingLink) unlinkingNoteIds.value = new Set([...unlinkingNoteIds.value].filter(noteId => noteId !== id))
+    cleanupAnimationActive.value = false
+    cleanupRunning.value = false
+  }
+}
+
 function removeTopic(topic: DemoTopic) {
+  if (cleanupAnimationActive.value || branchAnimating.value || orbitFlightBusy.value) return
   topic = topics.find(item => item.id === topic.id) ?? topic
   const contents = topic.notes.length ? ' вместе со всеми заметками' : ''
   if (!window.confirm(`Удалить группу «${topic.title}»${contents}?`)) return
@@ -1502,13 +1574,11 @@ function removeTopic(topic: DemoTopic) {
     kind: 'topic', topic, index, completedIds: topic.notes.filter(note => completed.has(note.id)).map(note => note.id),
     activeNoteId: activeNote.value?.id, selectedTopicId: selectedTopicId.value,
   }
-  applyDelete(entry)
-  undoStack.push(entry)
-  if (undoStack.length > 100) undoStack.shift()
-  redoStack.length = 0
+  void animateDelete(entry)
 }
 
 function removeNote(note: DemoNote) {
+  if (cleanupAnimationActive.value || branchAnimating.value || orbitFlightBusy.value) return
   const topic = topics.find(item => item.notes.some(candidate => candidate.id === note.id))
   const looseIndex = standaloneNotes.findIndex(candidate => candidate.id === note.id)
   if (!note || (!topic && looseIndex < 0) || !window.confirm(`Удалить заметку «${note.title}»?`)) return
@@ -1517,10 +1587,7 @@ function removeNote(note: DemoNote) {
       kind: 'standalone-note', note, index: looseIndex, wasCompleted: completed.has(note.id),
       activeNoteId: activeNote.value?.id, selectedTopicId: selectedTopicId.value,
     }
-    applyDelete(entry)
-    undoStack.push(entry)
-    if (undoStack.length > 100) undoStack.shift()
-    redoStack.length = 0
+    void animateDelete(entry)
     return
   }
   const index = topic.notes.findIndex(item => item.id === note.id)
@@ -1529,10 +1596,7 @@ function removeNote(note: DemoNote) {
     kind: 'note', topicId: topic.id, note, index, wasCompleted: completed.has(note.id),
     activeNoteId: activeNote.value?.id, selectedTopicId: selectedTopicId.value,
   }
-  applyDelete(entry)
-  undoStack.push(entry)
-  if (undoStack.length > 100) undoStack.shift()
-  redoStack.length = 0
+  void animateDelete(entry)
 }
 
 async function unlinkNote(topicId: string, noteId: string) {
@@ -1560,6 +1624,7 @@ function removeActiveNote() {
 }
 
 function undoDelete() {
+  if (cleanupAnimationActive.value) return
   const entry = undoStack.pop()
   if (!entry) return
   if (entry.kind === 'topic') {
@@ -1583,6 +1648,7 @@ function undoDelete() {
 }
 
 function redoDelete() {
+  if (cleanupAnimationActive.value) return
   const entry = redoStack.pop()
   if (!entry) return
   applyDelete(entry)
@@ -1719,6 +1785,7 @@ onBeforeUnmount(() => {
 })
 
 async function toggleWormhole() {
+  if (cleanupAnimationActive.value) return
   if (blackHoleActive.value || cleanupRunning.value) return
   savedViews[wormholeOpen.value ? 'wormhole' : 'main'] = flow.getViewport()
   const opening = !wormholeOpen.value
@@ -1847,6 +1914,7 @@ watch([() => dimensions.value.width, () => dimensions.value.height, loaded], ([w
 onBeforeUnmount(() => clearTimeout(reframeTimer))
 
 async function selectNoteFromTree(note: DemoNote, event: MouseEvent) {
+  if (cleanupAnimationActive.value) return
   cancelGather()
   selectNote(note, true, event)
   if (isMobileWorkspace()) {

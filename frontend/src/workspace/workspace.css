@@ -746,6 +746,8 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 .delete-all-dialog-actions .delete-all-confirm:hover { background: #ca3549; }
 .cleanup-dust-canvas { position: absolute; z-index: 14; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
 .cleanup-dissolving { opacity: var(--cleanup-source-opacity, 1) !important; pointer-events: none; }
+.gravity-collapsing { pointer-events: none !important; transform-origin: 50% 50%; }
+.gravity-collapsing .node-tooltip { display: none !important; }
 .workspace-detail { text-align: center; }
 .detail-title { font-size: 19px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .detail-text { margin: 9px 0 15px; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
