@@ -1,9 +1,10 @@
 export const orbitCapacity = 5
+export const orbitSlotCount = orbitCapacity * 2
 export type OrbitSlots = (string | null)[]
 
 export function normalizeOrbitSlots(value: unknown): OrbitSlots {
   const seen = new Set<string>()
-  return Array.from({ length: orbitCapacity }, (_, index) => {
+  return Array.from({ length: orbitSlotCount }, (_, index) => {
     const id = Array.isArray(value) ? value[index] : null
     if (typeof id !== 'string' || !id || seen.has(id)) return null
     seen.add(id)
@@ -14,7 +15,7 @@ export function normalizeOrbitSlots(value: unknown): OrbitSlots {
 /** Occupied slots swap only when the item already belongs to this orbit. */
 export function placeInOrbit(slots: OrbitSlots, id: string, index: number): OrbitSlots {
   const next = normalizeOrbitSlots(slots)
-  if (!Number.isInteger(index) || index < 0 || index >= orbitCapacity) return next
+  if (!Number.isInteger(index) || index < 0 || index >= orbitSlotCount) return next
   const previous = next.indexOf(id)
   if (next[index] && previous < 0) return next
   if (previous >= 0) next[previous] = next[index]

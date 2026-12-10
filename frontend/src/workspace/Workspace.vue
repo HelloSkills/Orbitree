@@ -12,11 +12,11 @@ import AutoGrowTextarea from './AutoGrowTextarea.vue'
 import NoteLinks from './NoteLinks.vue'
 import LinkAnimation from './LinkAnimation.vue'
 import BlackHole from './BlackHole.vue'
-import OrbitDock from './OrbitDock.vue'
+import OrbitDock from './OrbitDocks.vue'
 import CompletionMark from './CompletionMark.vue'
 import NoteHint from './NoteHint.vue'
 import SmoothRing from './SmoothRing.vue'
-import { normalizeOrbitSlots, placeInOrbit, type OrbitItem } from './orbit'
+import { normalizeOrbitSlots, placeInOrbit, orbitCapacity, type OrbitItem } from './orbit'
 import TreeNoteRow from './TreeNoteRow.vue'
 import TreePin from './TreePin.vue'
 import { useTreeOrder } from './useTreeOrder'
@@ -41,7 +41,7 @@ const {
   palette, background, error, chainAnimation, edgeSpeed, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed, breathing, breathingStrength,
   magneticField, infiniteCanvas, setInfiniteCanvas, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
   setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled,
-  orbitEnabled, setOrbitEnabled, tooltipsEnabled, setTooltipsEnabled,
+  orbitEnabled, setOrbitEnabled, orbitLeft, orbitRight, setOrbitSide, tooltipsEnabled, setTooltipsEnabled,
 } = useAppearance()
 const edgeAnimationDuration = computed(() => {
   const slowDuration = 6
@@ -390,7 +390,11 @@ async function animateOrbitReorder(id: string, slot: number, next: (string | nul
       layer.append(snapshot.element)
       document.body.append(layer)
       const place = (progress: number) => {
-        const point = orbitDock.value?.getOrbitPoint(journey.from + (journey.to - journey.from) * progress)
+        const sameSide = Math.floor(journey.from / orbitCapacity) === Math.floor(journey.to / orbitCapacity)
+        const start = orbitDock.value?.getOrbitPoint(journey.from)
+        const end = orbitDock.value?.getOrbitPoint(journey.to)
+        const point = sameSide ? orbitDock.value?.getOrbitPoint(journey.from + (journey.to - journey.from) * progress)
+          : start && end ? { x: start.x + (end.x - start.x) * progress, y: start.y + (end.y - start.y) * progress } : undefined
         if (point) layer.style.transform = 'translate3d(' + (point.x - bounds.width / 2) + 'px,' + (point.y - bounds.height / 2) + 'px,0)'
       }
       place(0)
@@ -490,12 +494,13 @@ async function dropFromOrbit(id: string, slot: number | null, point: XYPosition)
     }, orbitReleaseDuration, undefined, true)
   } finally { orbitFlightBusy.value = false }
 }
-async function changeOrbitEnabled(enabled: boolean) {
+async function changeOrbitEnabled(enabled: boolean, side?: 'left' | 'right') {
   if (orbitDisabling.value) return
   if (enabled) {
-    setOrbitEnabled(true)
+    if (side) setOrbitSide(side, true)
+    else setOrbitEnabled(true)
     await nextTick()
-    await orbitDock.value?.assemble()
+    await orbitDock.value?.assemble(side)
     return
   }
   orbitDisabling.value = true
@@ -504,8 +509,8 @@ async function changeOrbitEnabled(enabled: boolean) {
     while (!loaded.value || orbitFlightBusy.value || branchAnimating.value || draggingId.value) await transferFrame()
     orbitFlightBusy.value = true
     cancelGather(); stopPhysics()
-    const ids = orbitSlots.value.filter((id): id is string => Boolean(id))
-    const flyingId = orbitFlyingTopicId.value
+    const ids = orbitSlots.value.filter((id, index): id is string => Boolean(id) && (!side || (side === 'left' ? index < orbitCapacity : index >= orbitCapacity)))
+    const flyingId = orbitFlyingTopicId.value && ids.includes(orbitFlyingTopicId.value) ? orbitFlyingTopicId.value : null
     if (flyingId && expanded.has(flyingId)) await toggleGraphTopic(flyingId)
     const bounds = graphElement.value?.getBoundingClientRect()
     const positions = new Map(ids.map((id, index) => {
@@ -517,14 +522,15 @@ async function changeOrbitEnabled(enabled: boolean) {
       const anchor = orbitDock.value?.getAnchorCenter(slot)
       // Fan out from the arc's middle, including empty slots in the geometry.
       // Leave space for the full-size cards before handing them back to physics.
-      const direction = (slot - 2) / 2
+      const direction = (slot % orbitCapacity - 2) / 2
+      const horizontalDirection = slot < orbitCapacity ? 1 : -1
       const angle = direction * .42
       const zoom = viewport.value.zoom
       const marginX = halfWidth * zoom + 24
       const marginY = halfHeight * zoom + 24
       const usableHeight = getGraphUsableSize()?.height ?? bounds?.height ?? 700
       const center = bounds ? flow.screenToFlowCoordinate({
-        x: Math.max(bounds.left + marginX, Math.min(bounds.right - marginX, (anchor?.x ?? bounds.left + 125) + Math.cos(angle) * 110)),
+        x: Math.max(bounds.left + marginX, Math.min(bounds.right - marginX, (anchor?.x ?? bounds.left + 125) + horizontalDirection * Math.cos(angle) * 110)),
         y: Math.max(bounds.top + marginY, Math.min(bounds.top + usableHeight - marginY,
           (anchor?.y ?? bounds.top + 100 + index * 140) + Math.sin(angle) * 110)),
       }) : { x: 350, y: 120 + index * 150 }
@@ -540,9 +546,8 @@ async function changeOrbitEnabled(enabled: boolean) {
           setNewTopicPosition(id, position)
         } else setNewNotePosition(id, position)
       }
-      orbitFlyingTopicId.value = null
-      orbitFlightVisual.value = {}
-      orbitSlots.value = orbitSlots.value.map(() => null)
+      if (flyingId) orbitFlyingTopicId.value = null
+      orbitSlots.value = orbitSlots.value.map(id => id && ids.includes(id) ? null : id)
       await nextTick()
       for (const [id, position] of positions) {
         flow.updateNode(id, { position, draggable: true })
@@ -551,13 +556,18 @@ async function changeOrbitEnabled(enabled: boolean) {
       savePositions()
       await nextTick()
       return new Map(ids.map(id => [id, graphCardElement(id) ?? undefined]))
-    }, orbitReleaseDuration, (progress, time) => orbitDock.value?.releaseFrame(progress, time), true)
-    setOrbitEnabled(false)
+    }, orbitReleaseDuration, (progress, time) => orbitDock.value?.releaseFrame(progress, time, side), true)
+    if (side) setOrbitSide(side, false)
+    else setOrbitEnabled(false)
     await nextTick()
   } finally {
     orbitDisabling.value = false
     orbitFlightBusy.value = false
   }
+}
+function changeOrbitSide(side: 'left' | 'right', enabled: boolean) {
+  if (!orbitEnabled.value || orbitDisabling.value || (!enabled && !(side === 'left' ? orbitRight.value : orbitLeft.value))) return
+  return changeOrbitEnabled(enabled, side)
 }
 function orbitHome(id: string) {
   const slot = orbitSlots.value.indexOf(id)
@@ -1702,7 +1712,7 @@ function cameraTransition(duration: number): TransitionOptions {
 function graphFitPadding() {
   const available = getGraphUsableSize()
   const covered = available ? dimensions.value.height - available.height : 0
-  return { top: '12%' as const, left: orbitActive.value ? '350px' as const : '12%' as const, right: '12%' as const, bottom: `${Math.max(0, covered) + 16}px` as `${number}px` }
+  return { top: '12%' as const, left: orbitActive.value && orbitLeft.value ? '350px' as const : '12%' as const, right: orbitActive.value && orbitRight.value ? '350px' as const : '12%' as const, bottom: `${Math.max(0, covered) + 16}px` as `${number}px` }
 }
 
 // The background fills the canvas, including behind the floating toolbar.
@@ -1869,6 +1879,7 @@ function toggleDesktop(panel: 'tree') {
       <AppearanceDrawer :target="workspaceGrid" :error="error"
         :tooltips-enabled="tooltipsEnabled" @tooltips-enabled="setTooltipsEnabled"
         :orbit-enabled="orbitEnabled && !orbitDisabling" :orbit-available="orbitDesktop" @orbit-enabled="changeOrbitEnabled"
+        :orbit-left="orbitLeft" :orbit-right="orbitRight" :orbit-busy="orbitDisabling || orbitFlightBusy" @orbit-side="changeOrbitSide"
         :palette="palette" @palette="setPalette"
         :background="background" @background="setBackground" :graph-background="shownBackground"
         :chain-animation="chainAnimation" @chain-animation="setChainAnimation"
@@ -2115,7 +2126,7 @@ function toggleDesktop(panel: 'tree') {
             </div>
           </template>
         </VueFlow>
-        <OrbitDock v-if="orbitActive" ref="orbitDock" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :graph-drag-id="draggingId" :breathing="breathing" :focused-topic-id="orbitFlyingTopicId" :returning-topic-id="orbitReturningTopicId" :flight-visuals="orbitFlightVisual" :transfer-ids="orbitTransferIds" :transfer-busy="orbitFlightBusy" :swap-ids="orbitSwapIds" :add-pulse="orbitGroupPulse"
+        <OrbitDock v-if="orbitActive" ref="orbitDock" :left="orbitLeft" :right="orbitRight" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :graph-drag-id="draggingId" :breathing="breathing" :focused-topic-id="orbitFlyingTopicId" :returning-topic-id="orbitReturningTopicId" :flight-visuals="orbitFlightVisual" :transfer-ids="orbitTransferIds" :transfer-busy="orbitFlightBusy" :swap-ids="orbitSwapIds" :add-pulse="orbitGroupPulse"
           @select="selectOrbitItem" @drop="dropFromOrbit" @add-note="addNoteToOrbitGroup" @remove="removeOrbitItem" />
         <LinkAnimation v-if="noteLinkDrag" class="note-link-preview-layer" :from="noteLinkDrag.from" :to="noteLinkDrag.point"
           :animation="linkAnimation" :speed="linkSpeed" :targeted="Boolean(noteLinkDrag.targetId)" :color-key="palette" />

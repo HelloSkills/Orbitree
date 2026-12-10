@@ -3,20 +3,27 @@ import test from 'node:test'
 import { registerHooks } from 'node:module'
 import { normalizeOrbitSlots, placeInOrbit, orbitAnchors } from '../src/workspace/orbit.ts'
 
-test('orbit has five unique, equally spaced anchors with room for cards', () => {
+test('orbit has five vertically spaced anchors with room for cards', () => {
   assert.equal(orbitAnchors.length, 5)
   const distances = orbitAnchors.slice(1).map((point, index) => Math.hypot(point.x - orbitAnchors[index].x, point.y - orbitAnchors[index].y))
-  assert.ok(distances.every(distance => Math.abs(distance - distances[0]) < 0.0001 && distance > 125))
-  assert.ok(orbitAnchors.every(point => point.x > 77 && point.x < 263))
+  assert.ok(distances.every(distance => distance > 125))
+  const steps = orbitAnchors.slice(1).map((point, index) => point.y - orbitAnchors[index].y)
+  assert.ok(steps.every(step => step === 130))
+  assert.equal(orbitAnchors[0].x, orbitAnchors[4].x)
+  assert.equal(orbitAnchors[1].x, orbitAnchors[3].x)
+  assert.ok(orbitAnchors.every(point => point.x >= 73 && point.x <= 210 - 73))
 })
-test('pins use five slots, reject duplicates and swap without losing either item', () => {
-  assert.deepEqual(normalizeOrbitSlots(['a', 'a', 3, 'b', null, 'extra']), ['a', null, null, 'b', null])
+test('pins use two sets of five slots, migrate old pins and swap without losing either item', () => {
+  assert.deepEqual(normalizeOrbitSlots(['a', 'a', 3, 'b', null, 'extra']), ['a', null, null, 'b', null, 'extra', null, null, null, null])
+  assert.deepEqual(normalizeOrbitSlots(['old', null, null, null, null]), ['old', null, null, null, null, null, null, null, null, null])
   let slots = placeInOrbit(normalizeOrbitSlots(null), 'a', 0)
   slots = placeInOrbit(slots, 'b', 1)
   assert.deepEqual(placeInOrbit(slots, 'new', 0), slots, 'a graph drop cannot evict an occupied pin')
-  assert.deepEqual(placeInOrbit(slots, 'a', 1), ['b', 'a', null, null, null])
-  assert.deepEqual(placeInOrbit(slots, 'a', 4), [null, 'b', null, null, 'a'])
-  assert.deepEqual(placeInOrbit(slots, 'a', 5), slots)
+  assert.deepEqual(placeInOrbit(slots, 'a', 1), ['b', 'a', null, null, null, null, null, null, null, null])
+  assert.deepEqual(placeInOrbit(slots, 'a', 4), [null, 'b', null, null, 'a', null, null, null, null, null])
+  slots = placeInOrbit(slots, 'right', 9)
+  assert.deepEqual(placeInOrbit(slots, 'a', 9), ['right', 'b', null, null, null, null, null, null, null, 'a'])
+  assert.deepEqual(placeInOrbit(slots, 'a', 10), slots)
 })
 test('cleanup preserves pinned groups, their children and pinned individual notes', async t => {
   const hooks = registerHooks({ resolve(specifier, context, next) {

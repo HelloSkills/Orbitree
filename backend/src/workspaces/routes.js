@@ -24,7 +24,7 @@ export async function registerWorkspaceRoutes(app, { botToken, workspaces }) {
         properties: {
           topics: { type: 'array', maxItems: 1000 },
           standaloneNotes: { type: 'array', maxItems: 20000 },
-          orbitSlots: { type: 'array', maxItems: 5, items: { type: ['string', 'null'], maxLength: 200 } },
+          orbitSlots: { type: 'array', maxItems: 10, items: { type: ['string', 'null'], maxLength: 200 } },
           treePreferences: {
             type: 'object', additionalProperties: false, required: ['pinned', 'order'],
             properties: {

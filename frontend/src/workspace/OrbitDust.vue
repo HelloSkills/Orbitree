@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { orbitPath } from './orbit'
 
-const props = defineProps<{ attraction?: { sourceX: number; sourceY: number; targetX: number; targetY: number; radius: number; color: string } | null }>()
+const props = defineProps<{ attraction?: { sourceX: number; sourceY: number; targetX: number; targetY: number; radius: number; radiusY: number; outlineRadius: number; color: string } | null }>()
 const emit = defineEmits<{ formation: [value: number] }>()
 const path = ref<SVGPathElement>()
 const particles = ref<Array<{ x: number; y: number; dx: number; dy: number; size: number; delay: number; brightness: number }>>([])
@@ -24,7 +24,7 @@ let attractionFrame = 0
 
 function updateAttraction(now: number) {
   if (!props.attraction || reducedMotion.matches) return
-  const { sourceX, sourceY, targetX, targetY, radius } = props.attraction
+  const { sourceX, sourceY, targetX, targetY, radius, radiusY, outlineRadius } = props.attraction
   const dx = targetX - sourceX
   const dy = targetY - sourceY
   const distance = Math.max(1, Math.hypot(dx, dy))
@@ -33,9 +33,9 @@ function updateAttraction(now: number) {
   // Draw broad gravitational lensing rings around the dragged planet. Their
   // near side stretches toward the orbit slot while the far side is pinched.
   fieldRings.value = [1.2, 1.68, 2.2].map((scale, ringIndex) => {
-    const base = radius * scale
     const points = Array.from({ length: 73 }, (_, i) => {
       const theta = i / 72 * Math.PI * 2
+      const base = outlineRadius * scale
       const facing = Math.max(0, Math.cos(theta - angle))
       const pull = Math.min(base * 1.45, distance * 0.2) * facing ** (ringIndex === 0 ? 2.4 : 1.8)
       const r = base + pull
@@ -48,12 +48,13 @@ function updateAttraction(now: number) {
   // A broad funnel curls into the anchor. Continuous waves add turbulence
   // without random frame-to-frame jumps; paths and particles share the field.
   const lanes = [-0.82, -0.5, -0.18, 0.18, 0.5, 0.82]
+  const acrossRadius = Math.hypot(uy * radius, ux * radiusY)
   const pointOnLane = (lane: number, t: number) => {
     const remaining = 1 - t
     const twist = t * Math.PI * 2.1
-    const width = lane * radius * 1.25 * remaining ** 1.15
+    const width = lane * acrossRadius * 1.25 * remaining ** 1.15
     const envelope = Math.sin(Math.PI * t) * remaining
-    const turbulence = radius * .26 * envelope
+    const turbulence = acrossRadius * .26 * envelope
       * Math.sin(t * 11 + lane * 3.7 + now / 1900)
     const across = width * Math.cos(twist) + turbulence
     const along = width * Math.sin(twist) * .32
@@ -169,7 +170,7 @@ onBeforeUnmount(() => { cancelAnimationFrame(frame); cancelAnimationFrame(attrac
         <path v-for="(curve, index) in streamCurves" :key="index" :d="curve" :style="{ '--stream-index': index }" />
       </g>
       <circle v-for="(dot, index) in fieldDots" :key="`p${index}`" :cx="dot.x" :cy="dot.y" :r="dot.size" :opacity="dot.opacity" class="attraction-pebble" />
-      <circle :cx="attraction.sourceX" :cy="attraction.sourceY" :r="attraction.radius * 2.2" class="attraction-aura" />
+      <circle :cx="attraction.sourceX" :cy="attraction.sourceY" :r="attraction.outlineRadius * 2.2" class="attraction-aura" />
     </svg>
   </Teleport>
 </template>

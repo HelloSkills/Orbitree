@@ -16,6 +16,9 @@ defineProps<{
   infiniteCanvas: boolean
   orbitAvailable: boolean
   orbitEnabled: boolean
+  orbitLeft: boolean
+  orbitRight: boolean
+  orbitBusy: boolean
   breathing: boolean
   breathingStrength: number
   magneticField: boolean
@@ -33,6 +36,7 @@ const emit = defineEmits<{
   background: [AppearanceBackground]
   infiniteCanvas: [boolean]
   orbitEnabled: [boolean]
+  orbitSide: [side: 'left' | 'right', enabled: boolean]
   breathing: [boolean]
   breathingStrength: [number]
   magneticField: [boolean]
@@ -339,13 +343,19 @@ onUnmounted(() => {
                       </NoteHint>
                     </div>
                     <div v-if="orbitAvailable">
-                      <NoteHint class="feature-hint" :disabled="!tooltipsEnabled" text="Показывает слева пять мест для быстрого доступа к закреплённым группам и заметкам.">
+                      <NoteHint class="feature-hint" :disabled="!tooltipsEnabled" text="Орбита помогает закреплять группы и заметки">
                       <label class="appearance-toggle orbit-setting">
-                        <input type="checkbox" role="switch" :checked="orbitEnabled" @change="emit('orbitEnabled', ($event.currentTarget as HTMLInputElement).checked)">
+                        <input type="checkbox" role="switch" :checked="orbitEnabled" :disabled="orbitBusy" @change="emit('orbitEnabled', ($event.currentTarget as HTMLInputElement).checked)">
                         <span class="appearance-switch-track" aria-hidden="true"></span>
                         <span>Орбита для закрепления групп и заметок</span>
                       </label>
                       </NoteHint>
+                      <Transition name="dropdownOpacity">
+                        <div v-if="orbitEnabled" class="orbit-side-options">
+                          <label><input type="checkbox" :checked="orbitLeft" :disabled="orbitBusy || (orbitLeft && !orbitRight)" @change="emit('orbitSide', 'left', ($event.currentTarget as HTMLInputElement).checked)"> Левая орбита</label>
+                          <label><input type="checkbox" :checked="orbitRight" :disabled="orbitBusy || (orbitRight && !orbitLeft)" @change="emit('orbitSide', 'right', ($event.currentTarget as HTMLInputElement).checked)"> Правая орбита</label>
+                        </div>
+                      </Transition>
                     </div>
                   </div>
                 </div>
@@ -728,6 +738,9 @@ onUnmounted(() => {
 }
 
 .feature-hint { display: flex; width: 100%; justify-self: stretch; }
+.orbit-side-options { display: grid; gap: 12px; padding: 14px 0 4px 46px; color: var(--muted); font-size: 13px; }
+.orbit-side-options label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.orbit-side-options input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .feature-hint .appearance-toggle { width: 100%; }
 
 .appearance-features .appearance-toggle {

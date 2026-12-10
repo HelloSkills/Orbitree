@@ -5,12 +5,14 @@ import CompletionMark from './CompletionMark.vue'
 import SmoothRing from './SmoothRing.vue'
 import OrbitDust from './OrbitDust.vue'
 
-const props = defineProps<{ items: (OrbitItem | null)[]; graphDragging: boolean; graphDragId?: string; breathing: boolean; focusedTopicId?: string | null; returningTopicId?: string | null; flightVisuals?: Record<string, { dockOpacity: number }>; transferIds?: string[]; transferBusy?: boolean; swapIds?: string[]; addPulse?: { id: string; key: number } | null }>()
+const props = defineProps<{ side?: 'left' | 'right'; incomingDragId?: string; slotOffset?: number; items: (OrbitItem | null)[]; graphDragging: boolean; graphDragId?: string; breathing: boolean; focusedTopicId?: string | null; returningTopicId?: string | null; flightVisuals?: Record<string, { dockOpacity: number }>; transferIds?: string[]; transferBusy?: boolean; swapIds?: string[]; addPulse?: { id: string; key: number } | null }>()
 const emit = defineEmits<{
   select: [id: string]
   drop: [id: string, slot: number | null, point: { x: number; y: number }]
   addNote: [id: string, event: MouseEvent]
   remove: [id: string]
+  dragMove: [id: string, point: { x: number; y: number }]
+  dragEnd: []
 }>()
 const scroller = ref<HTMLElement>()
 const rail = ref<HTMLElement>()
@@ -20,28 +22,35 @@ const anchors = ref<HTMLElement[]>([])
 const hover = ref<number | null>(null)
 const dragPoint = ref<{ x: number; y: number } | null>(null)
 const drag = ref<{ id: string; pointer: number; startX: number; startY: number; x: number; y: number; moved: boolean; offsetX: number; offsetY: number; width: number; height: number; background: string; borderColor: string; color: string; font: string; success: string; badgeBackground: string; ringColor: string }>()
-const active = computed(() => Boolean(drag.value?.moved) || (props.graphDragging && (props.items.some(item => !item) || props.graphDragId === props.focusedTopicId)))
+const active = computed(() => Boolean(drag.value?.moved || props.incomingDragId) || (props.graphDragging && (props.items.some(item => !item) || props.graphDragId === props.focusedTopicId)))
 const ghost = computed(() => props.items.find(item => item?.id === drag.value?.id))
 const attraction = computed(() => {
   const slot = hover.value
-  // The gravitational field is an attachment cue from the canvas only.
-  // Reordering objects that are already pinned inside the orbit uses swap feedback alone.
-  const movingId = props.graphDragging ? props.graphDragId : undefined
+  // Show attraction from the canvas or the opposite orbit, never for a
+  // reorder within this orbit.
+  const movingId = props.incomingDragId ?? (props.graphDragging ? props.graphDragId : undefined)
   const pointer = dragPoint.value
   if (slot === null || !movingId || !pointer || props.items[slot]?.id === movingId) return null
   const graphNode = Array.from(document.querySelectorAll<HTMLElement>('.vue-flow__node[data-id]'))
     .find(element => element.dataset.id === movingId)
-  const sourceCard = graphNode?.querySelector<HTMLElement>('.topic-node, .note-node')
+  const sourceCard = Array.from(document.querySelectorAll<HTMLElement>('[data-orbit-drag-id]')).find(element => element.dataset.orbitDragId === movingId)
+    ?? graphNode?.querySelector<HTMLElement>('.topic-node, .note-node')
     ?? Array.from(document.querySelectorAll<HTMLElement>('[data-orbit-id]')).find(element => element.dataset.orbitId === movingId)
   const sourceBounds = sourceCard?.getBoundingClientRect()
   const targetBounds = anchors.value[slot]?.getBoundingClientRect()
   if (!sourceBounds || !targetBounds) return null
+  const isTopic = sourceCard?.matches('.topic-node, .orbit-topic')
+  const onOrbit = sourceCard?.matches('.orbit-card')
+  const outlineRadius = isTopic ? sourceBounds.width / 2
+    : sourceBounds.width * (onOrbit ? 92 / 146 : 116 / 166) / 2
   return {
     sourceX: sourceBounds.left + sourceBounds.width / 2,
     sourceY: sourceBounds.top + sourceBounds.height / 2,
     targetX: targetBounds.left + targetBounds.width / 2,
     targetY: targetBounds.top + targetBounds.height / 2,
-    radius: Math.max(sourceBounds.width, sourceBounds.height) / 2,
+    radius: sourceBounds.width / 2,
+    radiusY: sourceBounds.height / 2,
+    outlineRadius,
     color: getComputedStyle(rail.value ?? sourceCard ?? document.documentElement).getPropertyValue('--accent').trim() || '#b59aff',
   }
 })
@@ -80,7 +89,7 @@ function getOrbitPoint(index: number) {
   const bounds = rail.value?.getBoundingClientRect()
   if (!bounds) return
   const point = orbitPointAt(index)
-  return { x: bounds.left + point.x * bounds.width / 210, y: bounds.top + point.y * bounds.height / 700 }
+  return { x: bounds.left + (props.side === 'right' ? 210 - point.x : point.x) * bounds.width / 210, y: bounds.top + point.y * bounds.height / 700 }
 }
 function releaseFrame(progress: number, time: number) { dust.value?.releaseFrame(progress, time) }
 function assemble() { return dust.value?.assemble() }
@@ -109,7 +118,10 @@ function move(event: PointerEvent) {
   if (!drag.value || event.pointerId !== drag.value.pointer) return
   drag.value.x = event.clientX; drag.value.y = event.clientY
   drag.value.moved ||= Math.hypot(event.clientX - drag.value.startX, event.clientY - drag.value.startY) > 6
-  if (drag.value.moved) hitTest(event.clientX, event.clientY)
+  if (drag.value.moved) {
+    hitTest(event.clientX, event.clientY)
+    emit('dragMove', drag.value.id, { x: event.clientX, y: event.clientY })
+  }
 }
 function finish(event: PointerEvent) {
   const current = drag.value
@@ -117,18 +129,19 @@ function finish(event: PointerEvent) {
   if (current.moved) emit('drop', current.id, hitTest(event.clientX, event.clientY), { x: event.clientX, y: event.clientY })
   else emit('select', current.id)
   drag.value = undefined; clearHover()
+  emit('dragEnd')
 }
-function cancel() { drag.value = undefined; clearHover() }
+function cancel() { drag.value = undefined; clearHover(); emit('dragEnd') }
 function release(item: OrbitItem, event: MouseEvent) {
   const bounds = scroller.value!.getBoundingClientRect()
   const card = (event.currentTarget as HTMLElement).closest('.orbit-card')!.getBoundingClientRect()
-  emit('drop', item.id, null, { x: bounds.right + 140, y: card.top + card.height / 2 })
+  emit('drop', item.id, null, { x: props.side === 'right' ? bounds.left - 140 : bounds.right + 140, y: card.top + card.height / 2 })
 }
 onBeforeUnmount(cancel)
 </script>
 
 <template>
-  <aside class="orbit-dock" :class="{ 'orbit-active': active, 'orbit-breathing': breathing, 'orbit-graph-drag': graphDragging, 'orbit-actions-disabled': transferBusy }" aria-label="Орбита: пять закрепов">
+  <aside class="orbit-dock" :class="{ 'orbit-dock-right': side === 'right', 'orbit-active': active, 'orbit-breathing': breathing, 'orbit-graph-drag': graphDragging, 'orbit-actions-disabled': transferBusy }" :aria-label="side === 'right' ? 'Правая орбита: пять закрепов' : 'Левая орбита: пять закрепов'">
     <div ref="scroller" class="orbit-scroll">
       <div ref="rail" class="orbit-rail">
         <div class="orbit-structure" :style="{ opacity: dustFormation }">
@@ -140,8 +153,8 @@ onBeforeUnmount(cancel)
           <i v-for="index in 22" :key="index" :style="{ '--rock-offset': `${(index % 5 - 2) * 7}px`, '--rock-size': `${2 + index % 4}px`, animationDelay: `${-index * 1.7}s`, animationDuration: `${18 + index % 7 * 3}s` }" />
         </div>
         <div v-for="(point, index) in orbitAnchors" :key="index" :ref="element => { if (element) anchors[index] = element as HTMLElement }"
-          class="orbit-anchor" :data-orbit-slot="index" :class="{ 'orbit-hover': active && hover === index, 'orbit-swap-target': drag?.moved && hover === index && items[index] && drag.id !== items[index]?.id, 'orbit-filled': items[index], 'orbit-source': drag?.moved && drag.id === items[index]?.id, 'orbit-focus-anchor': items[index]?.id === focusedTopicId }"
-          :style="{ left: `${point.x}px`, top: `${point.y}px` }">
+          class="orbit-anchor" :data-orbit-slot="index + (slotOffset ?? 0)" :class="{ 'orbit-hover': active && hover === index, 'orbit-swap-target': drag?.moved && hover === index && items[index] && drag.id !== items[index]?.id, 'orbit-filled': items[index], 'orbit-source': drag?.moved && drag.id === items[index]?.id, 'orbit-focus-anchor': items[index]?.id === focusedTopicId }"
+          :style="{ left: `${side === 'right' ? 210 - point.x : point.x}px`, top: `${point.y}px` }">
           <template v-if="items[index]">
             <div class="orbit-card" :class="[`orbit-${items[index]!.kind}`, { 'orbit-transfer-hidden': transferIds?.includes(items[index]!.id) || swapIds?.includes(items[index]!.id), 'orbit-completed': items[index]!.completed, 'orbit-chain-active': items[index]!.id === focusedTopicId || items[index]!.id === returningTopicId }]"
               :style="{ opacity: flightVisuals?.[items[index]!.id]?.dockOpacity ?? (items[index]!.id === focusedTopicId || items[index]!.id === returningTopicId ? 0.16 : undefined), transition: 'border-color 200ms, box-shadow 180ms ease-out' }"
@@ -192,6 +205,10 @@ onBeforeUnmount(cancel)
 
 <style scoped>
 .orbit-dock { position: absolute; z-index: 8; inset: 0 auto 0 16px; width: 210px; max-width: 24%; pointer-events: none; }
+.orbit-dock-right { left: auto; right: 16px; }
+.orbit-dock-right .orbit-curve, .orbit-dock-right .orbit-rocks, .orbit-dock-right :deep(.orbit-dust) { transform: scaleX(-1); }
+.orbit-dock-right .orbit-card .orbit-release { right: auto; left: -14px; }
+.orbit-dock-right .orbit-release > svg:not(.smooth-ring) { transform: scaleX(-1); }
 .orbit-structure { position: absolute; inset: 0; z-index: 1; }
 .orbit-scroll { height: 100%; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #9c8ac322 transparent; pointer-events: none; display: flex; flex-direction: column; }
 .orbit-card { pointer-events: auto; }

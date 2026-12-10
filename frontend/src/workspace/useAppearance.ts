@@ -40,6 +40,8 @@ export function useAppearance() {
   const magneticField = ref(true)
   const infiniteCanvas = ref(false)
   const orbitEnabled = ref(false)
+  const orbitLeft = ref(true)
+  const orbitRight = ref(false)
   const tooltipsEnabled = ref(true)
   // Temporarily disabled, including saved preferences and the old test URL.
   const blackHoleEnabled = ref(false)
@@ -53,6 +55,7 @@ export function useAppearance() {
         breathing: breathing.value, breathingStrength: breathingStrength.value, magneticField: magneticField.value,
         infiniteCanvas: infiniteCanvas.value,
         orbitEnabled: orbitEnabled.value,
+        orbitLeft: orbitLeft.value, orbitRight: orbitRight.value,
         tooltipsEnabled: tooltipsEnabled.value,
         blackHoleEnabled: false,
       }))
@@ -121,7 +124,20 @@ export function useAppearance() {
     save()
   }
 
-  function setOrbitEnabled(value: boolean) { error.value = ''; orbitEnabled.value = value; save() }
+  function setOrbitEnabled(value: boolean) {
+    error.value = ''
+    orbitEnabled.value = value
+    orbitLeft.value = value
+    orbitRight.value = false
+    save()
+  }
+  function setOrbitSide(side: 'left' | 'right', value: boolean) {
+    if (!orbitEnabled.value || (!value && !(side === 'left' ? orbitRight.value : orbitLeft.value))) return
+    error.value = ''
+    if (side === 'left') orbitLeft.value = value
+    else orbitRight.value = value
+    save()
+  }
 
   function setTooltipsEnabled(value: boolean) {
     error.value = ''
@@ -135,7 +151,7 @@ export function useAppearance() {
       const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Partial<{
         palette: AppearancePalette; background: Background; chainAnimation: ChainAnimation
         animatedEdges: boolean; edgeSpeed: number; linkAnimation: LinkAnimationKind; linkSpeed: number
-        breathing: boolean; breathingStrength: number; magneticField: boolean; infiniteCanvas: boolean; orbitEnabled: boolean; tooltipsEnabled: boolean
+        breathing: boolean; breathingStrength: number; magneticField: boolean; infiniteCanvas: boolean; orbitEnabled: boolean; orbitLeft: boolean; orbitRight: boolean; tooltipsEnabled: boolean
       }>
       const savedPalette = palettes.find(item => item.id === saved.palette)
       if (savedPalette) palette.value = savedPalette.id
@@ -152,6 +168,9 @@ export function useAppearance() {
       if (typeof saved.magneticField === 'boolean') magneticField.value = saved.magneticField
       if (typeof saved.infiniteCanvas === 'boolean') infiniteCanvas.value = saved.infiniteCanvas
       if (typeof saved.orbitEnabled === 'boolean') orbitEnabled.value = saved.orbitEnabled
+      orbitLeft.value = orbitEnabled.value && saved.orbitLeft !== false
+      orbitRight.value = orbitEnabled.value && saved.orbitRight === true
+      if (orbitEnabled.value && !orbitLeft.value && !orbitRight.value) orbitLeft.value = true
       if (typeof saved.tooltipsEnabled === 'boolean') tooltipsEnabled.value = saved.tooltipsEnabled
       if (typeof saved.breathingStrength === 'number' && Number.isFinite(saved.breathingStrength)) {
         breathingStrength.value = Math.max(0, Math.min(100, Math.round(saved.breathingStrength)))
@@ -166,6 +185,6 @@ export function useAppearance() {
     palette, background, error, chainAnimation, edgeSpeed, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed, breathing, breathingStrength,
     magneticField, infiniteCanvas, setInfiniteCanvas, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
     setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled,
-    orbitEnabled, setOrbitEnabled, tooltipsEnabled, setTooltipsEnabled,
+    orbitEnabled, setOrbitEnabled, orbitLeft, orbitRight, setOrbitSide, tooltipsEnabled, setTooltipsEnabled,
   }
 }
