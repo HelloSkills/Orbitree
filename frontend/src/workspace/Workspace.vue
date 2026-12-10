@@ -2112,8 +2112,8 @@ function toggleDesktop(panel: 'tree') {
         <div v-if="blackHoleCenter" class="black-hole-layer">
           <BlackHole :center="blackHoleCenter.screen" :strength="blackHolePull" />
         </div>
-        <div v-if="!shownTopics.length && !shownStandaloneNotes.length && !blackHoleActive" class="graph-empty">
-          {{ wormholeOpen ? 'Здесь появятся завершённые группы и заметки' : 'Дважды нажмите на поле, чтобы создать заметку' }}
+        <div v-if="!shownTopics.length && !shownStandaloneNotes.length && !blackHoleActive && !cleanupAnimationActive" class="graph-empty">
+          {{ wormholeOpen ? 'Здесь появятся завершённые группы и заметки' : 'Дважды нажмите на холст, чтобы создать заметку или группу' }}
         </div>
         <form ref="draftForm" v-show="draft" class="graph-create-draft" :style="draft ? { left: `${draft.screen.x}px`, top: `${draft.screen.y}px` } : undefined"
           @pointerdown.stop @mousedown.stop @dblclick.stop
