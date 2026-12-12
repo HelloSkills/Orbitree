@@ -42,3 +42,14 @@ export const orbitAnchors = Array.from({ length: orbitCapacity }, (_, index) => 
 export const orbitPath = `M${orbitXAt(-320)} 30 A${radius} ${radius} 0 0 1 ${orbitXAt(320)} 670`
 
 export interface OrbitItem { id: string; title: string; kind: 'topic' | 'note'; count?: number; completed: boolean }
+
+export type OrbitFootprint = { x: number; y: number; width: number; height: number }
+
+// Circles and pill-shaped notes share the same rounded outline.
+export function orbitHitDistance(card: OrbitFootprint, x: number, y: number) {
+  const dx = Math.abs(x - card.x)
+  const dy = Math.abs(y - card.y)
+  const radius = Math.min(card.width, card.height) / 2
+  const gap = Math.hypot(Math.max(0, dx - card.width / 2 + radius), Math.max(0, dy - card.height / 2 + radius)) - radius
+  return gap <= 48 ? Math.hypot(dx, dy) : Infinity
+}

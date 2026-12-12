@@ -235,21 +235,29 @@ watch(orbitActive, active => {
   if (expanded.has(orbitFlyingTopicId.value)) toggleTopic(orbitFlyingTopicId.value)
   orbitFlyingTopicId.value = null})
 
-type OrbitGraphDrag = Parameters<typeof startDrag>[0] & { event: MouseEvent | TouchEvent }
-function orbitPointer(event: MouseEvent | TouchEvent) {
-  const point = 'changedTouches' in event ? event.changedTouches[0] ?? event.touches[0] : event
-  return point ? { x: point.clientX, y: point.clientY } : undefined
+type OrbitGraphDrag = Parameters<typeof startDrag>[0]
+function orbitGraphSlot({ node }: OrbitGraphDrag) {
+  const graph = graphElement.value
+  if (!orbitActive.value || !graph || !orbitDock.value) return null
+  // Vue Flow can emit the last move before the DOM has painted the new position.
+  const bounds = graph.getBoundingClientRect()
+  const camera = viewport.value
+  const box = nodeBox(flow.findNode(node.id) ?? node)
+  const drift = nodeOffset(node.id)
+  return orbitDock.value.hitTest({
+    x: bounds.left + camera.x + (node.position.x + box.width / 2 + (drift?.x ?? 0)) * camera.zoom,
+    y: bounds.top + camera.y + (node.position.y + box.height / 2 + (drift?.y ?? 0)) * camera.zoom,
+    width: box.width * camera.zoom, height: box.height * camera.zoom,
+  }, node.id)
 }
 function startOrbitGraphDrag(event: OrbitGraphDrag) { startDrag(event) }
 function moveOrbitGraphDrag(event: OrbitGraphDrag) {
   dragNode(event)
-  const point = orbitPointer(event.event)
-  if (orbitActive.value && point) orbitDock.value?.hitTest(point.x, point.y, event.node.id)
+  orbitGraphSlot(event)
 }
 function endOrbitGraphDrag(event: OrbitGraphDrag) {
+  const slot = orbitGraphSlot(event)
   endDrag(event)
-  const point = orbitPointer(event.event)
-  const slot = orbitActive.value && point ? orbitDock.value?.hitTest(point.x, point.y, event.node.id) : null
   if (slot != null) dockOnOrbit(event.node.id, slot, true)
   orbitDock.value?.clearHover()
 }

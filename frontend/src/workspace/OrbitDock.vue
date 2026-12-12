@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { orbitAnchors, orbitPath, orbitPointAt, type OrbitItem } from './orbit'
+import { orbitAnchors, orbitPath, orbitPointAt, orbitHitDistance, type OrbitFootprint, type OrbitItem } from './orbit'
 import CompletionMark from './CompletionMark.vue'
 import SmoothRing from './SmoothRing.vue'
 import OrbitDust from './OrbitDust.vue'
@@ -8,10 +8,10 @@ import OrbitDust from './OrbitDust.vue'
 const props = defineProps<{ side?: 'left' | 'right'; incomingDragId?: string; slotOffset?: number; items: (OrbitItem | null)[]; graphDragging: boolean; graphDragId?: string; breathing: boolean; focusedTopicId?: string | null; returningTopicId?: string | null; flightVisuals?: Record<string, { dockOpacity: number }>; transferIds?: string[]; transferBusy?: boolean; swapIds?: string[]; addPulse?: { id: string; key: number } | null }>()
 const emit = defineEmits<{
   select: [id: string]
-  drop: [id: string, slot: number | null, point: { x: number; y: number }]
+  drop: [id: string, slot: number | null, point: { x: number; y: number } | OrbitFootprint]
   addNote: [id: string, event: MouseEvent]
   remove: [id: string]
-  dragMove: [id: string, point: { x: number; y: number }]
+  dragMove: [id: string, point: OrbitFootprint]
   dragEnd: []
   formation: [side: 'left' | 'right', progress: number]
 }>()
@@ -63,9 +63,10 @@ function getAnchorSize(index: number) {
   return anchors.value[index]?.querySelector('.orbit-card')?.getBoundingClientRect().width
 }
 
-function hitTest(x: number, y: number, graphItemId?: string) {
+function hitTest(card: OrbitFootprint, graphItemId?: string) {
+  const { x, y, width, height } = card
   const bounds = scroller.value?.getBoundingClientRect()
-  if (!bounds || x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) {
+  if (!bounds || x + width / 2 + 48 < bounds.left || x - width / 2 - 48 > bounds.right || y + height / 2 < bounds.top || y - height / 2 > bounds.bottom) {
     hover.value = null
     dragPoint.value = null
     return null
@@ -73,11 +74,13 @@ function hitTest(x: number, y: number, graphItemId?: string) {
   if (y > bounds.bottom - 35) scroller.value!.scrollTop += 12
   else if (y < bounds.top + 35) scroller.value!.scrollTop -= 12
   let nearest: number | null = null
-  let distance = 85
+  let distance = Infinity
   anchors.value.forEach((element, index) => {
     if (!element) return
     const box = element.getBoundingClientRect()
-    const next = Math.hypot(x - (box.left + box.width / 2), y - (box.top + box.height / 2))
+    const cy = box.top + box.height / 2
+    if (cy < bounds.top || cy > bounds.bottom) return
+    const next = orbitHitDistance(card, box.left + box.width / 2, cy)
     if (next < distance) { distance = next; nearest = index }
   })
   if (nearest !== null && graphItemId && props.items[nearest] && props.items[nearest]?.id !== graphItemId) nearest = null
@@ -119,19 +122,22 @@ function start(event: PointerEvent, item: OrbitItem) {
     badgeBackground: getComputedStyle(card.querySelector('.orbit-completion-badge') ?? card).backgroundColor,
   }
 }
+function draggedCard(event: PointerEvent) {
+  const { offsetX, offsetY, width, height } = drag.value!
+  return { x: event.clientX - offsetX + width / 2, y: event.clientY - offsetY + height / 2, width, height }
+}
 function move(event: PointerEvent) {
   if (!drag.value || event.pointerId !== drag.value.pointer) return
   drag.value.x = event.clientX; drag.value.y = event.clientY
   drag.value.moved ||= Math.hypot(event.clientX - drag.value.startX, event.clientY - drag.value.startY) > 6
   if (drag.value.moved) {
-    hitTest(event.clientX, event.clientY)
-    emit('dragMove', drag.value.id, { x: event.clientX, y: event.clientY })
+    emit('dragMove', drag.value.id, draggedCard(event))
   }
 }
 function finish(event: PointerEvent) {
   const current = drag.value
   if (!current || event.pointerId !== current.pointer) return
-  if (current.moved) emit('drop', current.id, hitTest(event.clientX, event.clientY), { x: event.clientX, y: event.clientY })
+  if (current.moved) emit('drop', current.id, null, draggedCard(event))
   else emit('select', current.id)
   drag.value = undefined; clearHover()
   emit('dragEnd')
