@@ -250,7 +250,7 @@ onUnmounted(() => {
                   role="tabpanel" :aria-labelledby="`appearance-tab-${tab.id}`" :inert="activeTab !== index || Boolean(swipe)">
                   <div v-if="tab.id === 'look'" class="appearance-look">
                     <section>
-                      <h3>Тема графа</h3>
+                      <h3>Тема приложения</h3>
                       <div class="appearance-palettes">
                         <button v-for="item in palettes" :key="item.id" type="button" :aria-pressed="palette === item.id" @click="emit('palette', item.id)">
                           <span class="palette-swatch" :data-palette="item.id" aria-hidden="true"></span>
@@ -462,7 +462,7 @@ onUnmounted(() => {
   inset: 4px auto 4px 4px;
   width: calc((100% - 8px) / 3);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 45%, var(--active));
+  background: color-mix(in srgb, var(--accent) 18%, var(--active));
   transform: translateX(calc(var(--tab-position) * 100%));
   transition: transform var(--appearance-swipe-duration, 220ms) cubic-bezier(.22,.75,.25,1);
   pointer-events: none;
@@ -577,7 +577,7 @@ onUnmounted(() => {
 }
 
 .appearance-tab[aria-selected="true"] {
-  color: var(--text);
+  color: color-mix(in srgb, var(--accent) 32%, var(--text));
 }
 
 .appearance-tab[aria-selected="true"] .appearance-tab-label {

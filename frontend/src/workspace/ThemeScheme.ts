@@ -4,7 +4,6 @@ export const themeScheme = [
   { id: 'ocean', label: 'Тёмный океан' },
   { id: 'aqua', label: 'Ледяная лагуна' },
   { id: 'amethyst', label: 'Аметистовый закат' },
-  { id: 'scarlet', label: 'Алый графит' },
   { id: 'monochrome', label: 'Чёрно-белая' },
 ] as const
 

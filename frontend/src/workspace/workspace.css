@@ -1,27 +1,7 @@
 .workspace {
   --panel-width: clamp(276px, 25vw, 344px);
-  --accent: #b8a5fc;
-  --secondary: #8266bd; --ink: #6945ba; --primary: #b8a5fc;
-  --dark-tint: #23203b;
-  --surface: #191925;
-  --canvas: #12121e;
-  --border: #323247;
-  --text: #f0eef9;
-  --muted: #aaa7be;
-  --active: #33294d;
-  --hover: #232338;
-  --node-border: #53536a;
-  --topic: #2b2347;
-  --topic-open: #392b59;
-  --topic-open-border: #a18cea;
-  --topic-meta: #c5b6e4;
-  --note-fill: #272833;
-  --attachment: #362952;
-  --attachment-border: #8266bd;
-  --selection-border: #c4afff;
-  --selection-glow: #aa8dff26; --edge: #686384;
-  --success: #72aa96;
-  --nebula-core: #23203b; --nebula-mid: #15182b;
+  color-scheme: dark;
+  accent-color: var(--accent);
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -51,7 +31,17 @@
 }
 .workspace-actions button, .workspace .appearance-trigger, .workspace .desktop-corner-button,
 .workspace .graph-actions .fit-button { border-radius: 999px; }
-.workspace-actions button[aria-pressed="true"] { background: var(--active); border-color: var(--border); }
+.workspace-actions button[aria-pressed="true"], .workspace .appearance-trigger[aria-expanded="true"] {
+  background: var(--active); border-color: var(--accent); color: var(--accent);
+}
+.workspace .desktop-corner-button svg, .appearance-trigger > span[aria-hidden] { color: var(--accent); }
+.workspace :is(input, textarea) { caret-color: var(--accent); }
+.workspace ::selection { color: var(--text); background: color-mix(in srgb, var(--accent) 32%, var(--surface)); }
+@media (hover: hover) {
+  .workspace :is(.appearance-trigger, .mobile-panel-trigger, .fit-button):enabled:hover {
+    background: var(--hover); border-color: var(--accent);
+  }
+}
 .mobile-actions { display: none; }
 .workspace-grid { position: relative; display: flex; flex: 1; min-height: 0; }
 .desktop-corner-actions { position: absolute; z-index: 12; inset: 0; pointer-events: none; }
@@ -108,7 +98,7 @@
 .detail-panel-footer { flex: 0 0 auto; padding-top: 10px; text-align: center; }
 .detail-panel-footer .complete-button { margin-top: 0; }
 .workspace-graph { position: relative; flex: 1; min-width: 0; min-height: 0; background-color: var(--graph-canvas, var(--canvas)); }
-.graph-create-dimming-overlay { position: fixed; z-index: 19; inset: 0; background: #08081266; pointer-events: none; }
+.graph-create-dimming-overlay { position: fixed; z-index: 19; inset: 0; background: color-mix(in srgb, var(--canvas) 40%, transparent); pointer-events: none; }
 .draft-dimming-enter-active, .draft-dimming-leave-active { transition: opacity 300ms ease; }
 .draft-dimming-enter-from, .draft-dimming-leave-to { opacity: 0; }
 .panel-title { margin-bottom: 14px; line-height: 18px; text-align: center; }
@@ -137,7 +127,7 @@
 .tree-topic-row:hover .tree-delete-topic, .tree-topic-row:focus-within .tree-delete-topic { opacity: 1; transform: translateX(0); }
 .workspace button.tree-rename-topic:hover, .workspace button.tree-rename-topic:focus-visible,
 .workspace button.tree-delete-topic:hover, .workspace button.tree-delete-topic:focus-visible { border-color: var(--border); background: var(--active); color: var(--text); }
-.workspace button.tree-delete-topic:hover, .workspace button.tree-delete-topic:focus-visible { border-color: color-mix(in srgb, #c85c67 45%, var(--border)); color: #c85c67; }
+.workspace button.tree-delete-topic:hover, .workspace button.tree-delete-topic:focus-visible { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); color: var(--danger); }
 .tree-rename-topic svg, .tree-delete-topic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tree-note-row { display: flex; align-items: center; gap: 2px; min-width: 0; border-radius: 8px; }
 .tree-note-row .tree-note { flex: 1; min-width: 0; width: auto; }
@@ -193,7 +183,7 @@
 .detail-remove { border: 0; background: transparent; color: var(--muted) !important; font-size: 11px !important; }
 .detail-remove { display: block; margin: 12px auto; }
 .detail-remove:hover { color: var(--text) !important; text-decoration: underline; }
-.workspace-save-error { margin: 0 0 10px; color: #e9a29c; font-size: 12px; text-align: center; }
+.workspace-save-error { margin: 0 0 10px; color: color-mix(in srgb, var(--danger) 65%, var(--text)); font-size: 12px; text-align: center; }
 .tree-topic, .tree-note {
   display: grid; align-items: center; gap: 6px; width: 100%; border: 0;
   padding: 10px; border-radius: 8px; background: transparent; text-align: center;
@@ -230,7 +220,7 @@
 }
 .node-sheen {
   --node-sheen-texture: conic-gradient(transparent 0 48%, color-mix(in srgb, var(--accent) 65%, white) 64%,
-    color-mix(in srgb, var(--secondary) 75%, white) 72%, color-mix(in srgb, var(--accent) 55%, #7be7ff) 80%, transparent 94%);
+    color-mix(in srgb, var(--secondary) 75%, white) 72%, color-mix(in srgb, var(--accent) 55%, var(--text)) 80%, transparent 94%);
   position: absolute; z-index: 0; inset: -2px; padding: 1.5px; overflow: hidden; border-radius: inherit;
   background-image: var(--node-sheen-texture);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
@@ -385,7 +375,7 @@
 .workspace-graph .vue-flow__node.dragging .topic-details-action { transition: none; }
 .workspace .note-node-shell:hover .note-delete-action,
 .workspace .note-node-shell .note-delete-action:focus-visible { opacity: 1; pointer-events: auto; }
-.workspace button.node-delete-action:hover { border-color: #c85c67; color: #c85c67; }
+.workspace button.node-delete-action:hover { border-color: var(--danger); color: var(--danger); }
 .workspace button.archive-restore-action:hover, .workspace button.archive-restore-action:focus-visible {
   border-color: var(--success); color: var(--success); --ring-color: var(--success);
 }
@@ -493,7 +483,7 @@
 .workspace button.topic-add-note { --ring-color: var(--accent); border-color: transparent !important; }
 .workspace button.topic-add-note:hover, .workspace button.topic-add-note:focus-visible { --ring-color: var(--success); }
 .workspace button.node-delete-action, .workspace button.note-completion-action { --ring-color: var(--border); border-color: transparent !important; }
-.workspace button.node-delete-action:hover { --ring-color: #c85c67; }
+.workspace button.node-delete-action:hover { --ring-color: var(--danger); }
 .workspace button.topic-details-action:hover, .workspace button.topic-details-action:focus-visible { color: var(--accent); --ring-color: var(--accent); }
 .workspace button.note-completion-action:hover, .workspace button.note-completion-action[aria-pressed="true"] { --ring-color: var(--success); }
 .workspace button.note-link-action { --ring-color: currentColor; border-color: transparent !important; }
@@ -722,7 +712,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 .graph-actions .cleanup-button { width: 108px; flex-shrink: 0; }
 .delete-all-button { border-color: color-mix(in srgb, var(--muted) 30%, var(--border)); color: var(--muted) !important; opacity: .36; box-shadow: none; transition: opacity 180ms ease; }
 .delete-all-button:not(:disabled):hover, .delete-all-button:not(:disabled):focus-visible {
-  border-color: color-mix(in srgb, #ef5868 65%, var(--border)); color: #ef7885 !important; opacity: .56; box-shadow: none;
+  border-color: color-mix(in srgb, var(--danger) 65%, var(--border)); color: var(--danger) !important; opacity: .56; box-shadow: none;
 }
 .delete-all-button:disabled { cursor: default; opacity: .32; }
 .delete-all-dialog {
@@ -732,14 +722,14 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   border: 2px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text);
   box-shadow: 0 18px 70px #0008;
 }
-.delete-all-dialog::backdrop { background: #070710b3; backdrop-filter: blur(3px); }
+.delete-all-dialog::backdrop { background: color-mix(in srgb, var(--canvas) 70%, transparent); backdrop-filter: blur(3px); }
 .delete-all-dialog h2 { margin: 0 0 12px; font-size: 19px; }
 .delete-all-dialog p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
 .delete-all-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
 .delete-all-dialog-actions button { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 40px; padding: 8px 14px; line-height: 1.2; text-align: center; border: 2px solid var(--border); border-radius: 8px; background: transparent; }
 .delete-all-dialog-actions button:hover { background: var(--hover); }
-.delete-all-dialog-actions .delete-all-confirm { border-color: #ef5868; background: #b82d40; color: #fff; }
-.delete-all-dialog-actions .delete-all-confirm:hover { background: #ca3549; }
+.delete-all-dialog-actions .delete-all-confirm { border-color: var(--danger); background: var(--danger-fill); color: #fff; }
+.delete-all-dialog-actions .delete-all-confirm:hover { background: color-mix(in srgb, var(--danger-fill) 85%, var(--danger)); }
 .cleanup-dust-canvas { position: absolute; z-index: 14; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
 .cleanup-dissolving { opacity: var(--cleanup-source-opacity, 1) !important; pointer-events: none; }
 .gravity-collapsing { pointer-events: none !important; transform-origin: 50% 50%; }
@@ -762,7 +752,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 .topic-image-add svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .topic-image-hint { margin: -4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
 .complete-button { margin-top: 14px; }
-.image-overlay { position: fixed; z-index: 30; inset: 0; box-sizing: border-box; display: grid; place-content: center; justify-items: center; gap: 12px; padding: calc(var(--app-safe-top) + 16px) calc(var(--app-safe-right) + 16px) calc(var(--app-safe-bottom) + 16px) calc(var(--app-safe-left) + 16px); background: #10101cee; }
+.image-overlay { position: fixed; z-index: 30; inset: 0; box-sizing: border-box; display: grid; place-content: center; justify-items: center; gap: 12px; padding: calc(var(--app-safe-top) + 16px) calc(var(--app-safe-right) + 16px) calc(var(--app-safe-bottom) + 16px) calc(var(--app-safe-left) + 16px); background: color-mix(in srgb, var(--canvas) 94%, transparent); }
 .image-overlay img { max-width: calc(var(--app-content-width) - 32px); max-height: max(0px, calc(var(--app-content-height) - 100px)); border-radius: 10px; }
 .workspace button.image-gallery-nav { position: fixed; top: 50%; z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; border: 2px solid var(--border); border-radius: 50%; background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--text); transform: translateY(-50%); }
 .image-gallery-prev { left: calc(var(--app-safe-left) + 16px); }
@@ -866,12 +856,12 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   background-repeat: repeat, no-repeat;
 }
 .workspace[data-wormhole="true"] .graph-starfield {
-  background-color: #020307;
-  --nebula-core: #110c21;
-  --nebula-mid: #080613;
+  background-color: color-mix(in srgb, var(--canvas) 30%, black);
+  --nebula-core: color-mix(in srgb, var(--graph-nebula-core) 48%, black);
+  --nebula-mid: color-mix(in srgb, var(--graph-nebula-mid) 42%, black);
 }
 .workspace[data-wormhole="true"] .graph-background::after {
-  content: ''; position: absolute; inset: 0; background: #01020635; pointer-events: none;
+  content: ''; position: absolute; inset: 0; background: rgb(0 0 0 / 21%); pointer-events: none;
 }
 .workspace[data-wormhole="true"] .topic-completion-ring { display: none; }
 .workspace[data-wormhole="true"] .topic-completion-badge,

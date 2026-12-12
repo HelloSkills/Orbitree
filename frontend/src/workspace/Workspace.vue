@@ -53,7 +53,7 @@ const edgeAnimationDuration = computed(() => {
 })
 const gridColor = computed(() => ({
   standard: '#e7e1ff45', neon: '#69edff43', monochrome: '#ffffff38',
-  ocean: '#69e2d543', amethyst: '#ffabd23f', aqua: '#68e6e044', scarlet: '#ff303843',
+  ocean: '#69e2d543', amethyst: '#ffabd23f', aqua: '#68e6e044',
 })[palette.value])
 
 const { completed, savedPositions, saveError, loaded, treePreferences, orbitSlots } = useWorkspaceData(props.userId, props.initData)
