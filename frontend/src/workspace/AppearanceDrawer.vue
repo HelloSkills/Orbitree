@@ -212,10 +212,10 @@ onUnmounted(() => {
             @pointerup.capture="dismissSwipe.listeners.pointerup" @pointercancel.capture="dismissSwipe.listeners.pointercancel"
             @lostpointercapture.capture="dismissSwipe.listeners.lostpointercapture" @click.capture="dismissSwipe.preventSwipeClick">
             <div class="appearance-tabs" :class="{ 'appearance-tabs-dragging': swipe && swipe.destination === undefined }"
-              :style="{ '--tab-position': tabPosition, '--appearance-swipe-duration': `${swipeSettleDuration}ms` }"
+              :style="{ '--appearance-swipe-duration': swipe ? `${swipeSettleDuration}ms` : '240ms' }"
               role="tablist" aria-label="Оформление" @keydown="handleTabKeydown"
               @click.capture="preventSwipeClick" v-on="swipeListeners">
-              <span class="appearance-tab-indicator" aria-hidden="true"></span>
+              <span class="appearance-tab-indicator" :style="{ '--orbitree-tab': tabPosition }" aria-hidden="true"></span>
               <button v-for="(tab, index) in tabs" :id="`appearance-tab-${tab.id}`" :key="tab.id" type="button"
                 class="appearance-tab" role="tab" :aria-selected="activeTab === index" :tabindex="activeTab === index ? 0 : -1"
                 :aria-controls="`appearance-panel-${tab.id}`" :aria-label="tab.label" v-app-tooltip="tab.label" @click="selectTab(index)">
@@ -417,6 +417,14 @@ onUnmounted(() => {
   </div>
 </template>
 
+<style>
+@property --orbitree-tab {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+</style>
+
 <style scoped>
 .appearance-drawer-viewport {
   position: absolute;
@@ -463,14 +471,25 @@ onUnmounted(() => {
   width: calc((100% - 8px) / 3);
   border-radius: 999px;
   background: color-mix(in srgb, var(--accent) 18%, var(--active));
-  transform: translateX(calc(var(--tab-position) * 100%));
-  transition: transform var(--appearance-swipe-duration, 220ms) cubic-bezier(.22,.75,.25,1);
+  transform: translateX(calc(var(--orbitree-tab) * 100%));
   pointer-events: none;
   z-index: -1;
 }
 
-.appearance-tabs-dragging .appearance-tab-indicator {
-  transition: none;
+@media (prefers-reduced-motion: no-preference) {
+  .appearance-tabs:not(.appearance-tabs-dragging) .appearance-tab-indicator {
+    transition: --orbitree-tab var(--appearance-swipe-duration) cubic-bezier(.22,.75,.25,1);
+  }
+
+  @supports (width: calc(1px * sin(1rad))) {
+    .appearance-tab-indicator {
+      /* Stretch halfway between tabs and recover at each tab center. */
+      --wave: sin(calc(var(--orbitree-tab) * 180deg));
+      --stretch: calc(var(--wave) * var(--wave));
+      transform: translateX(calc(var(--orbitree-tab) * 100%))
+        scale(calc(1 + .18 * var(--stretch)), calc(1 - .02 * var(--stretch)));
+    }
+  }
 }
 
 .appearance-panels {
