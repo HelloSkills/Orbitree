@@ -1,4 +1,4 @@
-export type CleanupDustTarget = { id: string; element: HTMLElement }
+export type CleanupDustTarget = { id: string; element: HTMLElement; drift?: () => { x: number; y: number } }
 
 type DustSprite = {
   id: string
@@ -10,6 +10,7 @@ type DustSprite = {
 }
 
 type DustParticle = {
+  movement: { x: number; y: number }
   image: HTMLCanvasElement
   sx: number
   sy: number
@@ -235,7 +236,7 @@ function captureSprite(target: CleanupDustTarget, graphRect: DOMRect, density: n
   }
 }
 
-export function prepareCleanupDust(targets: CleanupDustTarget[], graph: HTMLElement): CleanupDustAnimation | undefined {
+export function prepareCleanupDust(targets: CleanupDustTarget[], graph: HTMLElement, zoom = 1): CleanupDustAnimation | undefined {
   if (!targets.length) return
   const graphRect = graph.getBoundingClientRect()
   const visible = targets.flatMap(target => {
@@ -283,7 +284,9 @@ export function prepareCleanupDust(targets: CleanupDustTarget[], graph: HTMLElem
       const limit = 3200
       const budget = Math.max(1, Math.floor(limit / sprites.length))
       const particles: DustParticle[] = []
+      const movements = new Map(targets.map(({ id, drift }) => [id, { drift, x: 0, y: 0 }]))
       for (const sprite of sprites) {
+        const movement = movements.get(sprite.id)!
         const columns = Math.min(sprite.image.width, budget, Math.max(1, Math.round(Math.min(sprite.width / 4, Math.sqrt(budget * sprite.width / sprite.height)))))
         const rows = Math.min(sprite.image.height, Math.max(1, Math.min(Math.round(sprite.height / 4), Math.floor(budget / columns))))
         const data = sprite.image.getContext('2d')!.getImageData(0, 0, sprite.image.width, sprite.image.height).data
@@ -304,6 +307,7 @@ export function prepareCleanupDust(targets: CleanupDustTarget[], graph: HTMLElem
             const patch = Math.sin(9 * u + wake) * Math.cos(8 * v + wake)
             const release = u * 205 + (1 + patch) * 135 + random(0, 130)
             particles.push({
+              movement,
               image: sprite.image, sx, sy, sw, sh,
               x: sprite.x + sx * sprite.width / sprite.image.width,
               y: sprite.y + sy * sprite.height / sprite.image.height,
@@ -342,6 +346,12 @@ export function prepareCleanupDust(targets: CleanupDustTarget[], graph: HTMLElem
           sources.forEach(element => element.style.setProperty('--cleanup-source-opacity', String(sourceOpacity)))
         }
         ctx.clearRect(0, 0, width, height)
+        for (const movement of movements.values()) {
+          if (!movement.drift) continue
+          const point = movement.drift()
+          movement.x = point.x * zoom
+          movement.y = point.y * zoom
+        }
         let live = 0
         for (const particle of particles) {
           const t = Math.max(0, (now - particle.start) / particle.life)
@@ -349,13 +359,13 @@ export function prepareCleanupDust(targets: CleanupDustTarget[], graph: HTMLElem
           particles[live++] = particle
           if (t === 0) {
             ctx.globalAlpha = 1
-            ctx.drawImage(particle.image, particle.sx, particle.sy, particle.sw, particle.sh, particle.x, particle.y, particle.width, particle.height)
+            ctx.drawImage(particle.image, particle.sx, particle.sy, particle.sw, particle.sh, particle.x + particle.movement.x, particle.y + particle.movement.y, particle.width, particle.height)
             continue
           }
           const gust = t * (0.35 + 0.65 * t)
           const curl = Math.sin(t * 8 + particle.phase) - Math.sin(particle.phase)
-          const x = particle.x + particle.width / 2 + particle.dx * gust
-          const y = particle.y + particle.height / 2 + particle.dy * t + curl * particle.curl * t
+          const x = particle.x + particle.movement.x + particle.width / 2 + particle.dx * gust
+          const y = particle.y + particle.movement.y + particle.height / 2 + particle.dy * t + curl * particle.curl * t
           const shrink = 1 - t * t * (3 - 2 * t) * 0.91
           const w = particle.width * shrink
           const h = particle.height * shrink * (0.7 + 0.3 * Math.cos(t * particle.spin))

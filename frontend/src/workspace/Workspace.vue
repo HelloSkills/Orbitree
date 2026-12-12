@@ -798,7 +798,7 @@ const {
 watch([gathering, blackHoleActive], ([isGathering, isBlackHoleActive]) => {
   if (!isGathering && !isBlackHoleActive) refreshGraphContentBounds()
 }, { flush: 'post' })
-const { offset: breathingOffset, resetOffset: resetBreathingOffset } = useGraphBreathing(
+const { offset: breathingOffset, resetOffset: resetBreathingOffset, captureDrift } = useGraphBreathing(
   breathing, breathingStrength, computed(() => Boolean(gathering.value || blackHoleActive.value)),
   () => {
     const closingNotes = new Set(topics
@@ -809,7 +809,7 @@ const { offset: breathingOffset, resetOffset: resetBreathingOffset } = useGraphB
       const reservedPosition = expansionReservations.value.get(node.id)
       const box = nodeBox(reservedPosition ? { ...current, position: reservedPosition } : current)
       const group = parentByNote.value.get(node.id)?.id ?? node.id
-      return { ...box, group, breathing: !closingNotes.has(node.id) && !cleanupDissolvingIds.value.has(node.id) && !orbitFlightVisual.value[node.id]
+      return { ...box, group, breathing: !closingNotes.has(node.id) && !orbitFlightVisual.value[node.id]
         && (orbitRelaxDuringFlight.value || !orbitTransferIds.value.includes(node.id)) }
     })
   },
@@ -1065,16 +1065,22 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
         const members = [...targets.flatMap(topic => [topic.id, ...topic.notes.map(note => note.id)]), ...standaloneTargets.map(note => note.id)]
         const dustTargets = members.flatMap(id => {
           const element = elements.get(id)
-          return element ? [{ id, element }] : []
+          if (!element) return []
+          const origin = nodeOffset(id)
+          const drift = mode === 'archive' ? captureDrift(id) : origin && (() => {
+            const point = nodeOffset(id) ?? origin
+            return { x: point.x - origin.x, y: point.y - origin.y }
+          })
+          return [{ id, element, drift }]
         })
         if (mode !== 'archive') {
           const roots = new Set([...targets.map(topic => topic.id), ...standaloneTargets.map(note => note.id)])
-          deletion = prepareDeletion(dustTargets.filter(target => roots.has(target.id)), graph, deletionAnimation.value)
+          deletion = prepareDeletion(dustTargets.filter(target => roots.has(target.id)), graph, deletionAnimation.value, viewport.value.zoom)
           deletionEffects.add(deletion)
           dustPlayback = deletion.play()
         } else {
           decorations = prepareCleanupDecorations(dustTargets)
-          dust = prepareCleanupDust(dustTargets, graph)
+          dust = prepareCleanupDust(dustTargets, graph, viewport.value.zoom)
         }
 
         if (dust) {

@@ -1,4 +1,4 @@
-export type CollapseTarget = { id: string; element: HTMLElement }
+export type CollapseTarget = { id: string; element: HTMLElement; drift?: () => { x: number; y: number } }
 export const deletionAnimations = [
   { id: 'collapse', label: 'Коллапс' },
   { id: 'wormhole', label: 'Червоточина' },
@@ -121,11 +121,11 @@ function nova(ctx: CanvasRenderingContext2D, r: number, t: number, unit: number,
 
 /** Animate the original subtree in place: moving a clone outside Vue Flow can
  * change layout, SVG sizing and inherited text metrics. Never reparent it. */
-export function prepareDeletion(targets: CollapseTarget[], host: HTMLElement, kind: DeletionKind = 'collapse') {
+export function prepareDeletion(targets: CollapseTarget[], host: HTMLElement, kind: DeletionKind = 'collapse', zoom = 1) {
   const bounds = host.getBoundingClientRect()
   const animations: Animation[] = []
   const overlays: HTMLElement[] = []
-  const items = targets.flatMap(({ id, element }) => {
+  const items = targets.flatMap(({ id, element, drift }) => {
     const rect = element.getBoundingClientRect()
     if (!rect.width || !rect.height || !element.offsetWidth) return []
     // A bulk delete may include hundreds of nodes outside the viewport.
@@ -148,7 +148,7 @@ export function prepareDeletion(targets: CollapseTarget[], host: HTMLElement, ki
     const color = style.getPropertyValue('--graph-accent').trim() || style.getPropertyValue('--accent').trim() || '#b8a5fc'
     const secondary = style.getPropertyValue('--graph-secondary').trim() || style.getPropertyValue('--secondary').trim() || color
     overlays.push(effect)
-    return [{ id, element, effect, ctx, radius, size, color, secondary, unit,
+    return [{ id, element, drift, effect, ctx, radius, size, color, secondary, unit,
       offset: direction * rect.width * .68, height: rect.height, frames: motion(kind, transform, opacity, direction) }]
   })
   let frame = 0, finished: (() => void) | undefined
@@ -166,7 +166,14 @@ export function prepareDeletion(targets: CollapseTarget[], host: HTMLElement, ki
       const started = performance.now()
       function tick(now: number) {
         const t = clamp((now - started) / duration)
-        for (const { ctx, radius: r, size, color, secondary, unit, offset, height } of items) {
+        for (const { ctx, radius: r, size, color, secondary, unit, offset, height, drift, element, effect } of items) {
+          if (drift) {
+            const { x, y } = drift()
+            // The deletion keyframes own transform. Translate independently in
+            // graph units for the node and screen pixels for its canvas.
+            element.style.translate = `${x}px ${y}px`
+            effect.style.translate = `${x * zoom}px ${y * zoom}px`
+          }
           if (!ctx) continue
           ctx.clearRect(0, 0, size, size)
           ctx.fillStyle = color; ctx.strokeStyle = color
@@ -184,7 +191,10 @@ export function prepareDeletion(targets: CollapseTarget[], host: HTMLElement, ki
       disposed = true; cancelAnimationFrame(frame)
       overlays.forEach(element => element.remove())
       animations.forEach(animation => animation.cancel())
-      items.forEach(({ element }) => element.classList.remove('gravity-collapsing'))
+      items.forEach(({ element, drift }) => {
+        if (drift) element.style.removeProperty('translate')
+        element.classList.remove('gravity-collapsing')
+      })
       finished?.(); finished = undefined
     },
   }

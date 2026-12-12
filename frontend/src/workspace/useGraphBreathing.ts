@@ -193,5 +193,16 @@ export function useGraphBreathing(
     preference?.removeEventListener('change', preferenceChanged)
   })
 
-  return { offset, resetOffset }
+  // Archived nodes leave the graph immediately. Keep their phase for the dust
+  // without retaining their collision boxes or changing the remaining nodes.
+  function captureDrift(id: string) {
+    if (!offset(id) || !target()) return
+    const origin = driftOffset(id, motion.value)
+    return () => {
+      const current = driftOffset(id, motion.value)
+      return { x: current.x - origin.x, y: current.y - origin.y }
+    }
+  }
+
+  return { offset, resetOffset, captureDrift }
 }
