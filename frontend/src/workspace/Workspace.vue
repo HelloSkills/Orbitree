@@ -694,7 +694,9 @@ async function selectOrbitItem(id: string) {
     treeVisible.value = false
     await nextTick()
     flow.updateNode(id, { position: home })
-    const destination = { x: home.x + 330 / flow.getViewport().zoom, y: home.y }
+    const orbitSlot = orbitSlots.value.indexOf(id)
+    const horizontalDirection = orbitSlot < orbitCapacity ? 1 : -1
+    const destination = { x: home.x + horizontalDirection * 330 / flow.getViewport().zoom, y: home.y }
     await Promise.all([
       flyOrbitTopic(id, () => destination, false, false),
       toggleGraphTopic(id, { duration: orbitExpandDuration, rootTarget: destination, concurrent: Boolean(previous), initialDelay: previous ? 0 : undefined }),
