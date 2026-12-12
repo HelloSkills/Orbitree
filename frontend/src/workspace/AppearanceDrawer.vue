@@ -365,14 +365,14 @@ onUnmounted(() => {
                         <div v-if="orbitEnabled" class="orbit-side-options">
                           <div class="orbit-side-preview" :style="orbitPreviewStyle(orbitLeft, orbitLeftProgress, orbitRight, orbitRightProgress)"
                             role="img" aria-label="Дуги левой и правой орбиты с точками закрепления по краям холста">
-                            <svg viewBox="0 0 600 200" preserveAspectRatio="none" aria-hidden="true">
+                            <svg viewBox="0 0 600 200" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
                               <path class="orbit-preview-path orbit-preview-left" d="M50 20 C76 64 76 136 50 180" />
                               <path class="orbit-preview-path orbit-preview-right" d="M550 20 C524 64 524 136 550 180" />
                               <g class="orbit-preview-anchors orbit-preview-left">
-                                <circle cx="57" cy="34" r="6.5"/><circle cx="66" cy="66" r="6.5"/><circle cx="69.5" cy="100" r="6.5"/><circle cx="66" cy="134" r="6.5"/><circle cx="57" cy="166" r="6.5"/>
+                                <circle cx="57" cy="34" r="4.5"/><circle cx="66" cy="66" r="4.5"/><circle cx="69.5" cy="100" r="4.5"/><circle cx="66" cy="134" r="4.5"/><circle cx="57" cy="166" r="4.5"/>
                               </g>
                               <g class="orbit-preview-anchors orbit-preview-right">
-                                <circle cx="543" cy="34" r="6.5"/><circle cx="534" cy="66" r="6.5"/><circle cx="530.5" cy="100" r="6.5"/><circle cx="534" cy="134" r="6.5"/><circle cx="543" cy="166" r="6.5"/>
+                                <circle cx="543" cy="34" r="4.5"/><circle cx="534" cy="66" r="4.5"/><circle cx="530.5" cy="100" r="4.5"/><circle cx="534" cy="134" r="4.5"/><circle cx="543" cy="166" r="4.5"/>
                               </g>
                               <circle class="orbit-preview-group" cx="300" cy="100" r="34" />
                               <text class="orbit-preview-label" x="300" y="104" text-anchor="middle">Группа</text>
