@@ -366,17 +366,14 @@
 }
 .workspace button.node-delete-action svg:not(.smooth-ring) { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .workspace button.topic-delete-action { left: 50%; right: auto; bottom: -12px; transform: translateX(-50%); }
-.workspace button.topic-rename-action { left: -12px; right: auto; top: 50%; transform: translateY(-50%); }
-.workspace button.topic-info-action { left: auto; right: -12px; top: 50%; bottom: auto; transform: translateY(-50%); }
+.workspace button.topic-details-action { left: -12px; right: auto; top: 50%; transform: translateY(-50%); }
 .workspace button.note-delete-action { left: -5px; right: auto; bottom: -5px; }
 .note-node-shell:has(.note-node.attachment) .note-completion-action { right: -10px; bottom: -10px; }
 .note-node-shell:has(.note-node.attachment) .note-delete-action { left: -10px; bottom: -10px; }
 .workspace .vue-flow__node:hover .topic-delete-action,
 .workspace .vue-flow__node .topic-delete-action:focus-visible,
-.workspace .vue-flow__node:hover .topic-rename-action,
-.workspace .vue-flow__node .topic-rename-action:focus-visible,
-.workspace .vue-flow__node:hover .topic-info-action,
-.workspace .vue-flow__node .topic-info-action:focus-visible { opacity: 1; pointer-events: auto; }
+.workspace .vue-flow__node:hover .topic-details-action,
+.workspace .vue-flow__node .topic-details-action:focus-visible { opacity: 1; pointer-events: auto; }
 .workspace button.archive-restore-action {
   left: 50%; right: auto; top: -14px; bottom: auto; transform: translateX(-50%);
   border-color: transparent; background: var(--surface); color: var(--success); opacity: .94; pointer-events: auto;
@@ -385,7 +382,7 @@
 .workspace button.note-archive-restore-action { top: -14px; }
 .workspace-graph .vue-flow__node.dragging .topic-add-note,
 .workspace-graph .vue-flow__node.dragging .topic-delete-action,
-.workspace-graph .vue-flow__node.dragging .topic-rename-action { transition: none; }
+.workspace-graph .vue-flow__node.dragging .topic-details-action { transition: none; }
 .workspace .note-node-shell:hover .note-delete-action,
 .workspace .note-node-shell .note-delete-action:focus-visible { opacity: 1; pointer-events: auto; }
 .workspace button.node-delete-action:hover { border-color: #c85c67; color: #c85c67; }
@@ -497,8 +494,7 @@
 .workspace button.topic-add-note:hover, .workspace button.topic-add-note:focus-visible { --ring-color: var(--success); }
 .workspace button.node-delete-action, .workspace button.note-completion-action { --ring-color: var(--border); border-color: transparent !important; }
 .workspace button.node-delete-action:hover { --ring-color: #c85c67; }
-.workspace button.topic-rename-action:hover, .workspace button.topic-rename-action:focus-visible { color: var(--accent); --ring-color: var(--accent); }
-.workspace button.topic-info-action:hover, .workspace button.topic-info-action:focus-visible { color: var(--accent); --ring-color: var(--accent); }
+.workspace button.topic-details-action:hover, .workspace button.topic-details-action:focus-visible { color: var(--accent); --ring-color: var(--accent); }
 .workspace button.note-completion-action:hover, .workspace button.note-completion-action[aria-pressed="true"] { --ring-color: var(--success); }
 .workspace button.note-link-action { --ring-color: currentColor; border-color: transparent !important; }
 .topic-link-success-ring { --ring-color: var(--success); border-color: transparent; }
@@ -793,8 +789,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
 }
 @media (hover: none) {
   .workspace button.topic-add-note { opacity: 1; pointer-events: auto; }
-  .workspace button.topic-rename-action { opacity: .86; pointer-events: auto; }
-  .workspace button.topic-info-action { opacity: .86; pointer-events: auto; }
+  .workspace button.topic-details-action { opacity: .86; pointer-events: auto; }
   .workspace button.note-link-action { opacity: .86; pointer-events: auto; transform: translateX(-50%); }
 }
 @media (prefers-reduced-motion: reduce) {

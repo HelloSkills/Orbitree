@@ -814,7 +814,7 @@ const { offset: breathingOffset, resetOffset: resetBreathingOffset } = useGraphB
 )
 
 function handleGraphPointer(event: PointerEvent) {
-  if (event.target instanceof Element && event.target.closest('.graph-controls, .topic-info-action')) return
+  if (event.target instanceof Element && event.target.closest('.graph-controls, .topic-details-action')) return
   if (cleanupRunning.value) { event.stopPropagation(); return }
   pendingTopicPointer = undefined
   pendingNotePointer = undefined
@@ -1991,7 +1991,7 @@ function handleWorkspaceGridPointer(event: PointerEvent) {
   const target = event.target
   if (target.closest('.graph-controls, .appearance-drawer')) return
   detailDismissedOnPointer = false
-  if (target.closest('.topic-info-action')) return
+  if (target.closest('.topic-details-action')) return
   // Orbit note selection commits on pointerup; do not dismiss its drawer on pointerdown.
   if (target.closest('.orbit-note')) return
   if (target.closest('.note-node')) {
@@ -2134,7 +2134,7 @@ function toggleDesktop(panel: 'tree') {
             <TreePin v-if="!wormholeOpen && renamingTopicId !== topic.id" :pinned="treeOrder.isPinned(topic.id)"
               :title="`группу ${topic.title}`" @toggle="treeOrder.togglePin(topic.id)" />
             <button v-if="!wormholeOpen && !(renamingTopicId === topic.id && topicRenameSurface === 'tree')" type="button" class="tree-rename-topic"
-              :aria-label="`Переименовать группу ${topic.title}`" v-app-tooltip="'Переименовать группу'" @click="startRenameTopic(topic)">
+              :aria-label="`Редактировать группу ${topic.title}`" v-app-tooltip="'Редактировать группу'" @click.stop="openGroupDetails(topic)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 4 4 4M4 20l4.5-1 11-11a2.12 2.12 0 0 0-3-3l-11 11L4 20Z" /></svg>
             </button>
             <button v-if="!wormholeOpen" type="button" class="tree-delete-topic"
@@ -2221,21 +2221,15 @@ function toggleDesktop(panel: 'tree') {
                 <span v-if="recentlyLinkedTopicId === data.id" class="topic-link-success-ring" aria-hidden="true"><SmoothRing :diameter="130" :thickness="2" /></span>
               </button>
               <div class="topic-node-actions">
-                <button type="button" class="node-delete-action topic-info-action nodrag nopan"
-                  :aria-label="`Информация о группе ${data.title}`" v-app-tooltip="'Информация о группе'"
-                  @pointerdown.stop @mousedown.stop @click.stop.prevent="openGroupDetails(data)">
-                  <SmoothRing :diameter="28" />
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>
-                </button>
                 <button v-if="wormholeOpen" type="button" class="node-delete-action archive-restore-action nodrag nopan"
                   :aria-label="`Вернуть группу ${data.title} на стол`" v-app-tooltip="'Вернуть группу на стол'"
                   @pointerdown.stop @mousedown.stop @click.stop.prevent="restoreArchivedItem(data.id)">
                   <SmoothRing :diameter="28" />
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v6h16v-6M12 16V4m-5 5 5-5 5 5"/></svg>
                 </button>
-                <button v-if="!wormholeOpen" type="button" class="node-delete-action topic-rename-action nodrag nopan"
-                  :aria-label="`Переименовать группу ${data.title}`" v-app-tooltip="'Переименовать группу'"
-                  @pointerdown.stop @mousedown.stop @click.stop="startRenameTopic(data, 'graph')">
+                <button v-if="!wormholeOpen" type="button" class="node-delete-action topic-details-action nodrag nopan"
+                  :aria-label="`Редактировать группу ${data.title}`" v-app-tooltip="'Редактировать группу'"
+                  @pointerdown.stop @mousedown.stop @click.stop.prevent="openGroupDetails(data)">
                   <SmoothRing :diameter="28" />
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4 11.5-11.5Z" /></svg>
                 </button>
