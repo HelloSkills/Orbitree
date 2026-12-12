@@ -86,11 +86,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
 
 <template>
   <section v-if="!readonly || rows.length" ref="root" class="note-links" :aria-label="`Ссылки к ${ownerLabel}`" @keydown.stop>
-    <NoteHint v-if="!rows.length && !readonly" :disabled="!tooltipsEnabled" :text="`Добавить ссылки к ${ownerLabel}`">
-    <button type="button" class="note-link-control" aria-label="Добавить ссылку" @click="add">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2" /></svg>
-    </button>
-    </NoteHint>
+    <h3 class="detail-heading">Ссылки</h3>
     <div v-for="row in rows" :key="row.id" class="note-link-entry">
       <div class="note-link-row">
         <div v-if="row.url && !row.editing" class="note-link-address">
@@ -119,23 +115,23 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
         </div>
       </div>
     </div>
-    <NoteHint v-if="rows.length && !readonly" :disabled="!tooltipsEnabled" :text="`Добавить ещё одну ссылку к ${ownerLabel}`">
-    <button type="button" class="note-link-control" aria-label="Добавить ещё ссылку" @click="add">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+    <NoteHint v-if="!readonly" :disabled="!tooltipsEnabled" :text="`Добавить ссылку к ${ownerLabel}`">
+    <button type="button" class="detail-add" @click="add">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2" /></svg> Добавить ссылку
     </button>
     </NoteHint>
   </section>
 </template>
 
 <style scoped>
-.note-links { --link-height: 44px; display: grid; gap: 20px; margin: 0; min-width: 0; }
-.note-links > .note-link-control { justify-self: center; }
+.note-links { --link-height: 44px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--detail-gap); margin: 0; min-width: 0; }
+.note-links > .note-hint { width: 100%; }
 .note-link-row { display: flex; align-items: start; gap: 8px; min-width: 0; }
 .note-link-address, .note-link-row input { flex: 1; min-width: 0; }
 .note-link-address { position: relative; }
 .note-link-address a, .note-link-row input {
   display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; height: var(--link-height);
-  padding: 8px 12px; border: 2px solid var(--border); border-radius: 7px;
+  padding: 8px 12px; border: 2px solid var(--border); border-radius: 999px;
   background: var(--surface); color: var(--text); font: inherit; text-decoration: none; text-align: left; outline: none;
 }
 .note-link-address a { justify-content: flex-start; }
@@ -144,16 +140,16 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
 .note-links svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .workspace .note-link-control {
   display: grid; place-items: center; flex: 0 0 var(--link-height); width: var(--link-height); height: var(--link-height);
-  padding: 0; border: 2px solid var(--border); border-radius: 7px; background: transparent; color: var(--muted);
+  padding: 0; border: 2px solid var(--border); border-radius: 999px; background: transparent; color: var(--muted);
 }
 .workspace .note-link-control:hover { color: var(--accent); border-color: var(--accent); }
 .note-link-actions { position: relative; display: flex; gap: 6px; flex: 0 0 calc(var(--link-height) * 2 + 6px); width: calc(var(--link-height) * 2 + 6px); }
-.workspace .note-link-delete, .workspace .note-link-open { opacity: .35; transition: opacity 160ms ease, color 160ms ease, border-color 160ms ease; }
+.workspace .note-link-delete, .workspace .note-link-open { opacity: .85; transition: opacity 160ms ease, color 160ms ease, border-color 160ms ease; }
 .workspace .note-link-open:hover, .workspace .note-link-open:focus-visible { opacity: 1; }
 .workspace .note-link-delete:hover, .workspace .note-link-delete:focus-visible, .workspace .note-link-delete[aria-expanded="true"] { opacity: 1; color: var(--danger); border-color: var(--danger); }
-.note-link-confirm { position: absolute; z-index: 20; padding: 10px 12px; border: 2px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 24px #0005; }
+.note-link-confirm { position: absolute; z-index: 20; padding: 10px 12px; border: 2px solid var(--border); border-radius: 18px; background: var(--surface); box-shadow: 0 8px 24px #0005; }
 .note-link-confirm { right: 0; top: calc(100% + 6px); display: flex; flex-wrap: wrap; gap: 8px; width: 210px; }
 .note-link-confirm > span { width: 100%; font-size: 13px; }
-.workspace .note-link-confirm button { padding: 5px 9px; border: 2px solid var(--border); border-radius: 6px; background: var(--surface); font-size: 12px; }
+.workspace .note-link-confirm button { padding: 5px 9px; border: 2px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 12px; }
 .workspace .note-link-confirm .note-link-confirm-delete { color: var(--danger); }
 </style>
