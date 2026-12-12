@@ -10,6 +10,39 @@ export interface GraphBox extends XYPosition {
 export interface GraphBounds { left: number; top: number; right: number; bottom: number }
 export const graphEdgeInset = 50
 
+// Keep the incoming ray whenever the normal range of chain lengths is free.
+export function linkedNotePosition(note: GraphBox, root: GraphBox, others: GraphBox[], spacing: number, bounds?: GraphBounds): XYPosition {
+  const cx = root.x + (root.width - note.width) / 2
+  const cy = root.y + (root.height - note.height) / 2
+  const angle = Math.atan2(note.y - cy, note.x - cx)
+  const radius = Math.max(spacing, Math.min(spacing * Math.SQRT2, Math.hypot(note.x - cx, note.y - cy)))
+  const ideal = { x: cx + radius * Math.cos(angle), y: cy + radius * Math.sin(angle) }
+  const gap = 42
+  const free = ({ x, y }: XYPosition) => (!bounds || (x >= bounds.left && y >= bounds.top
+    && x + note.width <= bounds.right && y + note.height <= bounds.bottom))
+    && !others.some(box => x < box.x + box.width + gap && x + note.width + gap > box.x
+      && y < box.y + box.height + gap && y + note.height + gap > box.y)
+  if (free(ideal)) return ideal
+
+  // Search around the preferred point, without rearranging existing siblings.
+  let best: XYPosition = note
+  let score = Infinity
+  for (let ring = 0; ring < 16; ring++) {
+    const r = spacing + ring * 32
+    if (r - radius > score) break
+    for (let i = 0; i < 72; i++) {
+      const a = angle + i * Math.PI / 36
+      const candidate = { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) }
+      const cost = Math.hypot(candidate.x - ideal.x, candidate.y - ideal.y)
+      if (cost < score && free(candidate)) {
+        score = cost
+        best = candidate
+      }
+    }
+  }
+  return { x: best.x, y: best.y }
+}
+
 export function clampGraphBox(box: GraphBox, bounds: GraphBounds): XYPosition {
   const axis = (value: number, start: number, end: number, size: number) =>
     end - start < size ? (start + end - size) / 2 : Math.max(start, Math.min(end - size, value))

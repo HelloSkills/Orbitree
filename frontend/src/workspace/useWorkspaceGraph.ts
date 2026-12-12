@@ -4,7 +4,7 @@ import { useVueFlow, type Edge, type Node, type ViewportTransform, type XYPositi
 import { gsap } from 'gsap'
 import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
 import { createDragPhysics } from './graphDragPhysics'
-import { nodeBox, type GraphBounds } from './graphCollision'
+import { linkedNotePosition, nodeBox, type GraphBounds } from './graphCollision'
 import { hasMagneticContact } from './graphMagneticField'
 import { frameGather, gatherEase, gatherMix, mixGatherCamera, type GatherNode } from './graphGather'
 
@@ -163,6 +163,50 @@ export function useWorkspaceGraph(
     if (additions.length) edges.value = [...edges.value, ...additions]
   }
 
+  function attachToOpenTopic(note: Node, topic: Topic, attach: () => void) {
+    const root = nodeBox(flow.findNode(topic.id)!)
+    const start = nodeBox(note)
+    const occupied = nodes.value.filter(item => item.id !== note.id).map(item => nodeBox(flow.findNode(item.id) ?? item))
+    const target = linkedNotePosition(start, root, occupied, noteSpacing, movementBounds())
+    const distance = Math.hypot(target.x - start.x, target.y - start.y)
+    positions.set(note.id, { x: start.x, y: start.y })
+    preservePositionsOnNextRefresh()
+    attach()
+    // Keep this edge's spring at the chosen length until the branch is reopened.
+    const updated = visibleTopics.value.find(item => item.id === topic.id)
+    const edge = updated && branchEdges(updated).find(item => item.target === note.id)
+    if (edge) {
+      edge.data.restLength = Math.hypot(target.x - root.x, target.y - root.y)
+      edges.value = [...edges.value, edge]
+    }
+    if (distance < 1) return
+    const move = (position: XYPosition) => {
+      positions.set(note.id, position)
+      flow.updateNode(note.id, { position })
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      move(target)
+      savePositions()
+      return
+    }
+    transitioningTopics.add(topic.id)
+    setGraphDraggable(false)
+    const progress = { t: 0 }
+    linkTweens.set(note.id, gsap.to(progress, {
+      t: 1, duration: Math.min(.72, .32 + distance / 1400), ease: 'power2.out',
+      onUpdate: () => move({
+        x: start.x + (target.x - start.x) * progress.t,
+        y: start.y + (target.y - start.y) * progress.t,
+      }),
+      onComplete: () => {
+        linkTweens.delete(note.id)
+        transitioningTopics.delete(topic.id)
+        restoreGraphDraggingWhenIdle()
+        savePositions()
+      },
+    }))
+  }
+
   function animateNoteLink(noteId: string, topicId: string, onComplete: () => void) {
     const topic = visibleTopics.value.find(item => item.id === topicId)
     const node = flow.findNode(noteId)
@@ -170,6 +214,10 @@ export function useWorkspaceGraph(
     cancelGather()
     stopPhysics()
     linkTweens.get(noteId)?.kill()
+    if (expanded.has(topicId) && flow.findNode(topicId)) {
+      attachToOpenTopic(node, topic, onComplete)
+      return
+    }
     const start = { ...node.position }
     const target = rootCenterForNote(topic)
     const startOpacity = opacities.get(noteId) ?? 1
@@ -866,7 +914,7 @@ export function useWorkspaceGraph(
 
   function toggleTopic(id: string, options: BranchOptions = {}) {
     const topic = visibleTopics.value.find(item => item.id === id)
-    if (!topic || pendingBranchTopics.has(id)) return
+    if (!topic || pendingBranchTopics.has(id) || transitioningTopics.has(id)) return
     if (!topic.notes.length) {
       expanded.delete(id)
       return
