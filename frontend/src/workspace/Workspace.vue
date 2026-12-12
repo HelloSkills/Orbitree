@@ -24,7 +24,7 @@ import { useAppearance } from './useAppearance'
 import { useGraphBreathing } from './useGraphBreathing'
 import { useBlackHole } from './useBlackHole'
 import { prepareCleanupDecorations, prepareCleanupDust } from './cleanupDust'
-import { prepareGravityCollapse } from './gravityCollapse'
+import { prepareDeletion } from './gravityCollapse'
 import { useWormhole } from './useWormhole'
 import { clampGraphBox, graphEdgeInset, nodeBox } from './graphCollision'
 import { frameGather } from './graphGather'
@@ -39,6 +39,7 @@ const props = defineProps<{ userId?: number; userName?: string; initData?: strin
 const workspaceGrid = ref<HTMLDivElement | null>(null)
 const { visibleTopics, archivedTopics, visibleStandaloneNotes, archivedStandaloneNotes, archivedCount, archiveCompleted, forgetArchivedItems, restoreArchivedItems, storedLocally } = useWormhole(props.userId)
 const {
+  deletionAnimation, setDeletionAnimation,
   palette, background, error, chainAnimation, edgeSpeed, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed, breathing, breathingStrength,
   magneticField, infiniteCanvas, setInfiniteCanvas, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
   setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled,
@@ -1046,7 +1047,7 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
   let dust: ReturnType<typeof prepareCleanupDust>
   let decorations: ReturnType<typeof prepareCleanupDecorations> | undefined
   let dustPlayback: Promise<void> | undefined
-  let collapse: ReturnType<typeof prepareGravityCollapse> | undefined
+  let deletion: ReturnType<typeof prepareDeletion> | undefined
   try {
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (mode !== 'archive' && !reduceMotion) {
@@ -1066,12 +1067,11 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
           const element = elements.get(id)
           return element ? [{ id, element }] : []
         })
-        // The dust sprite contains the card itself, not its action buttons or
-        // hover glow. Fade those first and hold them hidden during the hand-off.
         if (mode !== 'archive') {
           const roots = new Set([...targets.map(topic => topic.id), ...standaloneTargets.map(note => note.id)])
-          collapse = prepareGravityCollapse(dustTargets.filter(target => roots.has(target.id)), graph)
-          dustPlayback = collapse.play()
+          deletion = prepareDeletion(dustTargets.filter(target => roots.has(target.id)), graph, deletionAnimation.value)
+          deletionEffects.add(deletion)
+          dustPlayback = deletion.play()
         } else {
           decorations = prepareCleanupDecorations(dustTargets)
           dust = prepareCleanupDust(dustTargets, graph)
@@ -1107,7 +1107,8 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
     // Let Vue Flow remove archived/deleted nodes before restoring their styles.
     await nextTick()
     dust?.dispose()
-    collapse?.dispose()
+    deletion?.dispose()
+    if (deletion) deletionEffects.delete(deletion)
     decorations?.dispose()
     cleanupDissolvingIds.value = new Set()
     cleanupRunning.value = false
@@ -1515,7 +1516,7 @@ async function collapseGroupsBeforeDelete(groups: DemoTopic[]) {
   await nextTick()
 }
 
-const deletionEffects = new Set<ReturnType<typeof prepareGravityCollapse>>()
+const deletionEffects = new Set<ReturnType<typeof prepareDeletion>>()
 onBeforeUnmount(() => deletionEffects.forEach(effect => effect.dispose()))
 
 async function animateDelete(entry: DeletedEntry) {
@@ -1528,7 +1529,7 @@ async function animateDelete(entry: DeletedEntry) {
   pendingNotePointer = undefined
   pendingTopicPointer = undefined
   const id = entry.kind === 'topic' ? entry.topic.id : entry.note.id
-  let effect: ReturnType<typeof prepareGravityCollapse> | undefined
+  let effect: ReturnType<typeof prepareDeletion> | undefined
   let fadingLink = false
   try {
     if (isMobileWorkspace()) mobilePanel.value = 'graph'
@@ -1542,16 +1543,17 @@ async function animateDelete(entry: DeletedEntry) {
         await new Promise(resolve => window.setTimeout(resolve, 480))
       }
       await nextTick()
-      const source = orbitCardElement(id) ?? graphCardElement(id)?.closest<HTMLElement>('[data-cleanup-node-id]')
+      const source = graphCardElement(id)?.closest<HTMLElement>('[data-cleanup-node-id]') ?? orbitCardElement(id)
       if (source && graphElement.value) {
-        effect = prepareGravityCollapse([{ id, element: source }], graphElement.value)
+        effect = prepareDeletion([{ id, element: source }], graphElement.value, deletionAnimation.value)
         deletionEffects.add(effect)
       }
     }
-    // Keep the original in its layout context until the entire subtree shrinks.
+    // Keep the original in its layout context until the effect finishes.
     await effect?.play()
     preservePositionsOnNextRefresh()
     applyDelete(entry)
+    if (orbitFlyingTopicId.value === id) orbitFlyingTopicId.value = null
     undoStack.push(entry)
     if (undoStack.length > 100) undoStack.shift()
     redoStack.length = 0
@@ -2068,6 +2070,7 @@ function toggleDesktop(panel: 'tree') {
         :chain-animation="chainAnimation" @chain-animation="setChainAnimation"
         :edge-speed="edgeSpeed" @edge-speed="setEdgeSpeed" :edge-animation-duration="edgeAnimationDuration"
         :link-animation="linkAnimation" @link-animation="setLinkAnimation"
+        :deletion-animation="deletionAnimation" @deletion-animation="setDeletionAnimation"
         :link-speed="linkSpeed" @link-speed="setLinkSpeed" :color-key="palette"
         :infinite-canvas="infiniteCanvas" @infinite-canvas="setInfiniteCanvas"
         :breathing="breathing" @breathing="setBreathing"

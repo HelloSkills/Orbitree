@@ -2,6 +2,7 @@ import { onMounted, ref } from 'vue'
 import { setAppTooltipsEnabled } from './appTooltip'
 import { themeScheme, type ThemeScheme } from './ThemeScheme'
 import { linkAnimations, type LinkAnimationKind } from './linkAnimation'
+import { deletionAnimations, type DeletionKind } from './gravityCollapse'
 
 export const backgrounds = [
   { id: 'space', label: 'Космос' },
@@ -35,6 +36,7 @@ export function useAppearance() {
   const edgeSpeed = ref(defaultEdgeSpeed)
   const linkAnimation = ref<LinkAnimationKind>('helix')
   const linkSpeed = ref(defaultLinkSpeed)
+  const deletionAnimation = ref<DeletionKind>('collapse')
   const breathing = ref(true)
   const breathingStrength = ref(defaultBreathingStrength)
   const magneticField = ref(true)
@@ -52,6 +54,7 @@ export function useAppearance() {
         palette: palette.value, background: background.value,
         chainAnimation: chainAnimation.value, edgeSpeed: edgeSpeed.value,
         linkAnimation: linkAnimation.value, linkSpeed: linkSpeed.value,
+        deletionAnimation: deletionAnimation.value,
         breathing: breathing.value, breathingStrength: breathingStrength.value, magneticField: magneticField.value,
         infiniteCanvas: infiniteCanvas.value,
         orbitEnabled: orbitEnabled.value,
@@ -96,6 +99,12 @@ export function useAppearance() {
   function setLinkSpeed(value: number) {
     error.value = ''
     linkSpeed.value = normalizeSpeed(value, defaultLinkSpeed)
+    save()
+  }
+
+  function setDeletionAnimation(value: DeletionKind) {
+    error.value = ''
+    deletionAnimation.value = value
     save()
   }
 
@@ -151,6 +160,7 @@ export function useAppearance() {
       const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Partial<{
         palette: AppearancePalette; background: Background; chainAnimation: ChainAnimation
         animatedEdges: boolean; edgeSpeed: number; linkAnimation: LinkAnimationKind; linkSpeed: number
+        deletionAnimation: DeletionKind
         breathing: boolean; breathingStrength: number; magneticField: boolean; infiniteCanvas: boolean; orbitEnabled: boolean; orbitLeft: boolean; orbitRight: boolean; tooltipsEnabled: boolean
       }>
       const savedPalette = palettes.find(item => item.id === saved.palette)
@@ -163,6 +173,8 @@ export function useAppearance() {
       if (typeof saved.edgeSpeed === 'number') edgeSpeed.value = normalizeSpeed(saved.edgeSpeed, defaultEdgeSpeed)
       const savedLink = linkAnimations.find(item => item.id === saved.linkAnimation)
       if (savedLink) linkAnimation.value = savedLink.id
+      const savedDeletion = deletionAnimations.find(item => item.id === saved.deletionAnimation)
+      if (savedDeletion) deletionAnimation.value = savedDeletion.id
       if (typeof saved.linkSpeed === 'number') linkSpeed.value = normalizeSpeed(saved.linkSpeed, defaultLinkSpeed)
       if (typeof saved.breathing === 'boolean') breathing.value = saved.breathing
       if (typeof saved.magneticField === 'boolean') magneticField.value = saved.magneticField
@@ -182,6 +194,7 @@ export function useAppearance() {
   })
 
   return {
+    deletionAnimation, setDeletionAnimation,
     palette, background, error, chainAnimation, edgeSpeed, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed, breathing, breathingStrength,
     magneticField, infiniteCanvas, setInfiniteCanvas, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
     setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled,

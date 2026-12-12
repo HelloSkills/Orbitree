@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import LinkAnimation from './LinkAnimation.vue'
+import DeletionPreview from './DeletionPreview.vue'
+import { deletionAnimations, type DeletionKind } from './gravityCollapse'
 import NoteHint from './NoteHint.vue'
 import { linkAnimations, type LinkAnimationKind } from './linkAnimation'
 import { standardEdgeStrokes } from './standardEdgeStrokes'
@@ -29,6 +31,7 @@ defineProps<{
   edgeSpeed: number
   edgeAnimationDuration: number
   linkAnimation: LinkAnimationKind
+  deletionAnimation: DeletionKind
   linkSpeed: number
   colorKey: string
   error: string
@@ -46,6 +49,7 @@ const emit = defineEmits<{
   chainAnimation: [ChainAnimation]
   edgeSpeed: [number]
   linkAnimation: [LinkAnimationKind]
+  deletionAnimation: [DeletionKind]
   linkSpeed: [number]
 }>()
 
@@ -306,6 +310,16 @@ onUnmounted(() => {
                         </button>
                       </div>
                     </section>
+                    <section>
+                      <h3>Анимация удаления</h3>
+                      <div class="chain-animation-options deletion-options" role="group" aria-label="Анимация удаления групп и заметок">
+                        <button v-for="item in deletionAnimations" :key="item.id" type="button"
+                          :aria-pressed="deletionAnimation === item.id" @click="emit('deletionAnimation', item.id)">
+                          <span>{{ item.label }}</span>
+                          <DeletionPreview :kind="item.id" :active="open && activeTab === index && !swipe" :color-key="colorKey" />
+                        </button>
+                      </div>
+                    </section>
                   </div>
                   <div v-else-if="tab.id === 'features'" class="appearance-features">
                     <div>
@@ -473,6 +487,7 @@ onUnmounted(() => {
   padding-block-end: var(--app-safe-bottom, 0px);
   overflow: hidden auto;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   background: var(--surface);
 }
 
@@ -700,6 +715,20 @@ onUnmounted(() => {
 
 .link-animation-options button {
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.appearance-physics .deletion-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.appearance-physics .deletion-options button {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: space-between;
+  padding: 9px 3px 3px;
+  gap: 0;
+  text-align: center;
   overflow-wrap: anywhere;
 }
 
