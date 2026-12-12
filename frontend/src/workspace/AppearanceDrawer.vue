@@ -79,6 +79,11 @@ function orbitSideStyle(enabled: boolean, progress: number | undefined) {
   const amount = Math.max(0, Math.min(1, progress ?? (enabled ? 1 : 0)))
   return { '--orbit-progress': amount.toFixed(3), '--orbit-fill': `${(amount * 100).toFixed(2)}%` }
 }
+function orbitPreviewStyle(leftEnabled: boolean, leftProgress: number | undefined, rightEnabled: boolean, rightProgress: number | undefined) {
+  const left = Math.max(0, Math.min(1, leftProgress ?? (leftEnabled ? 1 : 0)))
+  const right = Math.max(0, Math.min(1, rightProgress ?? (rightEnabled ? 1 : 0)))
+  return { '--left-orbit-progress': left.toFixed(3), '--right-orbit-progress': right.toFixed(3) }
+}
 
 async function focusActiveTab() {
   await nextTick()
@@ -358,16 +363,31 @@ onUnmounted(() => {
                       </NoteHint>
                       <Transition name="dropdownOpacity">
                         <div v-if="orbitEnabled" class="orbit-side-options">
-                          <button type="button" class="orbit-side-button" :style="orbitSideStyle(orbitLeft, orbitLeftProgress)" :aria-pressed="orbitLeft"
-                            :disabled="orbitBusy || (orbitLeft && !orbitRight)" @click="emit('orbitSide', 'left', !orbitLeft)">
-                            <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="3" fill="currentColor" stroke="none"/><ellipse cx="16" cy="16" rx="13" ry="6" transform="rotate(-28 16 16)"/></svg>
-                            <span>Левая орбита</span>
-                          </button>
-                          <button type="button" class="orbit-side-button" :style="orbitSideStyle(orbitRight, orbitRightProgress)" :aria-pressed="orbitRight"
-                            :disabled="orbitBusy || (orbitRight && !orbitLeft)" @click="emit('orbitSide', 'right', !orbitRight)">
-                            <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="3" fill="currentColor" stroke="none"/><ellipse cx="16" cy="16" rx="13" ry="6" transform="rotate(28 16 16)"/></svg>
-                            <span>Правая орбита</span>
-                          </button>
+                          <div class="orbit-side-preview" :style="orbitPreviewStyle(orbitLeft, orbitLeftProgress, orbitRight, orbitRightProgress)"
+                            role="img" aria-label="Дуги левой и правой орбиты с точками закрепления по краям холста">
+                            <svg viewBox="0 0 600 200" preserveAspectRatio="none" aria-hidden="true">
+                              <path class="orbit-preview-path orbit-preview-left" d="M50 20 C76 64 76 136 50 180" />
+                              <path class="orbit-preview-path orbit-preview-right" d="M550 20 C524 64 524 136 550 180" />
+                              <g class="orbit-preview-anchors orbit-preview-left">
+                                <circle cx="57" cy="34" r="6.5"/><circle cx="66" cy="66" r="6.5"/><circle cx="69.5" cy="100" r="6.5"/><circle cx="66" cy="134" r="6.5"/><circle cx="57" cy="166" r="6.5"/>
+                              </g>
+                              <g class="orbit-preview-anchors orbit-preview-right">
+                                <circle cx="543" cy="34" r="6.5"/><circle cx="534" cy="66" r="6.5"/><circle cx="530.5" cy="100" r="6.5"/><circle cx="534" cy="134" r="6.5"/><circle cx="543" cy="166" r="6.5"/>
+                              </g>
+                              <circle class="orbit-preview-group" cx="300" cy="100" r="34" />
+                              <text class="orbit-preview-label" x="300" y="104" text-anchor="middle">Группа</text>
+                            </svg>
+                          </div>
+                          <div class="orbit-side-buttons">
+                            <button type="button" class="orbit-side-button" :style="orbitSideStyle(orbitLeft, orbitLeftProgress)" :aria-pressed="orbitLeft"
+                              :disabled="orbitBusy || (orbitLeft && !orbitRight)" @click="emit('orbitSide', 'left', !orbitLeft)">
+                              <span>Левая орбита</span>
+                            </button>
+                            <button type="button" class="orbit-side-button" :style="orbitSideStyle(orbitRight, orbitRightProgress)" :aria-pressed="orbitRight"
+                              :disabled="orbitBusy || (orbitRight && !orbitLeft)" @click="emit('orbitSide', 'right', !orbitRight)">
+                              <span>Правая орбита</span>
+                            </button>
+                          </div>
                         </div>
                       </Transition>
                     </div>
@@ -775,9 +795,19 @@ onUnmounted(() => {
 }
 
 .feature-hint { display: flex; width: 100%; justify-self: stretch; }
-.orbit-side-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 14px 0 4px; }
-.orbit-side-button { --orbit-fill: 0%; display: flex; min-width: 0; min-height: 64px; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px; border: 2px solid color-mix(in srgb, var(--accent) var(--orbit-fill), var(--border)); border-radius: 16px; background: color-mix(in srgb, var(--active) var(--orbit-fill), var(--surface)); color: color-mix(in srgb, var(--text) var(--orbit-fill), var(--muted)); font-size: 12px; line-height: 16px; }
-.orbit-side-button svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.orbit-side-options { display: flex; flex-direction: column; gap: 10px; padding: 14px 0 4px; }
+.orbit-side-preview { width: 100%; aspect-ratio: 2.8 / 1; min-height: 132px; max-height: 210px; overflow: hidden; border: 2px solid var(--border); border-radius: 16px; background: color-mix(in srgb, var(--canvas) 82%, var(--surface)); }
+.orbit-side-preview svg { display: block; width: 100%; height: 100%; }
+.orbit-preview-path { fill: none; stroke: var(--accent); stroke-width: 1.4; transition: none; }
+.orbit-preview-left { opacity: calc(var(--left-orbit-progress) * .62); }
+.orbit-preview-right { opacity: calc(var(--right-orbit-progress) * .62); }
+.orbit-preview-anchors { fill: var(--canvas); stroke: var(--accent); stroke-width: 1.2; }
+.orbit-preview-anchors.orbit-preview-left { opacity: calc(var(--left-orbit-progress) * .68); }
+.orbit-preview-anchors.orbit-preview-right { opacity: calc(var(--right-orbit-progress) * .68); }
+.orbit-preview-group { fill: color-mix(in srgb, var(--topic) 78%, var(--surface)); stroke: var(--topic-open-border); stroke-width: 2; }
+.orbit-preview-label { fill: var(--text); font-family: inherit; font-size: 14px; }
+.orbit-side-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.orbit-side-button { --orbit-fill: 0%; display: flex; min-width: 0; min-height: 46px; align-items: center; justify-content: center; padding: 8px; border: 2px solid color-mix(in srgb, var(--accent) var(--orbit-fill), var(--border)); border-radius: 999px; background: color-mix(in srgb, var(--active) var(--orbit-fill), var(--surface)); color: color-mix(in srgb, var(--text) var(--orbit-fill), var(--muted)); font-size: 13px; line-height: 16px; }
 .orbit-side-button:disabled { cursor: default; }
 @media (hover: hover) { .orbit-side-button:not(:disabled):hover { filter: brightness(1.08); } }
 .feature-hint .appearance-toggle { width: 100%; }
