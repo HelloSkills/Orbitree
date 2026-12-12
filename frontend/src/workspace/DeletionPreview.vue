@@ -37,9 +37,15 @@ watch(() => [props.active, props.colorKey, visible.value, reduced.value], (_, __
     effect = prepareDeletion([{ id: props.kind, element: sample.value }], host.value, props.kind)
     await effect.play()
     if (stopped) return
+    // Hide the preview before resetting the deletion transform on the ball.
+    reveal = host.value.animate(
+      [{ opacity: 0 }, { opacity: 1 }],
+      { duration: 680, easing: 'ease-in-out', fill: 'backwards' },
+    )
     effect.dispose()
-    reveal = sample.value.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 })
-    timer = window.setTimeout(replay, 1150)
+    reveal.onfinish = () => {
+      if (!stopped) timer = window.setTimeout(replay, 900)
+    }
   }
   timer = window.setTimeout(replay, 600)
   onCleanup(() => {
@@ -64,14 +70,15 @@ watch(() => [props.active, props.colorKey, visible.value, reduced.value], (_, __
   display: grid;
   position: relative;
   place-items: center;
+  will-change: opacity;
   width: 100%;
-  height: 62px;
   overflow: hidden;
   pointer-events: none;
 }
 .deletion-sample {
-  width: 26px;
-  height: 26px;
+  will-change: transform;
+  width: 18px;
+  height: 18px;
   box-sizing: border-box;
   border: 2px solid var(--accent);
   border-radius: 50%;

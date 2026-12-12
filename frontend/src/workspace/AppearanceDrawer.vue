@@ -732,7 +732,8 @@ onUnmounted(() => {
   }
 }
 
-.link-animation-options button {
+.link-animation-options button,
+.deletion-options button {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -740,22 +741,15 @@ onUnmounted(() => {
 .appearance-physics .deletion-options {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.appearance-physics .deletion-options button {
-  min-width: 0;
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: center;
-  align-content: space-between;
-  padding: 9px 3px 3px;
-  gap: 0;
-  text-align: center;
-  overflow-wrap: anywhere;
+.link-animation-miniature,
+.deletion-preview {
+  height: 28px;
 }
 
 .link-animation-miniature {
   display: block;
   width: 100%;
   min-width: 0;
-  height: 28px;
   overflow: hidden;
   border-radius: 999px;
 }
