@@ -10,6 +10,7 @@ import CanvasEdges from './CanvasEdges.vue'
 import GraphBackground from './GraphBackground.vue'
 import AutoGrowTextarea from './AutoGrowTextarea.vue'
 import NoteLinks from './NoteLinks.vue'
+import NoteSubtasks from './NoteSubtasks.vue'
 import LinkAnimation from './LinkAnimation.vue'
 import BlackHole from './BlackHole.vue'
 import OrbitDock from './OrbitDocks.vue'
@@ -2467,6 +2468,7 @@ function toggleDesktop(panel: 'tree') {
             <div v-else class="detail-title">{{ activeNote.title }}</div>
             <AutoGrowTextarea v-if="!wormholeOpen" v-model="activeNote.text" :note-id="activeNote.id" class="detail-text detail-editor" placeholder="Текст заметки" aria-label="Текст заметки" />
             <div v-else class="detail-text">{{ activeNote.text }}</div>
+            <NoteSubtasks :key="activeNote.id" v-model="activeNote.subtasks" :readonly="wormholeOpen" />
             <NoteLinks :key="`links-${activeNote.id}`" v-model="activeNote.links" :readonly="wormholeOpen" :tooltips-enabled="tooltipsEnabled"
               :active="isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible" />
           </template>
