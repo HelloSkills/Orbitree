@@ -1616,8 +1616,16 @@ function removeNote(note: DemoNote) {
   void animateDelete(entry)
 }
 
+let pressedUnlinkNoteId = ''
+function confirmUnlink(noteId: string, event: MouseEvent) {
+  const armed = pressedUnlinkNoteId === noteId
+  pressedUnlinkNoteId = ''
+  const parent = parentByNote.value.get(noteId)
+  if (parent && (event.detail === 0 || armed)) void unlinkNote(parent.id, noteId)
+}
+
 async function unlinkNote(topicId: string, noteId: string) {
-  if (wormholeOpen.value) return
+  if (wormholeOpen.value || branchAnimating.value || unlinkingNoteIds.value.has(noteId)) return
   const topic = topics.find(item => item.id === topicId)
   const index = topic?.notes.findIndex(note => note.id === noteId) ?? -1
   if (!topic || index < 0) return
@@ -1627,8 +1635,12 @@ async function unlinkNote(topicId: string, noteId: string) {
   await new Promise(resolve => setTimeout(resolve, 480))
   preservePositionsOnNextRefresh()
   edges.value = edges.value.filter(edge => edge.source !== topicId || edge.target !== noteId)
-  topic.notes.splice(index, 1)
-  standaloneNotes.push(note)
+  const currentIndex = topic.notes.findIndex(item => item.id === noteId)
+  if (currentIndex >= 0) {
+    topic.notes.splice(currentIndex, 1)
+    if (!standaloneNotes.some(item => item.id === noteId)
+      && !topics.some(item => item.notes.some(child => child.id === noteId))) standaloneNotes.push(note)
+  }
   await nextTick()
   setNewNotePosition(noteId, position)
   const nextUnlinking = new Set(unlinkingNoteIds.value)
@@ -2324,8 +2336,9 @@ function toggleDesktop(panel: 'tree') {
               </button>
               <button v-if="!wormholeOpen && parentByNote.has(data.id)" type="button"
                 class="note-link-action note-unlink-action nodrag nopan" :aria-label="`Отсоединить заметку ${data.title} от группы`"
-                v-app-tooltip="'Отсоединить от группы'" @pointerdown.stop.prevent @mousedown.stop.prevent
-                @click.stop.prevent="unlinkNote(parentByNote.get(data.id)!.id, data.id)">
+                v-app-tooltip="'Отсоединить от группы'" @pointerdown.stop.prevent="pressedUnlinkNoteId = data.id" @mousedown.stop.prevent
+                @pointercancel="pressedUnlinkNoteId = ''"
+                @click.stop.prevent="confirmUnlink(data.id, $event)">
                 <SmoothRing :diameter="26" />
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.72M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.72-1.72" /><path d="m5 5 14 14" /></svg>
               </button>

@@ -400,7 +400,9 @@ export function useWorkspaceGraph(
         data: topic?.id === node.id ? topic : topic?.notes.find(note => note.id === node.id) ?? node.data,
       }
     })
-    const nextEdges = edges.value.filter(edge => visible.has(edge.source) && validIds.has(edge.target))
+    const nextEdges = edges.value.filter(edge => expanded.has(edge.source)
+      && current.some(topic => topic.id === edge.source && topic.notes.some(note => note.id === edge.target))
+      && validIds.has(edge.target))
     const existing = new Set(nextNodes.map(node => node.id))
     for (const topic of current) {
       if (!existing.has(topic.id)) { addTopic(topic, nextNodes, nextEdges); continue }
