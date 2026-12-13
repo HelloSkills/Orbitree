@@ -198,6 +198,13 @@ const unlinkingNoteIds = ref(new Set<string>())
 const fadingEdgeNoteIds = computed(() => new Set([...unlinkingNoteIds.value, ...cleanupDissolvingIds.value]))
 const mergingTargetId = ref('')
 const mergingGroupTitle = ref('')
+const mergingMorphSize = ref({ width: 166, height: 60 })
+const mergingMorphRingRect = computed(() => {
+  const { width, height } = mergingMorphSize.value
+  const radiusX = 57 * width / 116
+  const radiusY = 57 * height / 116
+  return { x: width / 2 - radiusX, y: height / 2 - radiusY, width: radiusX * 2, height: radiusY * 2 }
+})
 const draftInput = ref<HTMLInputElement>()
 const draftForm = ref<HTMLFormElement>()
 let draftViewportWidth = 0
@@ -953,11 +960,19 @@ function handleGraphPointerUp(event: PointerEvent) {
       const other = visibleStandaloneNotes.value.find(note => note.id === target.id)
       if (!other || source.id === other.id) return
       const groupTitle = nextGroupTitle(visibleTopics.value)
+      const targetNode = flow.findNode(other.id)
+      mergingMorphSize.value = {
+        width: targetNode?.dimensions.width || 166,
+        height: targetNode?.dimensions.height || 60,
+      }
       mergingGroupTitle.value = groupTitle
       mergingTargetId.value = other.id
-      const targetPosition = flow.findNode(other.id)?.position
+      const targetPosition = targetNode?.position
       if (targetPosition) makeMergeSpace(
-        { x: targetPosition.x + 25, y: targetPosition.y - 28 },
+        {
+          x: targetPosition.x + (mergingMorphSize.value.width - 116) / 2,
+          y: targetPosition.y + (mergingMorphSize.value.height - 116) / 2,
+        },
         new Set([source.id, other.id]),
         { width: 116, height: 116 },
       )
@@ -1298,6 +1313,18 @@ function nodeMotionStyle(id: string) {
   return {
     transform: `translate3d(${point.x}px, ${point.y}px, 0) scaleX(${scale * (1 + stretch)}) scaleY(${scale * (1 - stretch * 0.55)})`,
     opacity: 1 - Math.max(0, (absorption - 0.58) / 0.42),
+  }
+}
+
+function mergingMorphStyle(id: string) {
+  if (mergingTargetId.value !== id) return
+  const { width, height } = mergingMorphSize.value
+  const scaleX = 116 / width
+  const scaleY = 116 / height
+  return {
+    '--merge-scale-x': String(scaleX), '--merge-scale-y': String(scaleY),
+    '--merge-inverse-scale-x': String(1 / scaleX), '--merge-inverse-scale-y': String(1 / scaleY),
+    '--merge-ring-radius-x': `${57 / scaleX}px`, '--merge-ring-radius-y': `${57 / scaleY}px`,
   }
 }
 
@@ -2334,9 +2361,12 @@ function toggleDesktop(panel: 'tree') {
           </template>
           <template #node-note="{ data }">
             <Handle type="target" :position="Position.Left" class="graph-handle" />
-            <div class="note-node-shell" :class="{ 'link-source-active': noteLinkDrag?.noteId === data.id, 'link-drop-target': noteLinkDrag?.targetId === data.id, 'merging-into-topic': mergingTargetId === data.id, 'cleanup-dissolving': cleanupDissolvingIds.has(data.id), 'archive-restoring': restoringArchivedIds.has(data.id) }" :data-merge-title="`${mergingGroupTitle}\n2 заметки`" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
+            <div class="note-node-shell" :class="{ 'link-source-active': noteLinkDrag?.noteId === data.id, 'link-drop-target': noteLinkDrag?.targetId === data.id, 'merging-into-topic': mergingTargetId === data.id, 'cleanup-dissolving': cleanupDissolvingIds.has(data.id), 'archive-restoring': restoringArchivedIds.has(data.id) }" :data-merge-title="`${mergingGroupTitle}\n2 заметки`" :data-cleanup-node-id="data.id" :style="[nodeMotionStyle(data.id), mergingMorphStyle(data.id)]">
               <button class="note-node" :class="{ attachment: data.image, selected: activeNote?.id === data.id, completed: noteIsComplete(data.id) }"
                 :aria-pressed="activeNote?.id === data.id" @click="handleNoteClick(data, $event)" @dblclick.stop.prevent>
+                <svg v-if="mergingTargetId === data.id" class="merge-morph-ring" :viewBox="`0 0 ${mergingMorphSize.width} ${mergingMorphSize.height}`" preserveAspectRatio="none" aria-hidden="true">
+                  <rect :x="mergingMorphRingRect.x" :y="mergingMorphRingRect.y" :width="mergingMorphRingRect.width" :height="mergingMorphRingRect.height" rx="29" ry="29" vector-effect="non-scaling-stroke" />
+                </svg>
                 <span class="node-sheen" aria-hidden="true"></span>
                 <span class="note-text">
                   <span v-if="data.image && !noteIsComplete(data.id)" class="note-symbol">▧</span>

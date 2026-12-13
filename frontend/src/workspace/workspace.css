@@ -468,15 +468,29 @@
 .note-node-shell.link-drop-target > .note-node { border-color: var(--success); box-shadow: 0 0 18px color-mix(in srgb, var(--success) 30%, transparent); }
 .note-node-shell.merging-into-topic { pointer-events: none; }
 .note-node-shell.merging-into-topic > .note-node {
+  --merge-radius-start: 30px;
+  --merge-ring-radius-start: 29px;
+  --merge-ring-start: var(--node-border, var(--border));
+  border-color: transparent !important;
+  transform-origin: center;
+  will-change: transform;
   animation: note-to-topic 840ms ease-in-out both;
 }
+.note-node-shell.merging-into-topic > .note-node.attachment { --merge-radius-start: 13px; --merge-ring-radius-start: 12px; --merge-ring-start: var(--attachment-border, var(--node-border, var(--border))); }
+.note-node-shell.merging-into-topic > .note-node.selected { --merge-ring-start: var(--selection-border, var(--accent)); }
+.note-node-shell.merging-into-topic > .note-node.completed { --merge-ring-start: var(--success); }
+.merge-morph-ring { position: absolute; z-index: 1; inset: -2px; display: block; width: calc(100% + 4px); height: calc(100% + 4px); overflow: visible; pointer-events: none; }
+.merge-morph-ring rect { fill: none; stroke: var(--merge-ring-start, var(--node-border, var(--border))); stroke-width: 2px; vector-effect: non-scaling-stroke; shape-rendering: geometricPrecision; }
+.note-node-shell.merging-into-topic .merge-morph-ring rect { animation: merge-ring-morph 840ms ease-in-out both; }
 .note-node-shell.merging-into-topic > button:not(.note-node),
 .note-node-shell.merging-into-topic .node-tooltip { visibility: hidden; }
 .note-node-shell.merging-into-topic .note-text { animation: merge-title-out 840ms both; }
 .merge-topic-content {
   position: absolute; inset: 0; box-sizing: border-box; padding: 12px;
   display: flex; align-items: center; justify-content: center; text-align: center;
-  color: var(--text); pointer-events: none; animation: merge-title-in 840ms both;
+  color: var(--text); pointer-events: none; transform-origin: center;
+  will-change: transform, opacity;
+  animation: merge-title-in 840ms both, merge-title-counter-scale 840ms ease-in-out both;
 }
 .merge-topic-content .topic-text {
   position: absolute; left: 50%; top: 50%; width: 88px; padding: 0 3px;
@@ -485,14 +499,23 @@
 }
 .merge-topic-content .topic-text small { font-size: 11.6667px; line-height: 16px; }
 @keyframes note-to-topic {
-  0%, 35% { width: 166px; height: 60px; transform: translate(0, 0); border-radius: 30px; }
-  65%, 100% { width: 116px; height: 116px; transform: translate(25px, -28px); border-radius: 50%; background: var(--topic); border-color: var(--accent); }
+  0% { transform: scale(1, 1); border-radius: var(--merge-radius-start, 30px); }
+  100% { transform: scale(var(--merge-scale-x, .69879518), var(--merge-scale-y, 1.93333333)); border-radius: 50%; background: var(--topic); }
 }
-@keyframes merge-title-out { 0%, 40% { opacity: 1; } 55%, 100% { opacity: 0; } }
-@keyframes merge-title-in { 0%, 65% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes merge-ring-morph {
+  0% { rx: var(--merge-ring-radius-start, 29px); ry: var(--merge-ring-radius-start, 29px); stroke: var(--merge-ring-start, var(--node-border, var(--border))); }
+  100% { rx: var(--merge-ring-radius-x, 82px); ry: var(--merge-ring-radius-y, 29px); stroke: var(--accent); }
+}
+@keyframes merge-title-out { 0%, 24% { opacity: 1; } 46%, 100% { opacity: 0; } }
+@keyframes merge-title-in { 0%, 40% { opacity: 0; } 68%, 100% { opacity: 1; } }
+@keyframes merge-title-counter-scale {
+  0% { transform: scale(1, 1); }
+  100% { transform: scale(var(--merge-inverse-scale-x, 1.43003413), var(--merge-inverse-scale-y, .51724138)); }
+}
 @media (prefers-reduced-motion: reduce) {
   .note-node-shell.merging-into-topic > .note-node,
   .note-node-shell.merging-into-topic .note-text,
+  .note-node-shell.merging-into-topic .merge-morph-ring rect,
   .merge-topic-content { animation: none; }
 }
 .topic-node.linked-flash { border-color: var(--success); animation: topic-link-land 620ms ease-out both; }

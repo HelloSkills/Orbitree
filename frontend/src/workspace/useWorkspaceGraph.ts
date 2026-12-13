@@ -273,7 +273,11 @@ export function useWorkspaceGraph(
     setGraphDraggable(false)
     const start = { ...source.position }
     const destination = { ...target.position }
-    const groupPosition = { x: destination.x + 25, y: destination.y - 28 }
+    const targetBox = nodeBox(target)
+    const groupPosition = {
+      x: destination.x + (targetBox.width - 116) / 2,
+      y: destination.y + (targetBox.height - 116) / 2,
+    }
     const progress = { value: 0 }
     const update = () => {
       const t = gatherEase(Math.min(1, progress.value * 2))
