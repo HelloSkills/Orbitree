@@ -478,14 +478,15 @@
   will-change: transform;
   animation: note-to-topic 840ms ease-in-out both;
 }
-.note-node-shell.merging-into-topic > .note-node.attachment { --merge-radius-start: 13px; --merge-ring-radius-start: 12px; --merge-ring-start: var(--attachment-border, var(--node-border, var(--border))); }
+.note-node-shell.merging-into-topic > .note-node.attachment { --merge-radius-start: 30px; --merge-ring-radius-start: 29px; --merge-ring-start: var(--attachment-border, var(--node-border, var(--border))); }
 .note-node-shell.merging-into-topic > .note-node.selected { --merge-ring-start: var(--selection-border, var(--accent)); }
 .note-node-shell.merging-into-topic > .note-node.completed { --merge-ring-start: var(--success); }
 .merge-morph-ring { position: absolute; z-index: 1; inset: -2px; display: block; width: calc(100% + 4px); height: calc(100% + 4px); overflow: visible; pointer-events: none; }
 .merge-morph-ring rect { fill: none; stroke: var(--merge-ring-start, var(--node-border, var(--border))); stroke-width: 2px; vector-effect: non-scaling-stroke; shape-rendering: geometricPrecision; }
 .note-node-shell.merging-into-topic .merge-morph-ring rect { animation: merge-ring-morph 840ms ease-in-out both; }
 .note-node-shell.merging-into-topic > button:not(.note-node),
-.note-node-shell.merging-into-topic .node-tooltip { visibility: hidden; }
+.note-node-shell.merging-into-topic .node-tooltip,
+.note-node-shell.merging-into-topic .note-content-tooltip { visibility: hidden; }
 .note-node-shell.merging-into-topic .note-text { animation: merge-title-out 840ms both; }
 .merge-topic-content {
   position: absolute; inset: 0; box-sizing: border-box; padding: 12px;
@@ -584,7 +585,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   pointer-events: none; will-change: left, top, transform, opacity;
 }
 .workspace-graph .vue-flow__node.dragging .note-completion-action { pointer-events: none; }
-.note-node.attachment { background: var(--attachment); border-color: var(--attachment-border, color-mix(in srgb, var(--edge) 65%, var(--surface))); border-radius: 13px; }
+.note-node.attachment { background: var(--attachment); border-color: var(--attachment-border, color-mix(in srgb, var(--edge) 65%, var(--surface))); }
 .note-node { --node-hover-shadow: 0 0 0 3px var(--selection-glow, color-mix(in srgb, var(--accent) 20%, transparent)), 0 0 18px color-mix(in srgb, var(--accent) 22%, transparent); }
 .note-node.selected { border-color: var(--selection-border, var(--accent)); }
 .note-node.completed {
@@ -598,20 +599,28 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   color: var(--success); font-size: 10px; font-weight: 800; line-height: 1;
 }
 .note-node.completed { --node-hover-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 20%, transparent); }
-.note-text { display: grid; place-items: center; width: 100%; height: 38px; min-width: 0; line-height: 19px; transform: translateZ(0); transform-origin: center; backface-visibility: hidden; will-change: transform; }
-.note-text:has(> .note-symbol) { grid-template-columns: 14px minmax(0, 1fr) 14px; column-gap: 4px; }
-.note-text:has(> .note-symbol)::after { content: ''; width: 14px; }
+.note-text { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 38px; min-width: 0; line-height: 19px; transform: translateZ(0); transform-origin: center; backface-visibility: hidden; will-change: transform; }
+.note-node .note-symbol { display: grid; place-items: center; width: 14px; height: 14px; line-height: 1; }
+.note-node .note-symbol svg { display: block; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .node-label {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
-  min-width: 0; max-height: 38px; line-height: 19px; overflow: hidden; overflow-wrap: anywhere; text-align: center;
+  flex: 0 1 auto; min-width: 0; max-width: 100%; max-height: 38px; line-height: 19px; overflow: hidden; overflow-wrap: anywhere; text-align: center;
 }
+.note-text:has(> .note-symbol) .node-label { max-width: calc(100% - 20px); }
 .node-tooltip { display: none; position: absolute; z-index: 2; bottom: calc(100% + 7px); left: 50%; transform: translateX(-50%); width: 224px; max-width: 66vw; padding: 10px; border: 2px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 5px 20px #0007; pointer-events: none; }
+.note-content-tooltip { display: none; position: absolute; z-index: 3; top: calc(100% + 20px); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(260px, 70vw); padding: 8px 11px; border: 2px solid var(--border); border-radius: 9px; background: var(--surface); box-shadow: 0 5px 20px #0007; color: var(--text); font-size: 12px; line-height: 17px; text-align: start; pointer-events: none; }
+.note-content-tooltip > span { display: block; overflow-wrap: anywhere; }
 .node-tooltip strong, .node-tooltip span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .node-tooltip span { color: var(--muted); }
-@media (hover: hover) { .note-node:hover .node-tooltip { display: grid; gap: 5px; } }
+@media (hover: hover) {
+  .note-node:hover .node-tooltip { display: grid; gap: 5px; }
+  .note-node:hover .note-content-tooltip { display: block; }
+}
 @media (hover: none) {
   .note-node .node-tooltip { display: grid; opacity: 0; visibility: hidden; transition: opacity 120ms ease, visibility 0s linear; }
+  .note-node .note-content-tooltip { display: block; opacity: 0; visibility: hidden; transition: opacity 120ms ease, visibility 0s linear; }
   .note-node:active .node-tooltip { opacity: 1; visibility: visible; transition-delay: 450ms; }
+  .note-node:active .note-content-tooltip { opacity: 1; visibility: visible; transition-delay: 450ms; }
 }
 .workspace-graph.graph-is-dragging .note-node .node-tooltip,
 .workspace-graph .vue-flow__node.dragging .node-tooltip {

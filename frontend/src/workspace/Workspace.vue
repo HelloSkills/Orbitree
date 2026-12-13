@@ -338,7 +338,7 @@ function transferSnapshot(element: HTMLElement) {
     copy.style.pointerEvents = 'none'
     copy.style.visibility = 'visible'
   })
-  clone.querySelectorAll('.node-sheen, .node-tooltip, .node-delete-action, .topic-add-note, .orbit-action, .orbit-release').forEach(element => element.remove())
+  clone.querySelectorAll('.node-sheen, .node-tooltip, .note-content-tooltip, .node-delete-action, .topic-add-note, .orbit-action, .orbit-release').forEach(element => element.remove())
   Object.assign(clone.style, {
     position: 'absolute', left: '0', top: '0', margin: '0', visibility: 'visible', opacity: '1',
     width: element.offsetWidth + 'px', height: element.offsetHeight + 'px',
@@ -2426,7 +2426,10 @@ function toggleDesktop(panel: 'tree') {
                 </svg>
                 <span class="node-sheen" aria-hidden="true"></span>
                 <span class="note-text">
-                  <span v-if="data.image && !noteIsComplete(data.id)" class="note-symbol">▧</span>
+                  <span v-if="data.subtasks?.length" class="note-symbol note-list-symbol" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path d="m3 6 1.5 1.5L7 4m-4 8 1.5 1.5L7 10M4 18h2M11 6h10M11 12h10M11 18h10" /></svg>
+                  </span>
+                  <span v-else-if="data.image" class="note-symbol" aria-hidden="true">▧</span>
                   <span class="node-label">{{ data.title }}</span>
                 </span>
                 <span v-if="mergingTargetId === data.id" class="merge-topic-content" aria-hidden="true">
@@ -2436,6 +2439,10 @@ function toggleDesktop(panel: 'tree') {
                   </span>
                 </span>
                 <span class="node-tooltip" role="tooltip"><strong>{{ data.title }}</strong><span>{{ data.text }}</span></span>
+                <span v-if="data.image || data.subtasks?.length" class="note-content-tooltip" role="tooltip">
+                  <span v-if="data.subtasks?.length">Подзадачи · {{ data.subtasks.filter(item => item.done).length }} из {{ data.subtasks.length }}</span>
+                  <span v-if="data.image">Скриншот</span>
+                </span>
               </button>
               <button v-if="!wormholeOpen" type="button" class="note-completion-action nodrag nopan"
                 :aria-label="completed.has(data.id) ? 'Вернуть заметку в работу' : 'Завершить заметку'"
