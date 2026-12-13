@@ -201,7 +201,7 @@ onBeforeUnmount(cancel)
                   <svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.8" /><circle cx="5" cy="6" r="1.1" /><path d="m2.5 11 3.2-3 2.2 2 2-1.6 3.6 3.1" /></svg>
                 </span>
                 <span class="orbit-content-icon" :class="{ 'is-visible': items[index]!.subtaskCount }" aria-hidden="true">
-                  <svg viewBox="0 0 16 16"><path d="m1.5 4 1.2 1.2 2-2.2M7 4h7M1.5 9l1.2 1.2 2-2.2M7 9h7M1.5 14l1.2 1.2 2-2.2M7 14h7" /></svg>
+                  <svg viewBox="0 0 16 16"><path d="m1.5 4 1.2 1.2 2-2.2M7 4h7M1.5 8l1.2 1.2 2-2.2M7 8h7M1.5 12l1.2 1.2 2-2.2M7 12h7" /></svg>
                 </span>
                 <span class="orbit-card-title">{{ items[index]!.title }}</span>
                 <span v-if="items[index]!.subtaskCount" class="orbit-content-tooltip" role="tooltip">
@@ -244,7 +244,7 @@ onBeforeUnmount(cancel)
             <svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.8" /><circle cx="5" cy="6" r="1.1" /><path d="m2.5 11 3.2-3 2.2 2 2-1.6 3.6 3.1" /></svg>
           </span>
           <span class="orbit-content-icon" :class="{ 'is-visible': ghost.subtaskCount }" aria-hidden="true">
-            <svg viewBox="0 0 16 16"><path d="m1.5 4 1.2 1.2 2-2.2M7 4h7M1.5 9l1.2 1.2 2-2.2M7 9h7M1.5 14l1.2 1.2 2-2.2M7 14h7" /></svg>
+            <svg viewBox="0 0 16 16"><path d="m1.5 4 1.2 1.2 2-2.2M7 4h7M1.5 8l1.2 1.2 2-2.2M7 8h7M1.5 12l1.2 1.2 2-2.2M7 12h7" /></svg>
           </span>
           <span class="orbit-card-title">{{ ghost.title }}</span>
         </span>
@@ -288,9 +288,9 @@ onBeforeUnmount(cancel)
 .orbit-topic.orbit-chain-active { --ring-color: var(--accent); }
 .orbit-empty { position: relative; --ring-color: color-mix(in srgb, var(--accent) 35%, transparent); border-color: transparent !important; }
 .orbit-hover .orbit-empty { --ring-color: var(--accent); }
-.orbit-note-content { position: relative; display: flex; align-items: center; justify-content: center; gap: 0; width: 100%; min-width: 0; }
-.orbit-content-icon { display: grid; place-items: center; flex: none; width: 0; height: 14px; margin-right: 0; overflow: hidden; opacity: 0; transform: translateY(1px) scale(.72); transform-origin: center; transition: width 240ms ease, margin-right 240ms ease, opacity 180ms ease, transform 240ms cubic-bezier(.2,.7,.25,1); }
-.orbit-content-icon.is-visible { width: 14px; margin-right: 4px; opacity: 1; transform: translateY(1px) scale(1); }
+.orbit-note-content { position: relative; display: flex; flex: 0 0 32px; align-items: center; justify-content: center; gap: 0; width: 100%; min-width: 0; height: 32px; }
+.orbit-content-icon { display: grid; place-items: center; flex: none; width: 0; height: 14px; margin-right: 0; overflow: hidden; opacity: 0; transform: scale(.72); transform-origin: center; transition: width 240ms ease, margin-right 240ms ease, opacity 180ms ease, transform 240ms cubic-bezier(.2,.7,.25,1); }
+.orbit-content-icon.is-visible { width: 14px; margin-right: 4px; opacity: 1; transform: scale(1); }
 .orbit-content-icon svg { display: block; width: 14px; height: 14px; fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .orbit-card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; flex: 0 1 auto; width: auto; min-width: 0; max-width: 100%; max-height: 32px; overflow: hidden; overflow-wrap: anywhere; text-align: center; line-height: 16px; }
 .orbit-note-content.has-image .orbit-card-title,
