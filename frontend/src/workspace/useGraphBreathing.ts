@@ -27,8 +27,9 @@ function sweptBounds(box: BreathingBox, delta?: XYPosition) {
   }
 }
 
-function breathingScale(moving: BreathingBox[], fixed: BreathingBox[], deltas: XYPosition[]) {
-  if (!moving.length || moving.length + fixed.length < 2) return 1
+function breathingScales(moving: BreathingBox[], fixed: BreathingBox[], deltas: XYPosition[]) {
+  const scales = moving.map(() => 1)
+  if (!moving.length || moving.length + fixed.length < 2) return scales
   const bounds = moving.map((box, index) => sweptBounds(box, deltas[index]))
   for (const box of fixed) bounds.push(sweptBounds(box))
   bounds.sort((a, b) => a.left - b.left)
@@ -47,29 +48,60 @@ function breathingScale(moving: BreathingBox[], fixed: BreathingBox[], deltas: X
       candidates.push([a, b])
     }
   }
-  if (!candidates.length) return 1
+  if (!candidates.length) return scales
 
-  const collidesAt = (scale: number) => candidates.some(([a, b]) => overlaps(
-    a.box, b.box,
-    a.box.x + a.dx * scale, a.box.y + a.dy * scale,
-    b.box.x + b.dx * scale, b.box.y + b.dy * scale,
-  ))
+  const movingIndices = new Map(moving.map((box, index) => [box.id, index]))
+  const parents = moving.map((_, index) => index)
+  const find = (index: number): number => {
+    if (parents[index] !== index) parents[index] = find(parents[index])
+    return parents[index]
+  }
+  const join = (a: number, b: number) => { parents[find(a)] = find(b) }
+  for (const [a, b] of candidates) {
+    const aIndex = movingIndices.get(a.box.id)
+    const bIndex = movingIndices.get(b.box.id)
+    if (aIndex !== undefined && bIndex !== undefined) join(aIndex, bIndex)
+  }
 
-  let safe = 0
-  for (let step = 1; step <= 12; step++) {
-    const candidate = step / 12
-    if (collidesAt(candidate)) break
-    safe = candidate
+  const components = new Map<number, Array<[SweptBox, SweptBox]>>()
+  for (const pair of candidates) {
+    const index = movingIndices.get(pair[0].box.id) ?? movingIndices.get(pair[1].box.id)
+    if (index === undefined) continue
+    const root = find(index)
+    const pairs = components.get(root) ?? []
+    pairs.push(pair)
+    components.set(root, pairs)
   }
-  if (safe === 1) return 1
-  let low = safe
-  let high = Math.min(1, safe + 1 / 12)
-  for (let pass = 0; pass < 10; pass++) {
-    const middle = (low + high) / 2
-    if (collidesAt(middle)) high = middle
-    else low = middle
+
+  // Limit breathing only within each connected set of potential collisions.
+  // A local layout change must not alter motion elsewhere on the canvas.
+  for (const [root, pairs] of components) {
+    const collidesAt = (scale: number) => pairs.some(([a, b]) => overlaps(
+      a.box, b.box,
+      a.box.x + a.dx * scale, a.box.y + a.dy * scale,
+      b.box.x + b.dx * scale, b.box.y + b.dy * scale,
+    ))
+    let safe = 0
+    for (let step = 1; step <= 12; step++) {
+      const candidate = step / 12
+      if (collidesAt(candidate)) break
+      safe = candidate
+    }
+    if (safe < 1) {
+      let low = safe
+      let high = Math.min(1, safe + 1 / 12)
+      for (let pass = 0; pass < 10; pass++) {
+        const middle = (low + high) / 2
+        if (collidesAt(middle)) high = middle
+        else low = middle
+      }
+      safe = low
+    }
+    for (let index = 0; index < moving.length; index++) {
+      if (find(index) === root) scales[index] = safe
+    }
   }
-  return low
+  return scales
 }
 
 export function useGraphBreathing(
@@ -84,6 +116,7 @@ export function useGraphBreathing(
   const frozenBoxes = computed(() => boxes.value.filter(box => box.breathing === false))
   const motion = shallowRef({ time: 0, amplitude: 0, variation: 0 })
   const offsets = shallowRef(new Map<string, XYPosition>())
+  const phaseIds = new Map<string, string>()
   let request = 0
   let previous = 0
   let preference: MediaQueryList | undefined
@@ -135,7 +168,7 @@ export function useGraphBreathing(
 
   function driftOffset(id: string, { time, amplitude, variation }: typeof motion.value): XYPosition {
     let hash = 2166136261
-    for (const char of id) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619)
+    for (const char of phaseIds.get(id) ?? id) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619)
     const phase = (hash >>> 0) / 4294967296 * Math.PI * 2
     const drift = time * 0.69
     const irregularity = variation * 0.37
@@ -148,6 +181,8 @@ export function useGraphBreathing(
   function updateOffsets(elapsed: number) {
     const current = motion.value
     const result = new Map<string, XYPosition>()
+    const activeIds = new Set(boxes.value.map(box => box.id))
+    for (const id of phaseIds.keys()) if (!activeIds.has(id)) phaseIds.delete(id)
     if (!current.amplitude) {
       offsets.value = result
       return
@@ -158,11 +193,11 @@ export function useGraphBreathing(
       const offset = offsets.value.get(box.id)
       return offset ? { ...box, x: box.x + offset.x, y: box.y + offset.y } : box
     })
-    const scale = breathingScale(rest, fixed, deltas)
+    const scales = breathingScales(rest, fixed, deltas)
     const follow = 1 - Math.exp(-elapsed / 220)
     rest.forEach((box, index) => {
       const prior = offsets.value.get(box.id) ?? { x: 0, y: 0 }
-      const target = { x: deltas[index].x * scale, y: deltas[index].y * scale }
+      const target = { x: deltas[index].x * scales[index], y: deltas[index].y * scales[index] }
       result.set(box.id, {
         x: prior.x + (target.x - prior.x) * follow,
         y: prior.y + (target.y - prior.y) * follow,
@@ -179,6 +214,18 @@ export function useGraphBreathing(
   function resetOffset(id: string) {
     const next = new Map(offsets.value)
     next.delete(id)
+    offsets.value = next
+    phaseIds.delete(id)
+  }
+
+  function inheritPhase(id: string, sourceId: string) {
+    phaseIds.set(id, phaseIds.get(sourceId) ?? sourceId)
+  }
+
+  function seedOffset(id: string, value: XYPosition) {
+    if (!target()) return
+    const next = new Map(offsets.value)
+    next.set(id, { ...value })
     offsets.value = next
   }
 
@@ -204,5 +251,5 @@ export function useGraphBreathing(
     }
   }
 
-  return { offset, resetOffset, captureDrift }
+  return { offset, resetOffset, seedOffset, inheritPhase, captureDrift }
 }

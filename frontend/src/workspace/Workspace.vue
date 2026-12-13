@@ -806,7 +806,7 @@ const {
 watch([gathering, blackHoleActive], ([isGathering, isBlackHoleActive]) => {
   if (!isGathering && !isBlackHoleActive) refreshGraphContentBounds()
 }, { flush: 'post' })
-const { offset: breathingOffset, resetOffset: resetBreathingOffset, captureDrift } = useGraphBreathing(
+const { offset: breathingOffset, resetOffset: resetBreathingOffset, seedOffset: seedBreathingOffset, inheritPhase: inheritBreathingPhase, captureDrift } = useGraphBreathing(
   breathing, breathingStrength, computed(() => Boolean(gathering.value || blackHoleActive.value)),
   () => {
     const closingNotes = new Set(topics
@@ -945,13 +945,18 @@ function handleGraphPointerUp(event: PointerEvent) {
         mergingTargetId.value = ''
         if (sourceIndex < 0 || targetIndex < 0) return
         const group: DemoTopic = { id: crypto.randomUUID(), title: groupTitle, notes: [other, source], text: '', links: [], images: [] }
-        const drift = breathingOffset(other.id)
-        setNewTopicPosition(group.id, { x: position.x + (drift?.x ?? 0), y: position.y + (drift?.y ?? 0) })
+        inheritBreathingPhase(group.id, other.id)
+        const offset = nodeOffset(other.id)
+        if (offset) seedBreathingOffset(group.id, offset)
+        setNewTopicPosition(group.id, position)
         standaloneNotes.splice(Math.max(sourceIndex, targetIndex), 1)
         standaloneNotes.splice(Math.min(sourceIndex, targetIndex), 1)
         topics.push(group)
         selectedTopicId.value = group.id
         savePositions()
+      }, id => {
+        const offset = nodeOffset(id)
+        return offset ? { x: offset.x, y: offset.y } : undefined
       })
       return
     }

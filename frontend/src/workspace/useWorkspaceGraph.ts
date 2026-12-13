@@ -257,7 +257,12 @@ export function useWorkspaceGraph(
     }))
   }
 
-  function animateNoteMerge(sourceId: string, targetId: string, onComplete: (position: XYPosition) => void | Promise<void>) {
+  function animateNoteMerge(
+    sourceId: string,
+    targetId: string,
+    onComplete: (position: XYPosition) => void | Promise<void>,
+    getBreathingOffset: (id: string) => XYPosition | undefined = () => undefined,
+  ) {
     const source = flow.findNode(sourceId)
     const target = flow.findNode(targetId)
     if (!source || !target || sourceId === targetId || branchAnimating.value) return
@@ -271,8 +276,13 @@ export function useWorkspaceGraph(
     const progress = { value: 0 }
     const update = () => {
       const t = gatherEase(Math.min(1, progress.value * 2))
+      const sourceOffset = getBreathingOffset(sourceId) ?? { x: 0, y: 0 }
+      const targetOffset = getBreathingOffset(targetId) ?? { x: 0, y: 0 }
       flow.updateNode(sourceId, {
-        position: { x: gatherMix(start.x, destination.x, t), y: gatherMix(start.y, destination.y, t) },
+        position: {
+          x: gatherMix(start.x, destination.x, t) + (targetOffset.x - sourceOffset.x) * t,
+          y: gatherMix(start.y, destination.y, t) + (targetOffset.y - sourceOffset.y) * t,
+        },
         style: { opacity: 1 - t, pointerEvents: 'none' }, draggable: false,
       })
     }
