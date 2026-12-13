@@ -7,7 +7,7 @@ import ImportancePulse from './ImportancePulse.vue'
 import SmoothRing from './SmoothRing.vue'
 import OrbitDust from './OrbitDust.vue'
 
-const props = defineProps<{ side?: 'left' | 'right'; incomingDragId?: string; slotOffset?: number; items: (OrbitItem | null)[]; graphDragging: boolean; graphDragId?: string; breathing: boolean; focusedTopicId?: string | null; returningTopicId?: string | null; flightVisuals?: Record<string, { dockOpacity: number }>; transferBusy?: boolean; swapIds?: string[]; addPulse?: { id: string; key: number } | null }>()
+const props = defineProps<{ side?: 'left' | 'right'; incomingDragId?: string; slotOffset?: number; items: (OrbitItem | null)[]; graphDragging: boolean; graphDragId?: string; breathing: boolean; openTopicIds: ReadonlySet<string>; flightVisuals?: Record<string, { dockOpacity: number }>; transferBusy?: boolean; swapIds?: string[]; addPulse?: { id: string; key: number } | null }>()
 const emit = defineEmits<{
   select: [id: string]
   drop: [id: string, slot: number | null, point: { x: number; y: number } | OrbitFootprint]
@@ -25,7 +25,7 @@ const anchors = ref<HTMLElement[]>([])
 const hover = ref<number | null>(null)
 const dragPoint = ref<{ x: number; y: number } | null>(null)
 const drag = ref<{ id: string; pointer: number; startX: number; startY: number; x: number; y: number; moved: boolean; offsetX: number; offsetY: number; width: number; height: number; background: string; borderColor: string; color: string; font: string; success: string; badgeBackground: string; ringColor: string }>()
-const active = computed(() => Boolean(drag.value?.moved || props.incomingDragId) || (props.graphDragging && (props.items.some(item => !item) || props.graphDragId === props.focusedTopicId)))
+const active = computed(() => Boolean(drag.value?.moved || props.incomingDragId) || (props.graphDragging && (props.items.some(item => !item) || props.openTopicIds.has(props.graphDragId ?? ''))))
 const ghost = computed(() => props.items.find(item => item?.id === drag.value?.id))
 watch(() => props.transferBusy, (busy, wasBusy) => {
   if (wasBusy && !busy && drag.value?.moved) { drag.value = undefined; clearHover() }
@@ -180,12 +180,13 @@ onBeforeUnmount(cancel)
           <i v-for="index in 22" :key="index" :style="{ '--rock-offset': `${(index % 5 - 2) * 7}px`, '--rock-size': `${2 + index % 4}px`, animationDelay: `${-index * 1.7}s`, animationDuration: `${18 + index % 7 * 3}s` }" />
         </div>
         <div v-for="(point, index) in orbitAnchors" :key="index" :ref="element => { if (element) anchors[index] = element as HTMLElement }"
-          class="orbit-anchor" :data-orbit-slot="index + (slotOffset ?? 0)" :class="{ 'orbit-hover': active && hover === index, 'orbit-swap-target': drag?.moved && hover === index && items[index] && drag.id !== items[index]?.id, 'orbit-filled': items[index], 'orbit-source': drag?.moved && drag.id === items[index]?.id, 'orbit-focus-anchor': items[index]?.id === focusedTopicId }"
+          class="orbit-anchor" :data-orbit-slot="index + (slotOffset ?? 0)" :class="{ 'orbit-hover': active && hover === index, 'orbit-swap-target': drag?.moved && hover === index && items[index] && drag.id !== items[index]?.id, 'orbit-filled': items[index], 'orbit-source': drag?.moved && drag.id === items[index]?.id, 'orbit-focus-anchor': openTopicIds.has(items[index]?.id ?? '') }"
           :style="{ left: `${side === 'right' ? 210 - point.x : point.x}px`, top: `${point.y}px` }">
           <template v-if="items[index]">
-            <div class="orbit-card" :class="[`orbit-${items[index]!.kind}`, { 'orbit-transfer-hidden': swapIds?.includes(items[index]!.id), 'orbit-completed': items[index]!.completed, 'orbit-chain-active': items[index]!.id === focusedTopicId || items[index]!.id === returningTopicId }]"
-              :style="{ opacity: flightVisuals?.[items[index]!.id]?.dockOpacity ?? (items[index]!.id === focusedTopicId || items[index]!.id === returningTopicId ? 0.16 : undefined), transition: 'border-color 200ms, box-shadow 180ms ease-out' }"
+            <div class="orbit-card" :class="[`orbit-${items[index]!.kind}`, { 'orbit-transfer-hidden': swapIds?.includes(items[index]!.id), 'orbit-completed': items[index]!.completed, 'orbit-chain-active': openTopicIds.has(items[index]!.id) }]"
+              :style="{ opacity: flightVisuals?.[items[index]!.id]?.dockOpacity ?? (openTopicIds.has(items[index]!.id) ? 0.16 : undefined), transition: 'border-color 200ms, box-shadow 180ms ease-out' }"
               role="button" tabindex="0" :aria-label="`Закреп: ${items[index]!.title}.${items[index]!.completed ? ' Завершено.' : ''}${items[index]!.hasImage ? ' Есть скриншот.' : ''}${items[index]!.subtaskCount ? ` Подзадачи: ${items[index]!.completedSubtaskCount ?? 0} из ${items[index]!.subtaskCount}.` : ''} Перетащите для перестановки или возврата на поле`"
+              :aria-expanded="items[index]!.kind === 'topic' ? openTopicIds.has(items[index]!.id) : undefined"
               :data-orbit-id="items[index]!.id" @pointerdown="start($event, items[index]!)" @pointermove="move" @pointerup="finish" @pointercancel="cancel"
               @keydown.enter.self.prevent="emit('select', items[index]!.id)" @keydown.space.self.prevent="emit('select', items[index]!.id)"
               @keydown.up.self.prevent="emit('drop', items[index]!.id, index - 1, { x: 0, y: 0 })" @keydown.down.self.prevent="emit('drop', items[index]!.id, index + 1, { x: 0, y: 0 })">

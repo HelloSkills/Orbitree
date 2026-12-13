@@ -137,16 +137,13 @@ function updateOrbitFormation(side: 'left' | 'right', progress: number) {
   else orbitRightProgress.value = progress
 }
 const orbitDock = ref<InstanceType<typeof OrbitDock>>()
-const orbitFlyingTopicId = ref<string | null>(null)
+const openOrbitTopics = ref(new Set<string>())
 const orbitFlightBusy = ref(false)
-const orbitReturningTopicId = ref<string | null>(null)
 const orbitGroupPulse = ref<{ id: string; key: number } | null>(null)
 let orbitGroupPulseKey = 0
-const orbitFlightDuration = 735
-const orbitExpandDuration = 0.77
-const orbitCollapseDuration = 0.65
+const orbitFlightDuration = 0.94
 const graphTopics = computed(() => !orbitActive.value ? shownTopics.value : shownTopics.value
-  .filter(topic => !orbitIds.value.has(topic.id) || topic.id === orbitFlyingTopicId.value || topic.id === orbitReturningTopicId.value).map(topic => topic.notes.some(note => orbitIds.value.has(note.id))
+  .filter(topic => !orbitIds.value.has(topic.id) || openOrbitTopics.value.has(topic.id)).map(topic => topic.notes.some(note => orbitIds.value.has(note.id))
     ? { ...topic, notes: topic.notes.filter(note => !orbitIds.value.has(note.id)) } : topic))
 const graphStandaloneNotes = computed(() => !orbitActive.value ? shownStandaloneNotes.value
   : shownStandaloneNotes.value.filter(note => !orbitIds.value.has(note.id)))
@@ -299,9 +296,10 @@ const {
       right: graphExtent.value[1][0], bottom: graphExtent.value[1][1],
     }))
 watch(orbitActive, active => {
-  if (active || !orbitFlyingTopicId.value) return
-  if (expanded.has(orbitFlyingTopicId.value)) toggleTopic(orbitFlyingTopicId.value)
-  orbitFlyingTopicId.value = null})
+  if (active) return
+  for (const id of openOrbitTopics.value) expanded.delete(id)
+  openOrbitTopics.value.clear()
+}, { flush: 'sync' })
 
 type OrbitGraphDrag = Parameters<typeof startDrag>[0]
 function orbitGraphSlot({ node }: OrbitGraphDrag) {
@@ -338,7 +336,7 @@ function graphCardElement(id: string) {
   return node?.querySelector<HTMLElement>('.topic-node, .note-node')
 }
 const orbitSwapIds = ref<string[]>([])
-const orbitReleaseDuration = 440
+const orbitReleaseDuration = 780
 const transferFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
 function transferSnapshot(element: HTMLElement) {
   const clone = element.cloneNode(true) as HTMLElement
@@ -379,7 +377,7 @@ function createOrbitPortal(rect: DOMRect, phase: 'depart' | 'arrive', duration: 
   const portal = document.createElement('span')
   portal.className = `orbit-teleport-portal orbit-teleport-${phase}`
   portal.setAttribute('aria-hidden', 'true')
-  const diameter = Math.max(34, Math.min(92, Math.max(rect.width, rect.height) * 0.72))
+  const diameter = Math.max(40, Math.min(140, Math.max(rect.width, rect.height)))
   Object.assign(portal.style, {
     left: rect.left + rect.width / 2 + 'px', top: rect.top + rect.height / 2 + 'px',
     width: diameter + 'px', height: diameter + 'px',
@@ -387,47 +385,57 @@ function createOrbitPortal(rect: DOMRect, phase: 'depart' | 'arrive', duration: 
   portal.style.setProperty('--teleport-accent', color)
   document.body.append(portal)
   effects.push(portal)
-  const frames: Keyframe[] = phase === 'depart'
-    ? [
-        { opacity: 0, transform: 'translate(-50%, -50%) scale(.55)' },
-        { opacity: 1, transform: 'translate(-50%, -50%) scale(.92)', offset: 0.28 },
-        { opacity: 0, transform: 'translate(-50%, -50%) scale(1.5)' },
-      ]
-    : [
-        { opacity: 0, transform: 'translate(-50%, -50%) scale(.36)' },
-        { opacity: 1, transform: 'translate(-50%, -50%) scale(.8)', offset: 0.45 },
-        { opacity: 0, transform: 'translate(-50%, -50%) scale(1.25)' },
-      ]
-  animations.push(portal.animate(frames, { duration, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'forwards' }))
+  const arriving = phase === 'arrive'
+  // The outgoing ring contracts to a point. The receiving ring opens from it.
+  const frames = [
+    { opacity: 0, transform: 'scale(1.18)' },
+    { opacity: 0.44, transform: 'scale(.94)', offset: 0.42 },
+    { opacity: 0.82, transform: 'scale(.36)', offset: 0.8 },
+    { opacity: 0, transform: 'scale(.08)' },
+  ]
+  animations.push(portal.animate(frames, {
+    direction: arriving ? 'reverse' : 'normal', fill: 'both',
+    delay: arriving ? duration * 0.32 : 0, duration: arriving ? duration * 0.68 : duration * 1.28,
+    easing: 'cubic-bezier(.42,0,.58,1)',
+  }))
 }
+
 function createOrbitTeleportSpark(from: DOMRect, to: DOMRect, duration: number, color: string, effects: HTMLElement[], animations: Animation[]) {
+  const startX = from.left + from.width / 2
+  const startY = from.top + from.height / 2
+  const dx = to.left + to.width / 2 - startX
+  const dy = to.top + to.height / 2 - startY
+  const distance = Math.hypot(dx, dy)
+  if (distance < 8) return
   const spark = document.createElement('span')
   spark.className = 'orbit-teleport-spark'
   spark.setAttribute('aria-hidden', 'true')
-  Object.assign(spark.style, { left: '0', top: '0' })
   spark.style.setProperty('--teleport-accent', color)
+  spark.style.width = Math.min(84, distance * 0.24) + 'px'
   document.body.append(spark)
   effects.push(spark)
-  const startX = from.left + from.width / 2
-  const startY = from.top + from.height / 2
-  const endX = to.left + to.width / 2
-  const endY = to.top + to.height / 2
-  const dx = endX - startX
-  const dy = endY - startY
-  const distance = Math.max(1, Math.hypot(dx, dy))
-  const bend = Math.min(86, distance * 0.14)
-  const controlX = (startX + endX) / 2 - dy / distance * bend
-  const controlY = (startY + endY) / 2 + dx / distance * bend
-  animations.push(spark.animate([
-    { left: startX + 'px', top: startY + 'px', opacity: 0, transform: 'translate(-50%, -50%) scale(.5)' },
-    { left: controlX + 'px', top: controlY + 'px', opacity: 0.28, offset: 0.55, transform: 'translate(-50%, -50%) scale(.9)' },
-    { left: endX + 'px', top: endY + 'px', opacity: 0, transform: 'translate(-50%, -50%) scale(.35)' },
-  ], { duration, easing: 'ease-in-out', fill: 'forwards' }))
+  // Rotate the tail along the tangent of a single curve, with no corner at its midpoint.
+  const bend = Math.min(58, distance * 0.11) * (dx < 0 ? -1 : 1)
+  const angle = Math.atan2(dy, dx)
+  const frames = Array.from({ length: 33 }, (_, index) => {
+    const time = index / 32
+    const t = smoothOrbit(time)
+    const offset = 4 * bend * t * (1 - t)
+    const x = startX + dx * t - dy / distance * offset
+    const y = startY + dy * t + dx / distance * offset
+    const rotation = angle + Math.atan2(4 * bend * (1 - 2 * t), distance)
+    const strength = Math.sin(Math.PI * time)
+    return {
+      opacity: strength * 0.86,
+      transform: `translate3d(${x}px, ${y}px, 0) rotate(${rotation}rad) scaleX(${0.12 + 0.88 * strength})`,
+    }
+  })
+  animations.push(spark.animate(frames, { duration: duration * 0.62, fill: 'both' }))
 }
-async function animateOrbitTransfers(ids: string[], prepareTargets: () => Promise<Map<string, HTMLElement | undefined>>, duration = 440, onProgress?: (progress: number, time: number) => void) {
+async function animateOrbitTransfers(ids: string[], prepareTargets: () => Promise<Map<string, HTMLElement | undefined>>, duration = orbitReleaseDuration, onProgress?: (progress: number, time: number) => void) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const departDuration = reduced ? 0 : Math.min(190, duration * 0.42)
-  const arriveDuration = reduced ? 0 : Math.min(250, duration * 0.58)
+  const departDuration = reduced ? 0 : duration * 0.36
+  const arriveDuration = reduced ? 0 : duration * 0.64
   const journeys = ids.flatMap(id => {
     const source = Array.from(document.querySelectorAll<HTMLElement>('[data-orbit-drag-id]')).find(element => element.dataset.orbitDragId === id)
       ?? graphCardElement(id) ?? orbitCardElement(id)
@@ -452,36 +460,40 @@ async function animateOrbitTransfers(ids: string[], prepareTargets: () => Promis
       }
       progressFrame = requestAnimationFrame(progress)
     }
-    journeys.forEach(({ source, from }) => {
-      const color = orbitTeleportAccent(source)
-      if (!reduced) createOrbitPortal(from, 'depart', departDuration, color, effects, animations)
-      if (departDuration) {
-        const opacity = getComputedStyle(source).opacity
-        animations.push(source.animate([
-          { opacity, filter: 'brightness(1)' },
-          { opacity: 0, filter: 'brightness(1.8)' },
-        ], { duration: departDuration, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }))
-      }
-    })
-    if (departDuration) await Promise.all(animations.map(animation => animation.finished.catch(() => {})))
+    if (departDuration) {
+      const departures = journeys.map(({ source, from }) => {
+        createOrbitPortal(from, 'depart', departDuration, orbitTeleportAccent(source), effects, animations)
+        const departure = source.animate([
+          { opacity: getComputedStyle(source).opacity, scale: '1' },
+          { opacity: 0, scale: '0.32' },
+        ], { duration: departDuration, easing: 'cubic-bezier(.52,0,.62,1)', fill: 'forwards' })
+        animations.push(departure)
+        return departure.finished.catch(() => {})
+      })
+      // Leave the contracting halo visible while the spark takes over.
+      await Promise.all(departures)
+    }
     const targets = await prepareTargets()
     await nextTick()
-    journeys.forEach(({ id, from }) => {
-      const target = targets.get(id)
-      if (!target) return
-      const to = target.getBoundingClientRect()
-      const color = orbitTeleportAccent(target)
-      if (!reduced) createOrbitPortal(to, 'arrive', arriveDuration, color, effects, animations)
-      if (departDuration && arriveDuration) createOrbitTeleportSpark(from, to, arriveDuration, color, effects, animations)
-      if (arriveDuration) {
-        const opacity = getComputedStyle(target).opacity
+    if (arriveDuration) {
+      journeys.forEach(({ id, source, from }) => {
+        const target = targets.get(id)
+        if (!target) return
+        const to = target.getBoundingClientRect()
+        const color = orbitTeleportAccent(target)
+        createOrbitTeleportSpark(from, to, arriveDuration, color, effects, animations)
+        createOrbitPortal(to, 'arrive', arriveDuration, color, effects, animations)
+        const opacity = source === target ? '1' : getComputedStyle(target).opacity
         animations.push(target.animate([
-          { opacity: 0, filter: 'brightness(1.8)' },
-          { opacity, filter: 'brightness(1)' },
-        ], { duration: arriveDuration, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'both' }))
-      }
-    })
-    if (arriveDuration) await Promise.all(animations.map(animation => animation.finished.catch(() => {})))
+          { opacity: 0, scale: '0.32' },
+          { opacity, scale: '1' },
+        ], {
+          delay: arriveDuration * 0.42, duration: arriveDuration * 0.58,
+          easing: 'cubic-bezier(.28,0,.18,1)', fill: 'both',
+        }))
+      })
+      await Promise.all(animations.map(animation => animation.finished.catch(() => {})))
+    }
     onProgress?.(1, 1)
   } finally {
     cancelAnimationFrame(progressFrame)
@@ -504,7 +516,7 @@ async function animateOrbitReorder(id: string, slot: number, next: (string | nul
       Object.assign(layer.style, { position: 'fixed', left: '0', top: '0', width: bounds.width + 'px', height: bounds.height + 'px',
         zIndex: '24', pointerEvents: 'none', willChange: 'transform', isolation: 'isolate' })
       snapshot.element.style.transform = 'scale(' + bounds.width / snapshot.width + ',' + bounds.height / snapshot.height + ')'
-      snapshot.element.style.opacity = journey.id === orbitFlyingTopicId.value ? '0.16' : '1'
+      snapshot.element.style.opacity = openOrbitTopics.value.has(journey.id) ? '0.16' : '1'
       layer.setAttribute('aria-hidden', 'true')
       layer.append(snapshot.element)
       document.body.append(layer)
@@ -562,7 +574,7 @@ async function dockOnOrbit(id: string, slot: number, fromGraph = false) {
   // A group on the canvas may use a free slot or return to its own reserved slot.
   if (fromGraph && orbitSlots.value[slot] && orbitSlots.value[slot] !== id) return
   const next = placeInOrbit(orbitSlots.value, id, slot)
-  const returningToOwnSlot = fromGraph && orbitFlyingTopicId.value === id && orbitSlots.value[slot] === id
+  const returningToOwnSlot = fromGraph && openOrbitTopics.value.has(id) && orbitSlots.value[slot] === id
   if (!returningToOwnSlot && next.every((item, index) => item === orbitSlots.value[index])) return
   orbitFlightBusy.value = true
   cancelGather(); preservePositionsOnNextRefresh()
@@ -574,7 +586,7 @@ async function dockOnOrbit(id: string, slot: number, fromGraph = false) {
     const topic = topics.find(item => item.id === id)
     if (topic && expanded.has(id)) await toggleGraphTopic(id)
     await animateOrbitTransfer(id, async () => {
-      if (orbitFlyingTopicId.value === id) orbitFlyingTopicId.value = null
+      openOrbitTopics.value.delete(id)
       detachOrbitNote(id)
       expanded.delete(id)
       orbitSlots.value = next
@@ -600,7 +612,7 @@ async function dropFromOrbit(id: string, slot: number | null, point: XYPosition)
   const spaceReady = makeMergeSpace(position, new Set([id]), size)
   try {
     await animateOrbitTransfers([id], async () => {
-      if (orbitFlyingTopicId.value === id) orbitFlyingTopicId.value = null
+      openOrbitTopics.value.delete(id)
       // Clear any overlap before the arriving card is rendered on the canvas.
       await spaceReady
       // Older saved pins may still have a parent; releasing them must also produce a standalone note.
@@ -636,11 +648,12 @@ async function changeOrbitEnabled(enabled: boolean, side?: 'left' | 'right') {
     orbitFlightBusy.value = true
     cancelGather()
     const ids = orbitSlots.value.filter((id, index): id is string => Boolean(id) && (!side || (side === 'left' ? index < orbitCapacity : index >= orbitCapacity)))
-    const flyingId = orbitFlyingTopicId.value && ids.includes(orbitFlyingTopicId.value) ? orbitFlyingTopicId.value : null
-    if (flyingId && expanded.has(flyingId)) await toggleGraphTopic(flyingId)
+    const openIds = ids.filter(id => openOrbitTopics.value.has(id))
+    await Promise.all(openIds.filter(id => expanded.has(id)).map(id =>
+      toggleGraphTopic(id, { concurrent: true, closeDuration: 0.55 })))
     const bounds = graphElement.value?.getBoundingClientRect()
     const positions = new Map(ids.map((id, index) => {
-      const live = id === flyingId ? findNode(id)?.position : undefined
+      const live = openOrbitTopics.value.has(id) ? findNode(id)?.position : undefined
       const topic = topics.find(item => item.id === id)
       const halfWidth = topic ? 58 : 83
       const halfHeight = topic ? 58 : 30
@@ -672,7 +685,7 @@ async function changeOrbitEnabled(enabled: boolean, side?: 'left' | 'right') {
           setNewTopicPosition(id, position)
         } else setNewNotePosition(id, position)
       }
-      if (flyingId) orbitFlyingTopicId.value = null
+      openIds.forEach(id => openOrbitTopics.value.delete(id))
       orbitSlots.value = orbitSlots.value.map(id => id && ids.includes(id) ? null : id)
       await nextTick()
       for (const [id, position] of positions) {
@@ -702,63 +715,75 @@ function orbitHome(id: string) {
   const point = flow.screenToFlowCoordinate(anchor)
   return { x: point.x - 58, y: point.y - 58 }
 }
-const orbitFlightVisual = shallowRef<Record<string, { scale: number; opacity: number; dockOpacity: number }>>({})
-async function flyOrbitTopic(id: string, destination: () => XYPosition | undefined, returning = false, enableDragOnComplete = true) {
+const orbitFlightVisual = shallowRef<Record<string, { scale: number; opacity: number; dockOpacity: number; glow: number }>>({})
+function smoothOrbit(t: number) {
+  const x = Math.max(0, Math.min(1, t))
+  return x * x * (3 - 2 * x)
+}
+
+async function flyOrbitTopic(id: string, destination: XYPosition, returning: boolean) {
   const node = findNode(id)
   if (!node) return
-  // Breathing lives in a CSS transform, outside the graph coordinates. Carry
-  // that visible displacement into the flight before replacing the transform.
   const drift = returning ? nodeOffset(id) : undefined
   const start = { x: node.position.x + (drift?.x ?? 0), y: node.position.y + (drift?.y ?? 0) }
-  if (returning) resetBreathingOffset(id)
-  const began = performance.now()
-  const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : orbitFlightDuration
-  await new Promise<void>(resolve => {
-    const frame = () => {
-      const t = duration ? Math.min(1, (performance.now() - began) / duration) : 1
-      // Outbound and return flights share the same duration and easing profile.
-      const eased = 1 - (1 - t) ** 3
-      const end = destination() ?? start
-      const dockWidth = orbitDock.value?.getAnchorSize(orbitSlots.value.indexOf(id)) ?? 92
-      const dockScale = dockWidth / (116 * flow.getViewport().zoom)
-      const blend = returning ? eased : 1 - eased
-      const handoff = returning ? Math.max(0, Math.min(1, (t - 0.72) / 0.28)) : 0
-      const fade = handoff * handoff * (3 - 2 * handoff)
-      orbitFlightVisual.value = { ...orbitFlightVisual.value, [id]: {
-        scale: 1 + (dockScale - 1) * blend,
-        opacity: 1 - fade, dockOpacity: 0.16 + 0.84 * fade,
-      } }
-      const position = {
-        x: start.x + (end.x - start.x) * eased,
-        y: start.y + (end.y - start.y) * eased,
-      }
-      flow.updateNode(id, { position, draggable: false })
-      setNewTopicPosition(id, position)
-      if (t < 1) requestAnimationFrame(frame)
-      else resolve()
+  resetBreathingOffset(id)
+  const slot = orbitSlots.value.indexOf(id)
+  const dockWidth = orbitDock.value?.getAnchorSize(slot) ?? 92
+  const duration = returning ? 0.86 : orbitFlightDuration
+  // Follow the same shallow arc in reverse. Leave time for the notes to fold in
+  // before the return, and for them to settle after landing on the canvas.
+  const bend = (slot % orbitCapacity < 2 ? 1 : -1) * Math.min(46, Math.hypot(destination.x - start.x, destination.y - start.y) * 0.14)
+  const moveRoot = (time: number) => {
+    const t = smoothOrbit((time - (returning ? 0.16 : 0)) / 0.84)
+    const end = returning ? orbitHome(id) ?? destination : destination
+    const arc = 4 * t * (1 - t)
+    const position = {
+      x: start.x + (end.x - start.x) * t,
+      y: start.y + (end.y - start.y) * t + bend * arc,
     }
-    frame()
-  })
-  if (enableDragOnComplete) flow.updateNode(id, { draggable: true })
-}
-async function returnOrbitTopic(id: string, switching = false) {
-  stopPhysics()
-  const destination = () => orbitHome(id)
-  if (switching && expanded.has(id)) {
-    const target = destination()
-    await Promise.all([
-      toggleGraphTopic(id, { closeDuration: 0.16, concurrent: true, rootTarget: target }),
-      flyOrbitTopic(id, destination, true),
-    ])
-  } else {
-    if (expanded.has(id)) await toggleGraphTopic(id, { closeDuration: orbitCollapseDuration })
-    await flyOrbitTopic(id, destination, true)
+    const dockScale = dockWidth / (116 * flow.getViewport().zoom)
+    const onDock = returning ? t : 1 - t
+    const handoff = smoothOrbit((returning ? 1 - time : time) / 0.22)
+    orbitFlightVisual.value = { [id]: {
+      scale: 1 + (dockScale - 1) * onDock,
+      opacity: handoff, dockOpacity: 1 - 0.84 * handoff, glow: arc,
+    } }
+    flow.updateNode(id, { position, draggable: false })
+    setNewTopicPosition(id, position)
   }
-  if (orbitFlyingTopicId.value === id) orbitFlyingTopicId.value = null
-  if (orbitReturningTopicId.value === id) orbitReturningTopicId.value = null
-  await nextTick()
-  const { [id]: finished, ...remaining } = orbitFlightVisual.value
-  orbitFlightVisual.value = remaining
+  moveRoot(0)
+  try {
+    // One animation clock keeps the root, edges and children together even on slow frames.
+    const branch = !returning || expanded.has(id)
+      ? toggleGraphTopic(id, {
+          duration, closeDuration: duration, initialDelay: 0.22, rootTarget: destination, moveRoot,
+          orbitInsets: { left: orbitLeft.value ? 210 : 24, right: orbitRight.value ? 210 : 24 },
+        })
+      : undefined
+    if (branch) await branch
+    else {
+      // Empty groups have no branch tween to drive the flight.
+      const space = returning ? undefined : makeMergeSpace(destination, new Set([id]), { width: 116, height: 116 })
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const began = performance.now()
+        await new Promise<void>(resolve => {
+          const frame = (now: number) => {
+            const time = Math.min(1, (now - began) / (duration * 1000))
+            moveRoot(time)
+            if (time < 1) requestAnimationFrame(frame)
+            else resolve()
+          }
+          requestAnimationFrame(frame)
+        })
+      } else moveRoot(1)
+      await space
+    }
+  } finally {
+    if (returning) openOrbitTopics.value.delete(id)
+    flow.updateNode(id, { draggable: true })
+    resetBreathingOffset(id)
+    orbitFlightVisual.value = {}
+  }
 }
 async function selectOrbitItem(id: string) {
   const topic = topics.find(item => item.id === id)
@@ -780,31 +805,23 @@ async function selectOrbitItem(id: string) {
   orbitFlightBusy.value = true
   try {
     cancelGather(); stopPhysics()
-    const previous = orbitFlyingTopicId.value
-    if (previous === id) { await returnOrbitTopic(previous); return }
     const home = orbitHome(id)
     if (!home) return
-    orbitReturningTopicId.value = previous
-    const returning = previous ? returnOrbitTopic(previous, true) : Promise.resolve()
+    if (openOrbitTopics.value.has(id)) {
+      await flyOrbitTopic(id, home, true)
+      return
+    }
     expanded.delete(id)
+    preservePositionsOnNextRefresh()
     setNewTopicPosition(id, home)
-    orbitFlyingTopicId.value = id
+    openOrbitTopics.value.add(id)
     selectedTopicId.value = id
     treeVisible.value = false
     await nextTick()
+    if (!openOrbitTopics.value.has(id)) return
     flow.updateNode(id, { position: home })
-    const orbitSlot = orbitSlots.value.indexOf(id)
-    const horizontalDirection = orbitSlot < orbitCapacity ? 1 : -1
-    const destination = { x: home.x + horizontalDirection * 330 / flow.getViewport().zoom, y: home.y }
-    await Promise.all([
-      flyOrbitTopic(id, () => destination, false, false),
-      toggleGraphTopic(id, { duration: orbitExpandDuration, rootTarget: destination, concurrent: Boolean(previous), initialDelay: previous ? 0 : undefined }),
-      returning,
-    ])
-    flow.updateNode(id, { draggable: true })
-    resetBreathingOffset(id)
-    const { [id]: finished, ...remaining } = orbitFlightVisual.value
-    orbitFlightVisual.value = remaining
+    const direction = orbitSlots.value.indexOf(id) < orbitCapacity ? 1 : -1
+    await flyOrbitTopic(id, { x: home.x + direction * 330 / flow.getViewport().zoom, y: home.y }, false)
     await nextTick()
     resumePhysicsAfterRelease()
   } finally { orbitFlightBusy.value = false }
@@ -812,7 +829,7 @@ async function selectOrbitItem(id: string) {
 function toggleTopic(id: string) {
   if (cleanupAnimationActive.value) return
   if (orbitFlightBusy.value) return
-  if (id === orbitFlyingTopicId.value) return selectOrbitItem(id)
+  if (openOrbitTopics.value.has(id)) return selectOrbitItem(id)
   return toggleGraphTopic(id)
 }
 const allShownTopicsExpanded = computed(() => shownTopics.value.length > 0 && shownTopics.value.every(topic => expanded.has(topic.id)))
@@ -1097,7 +1114,11 @@ function toggleTopicFromKeyboard(id: string) {
 }
 
 
-function setAllTopicsExpanded(open: boolean) {
+async function setAllTopicsExpanded(open: boolean) {
+  if (orbitFlightBusy.value || cleanupAnimationActive.value) return
+  if (!open) {
+    for (const id of [...openOrbitTopics.value]) await selectOrbitItem(id)
+  }
   for (const topic of shownTopics.value) {
     if (expanded.has(topic.id) !== open) toggleTopic(topic.id)
   }
@@ -1359,6 +1380,7 @@ function nodeMotionStyle(id: string) {
   const flight = orbitFlightVisual.value[id]
   if (flight) return {
     transform: `scale(${flight.scale})`, transformOrigin: '58px 58px', opacity: flight.opacity,
+    '--flight-glow': flight.glow,
   }
   const point = nodeOffset(id)
   if (!point) return
@@ -1589,7 +1611,7 @@ function commitDraft() {
     if (topic) {
       topic.notes.push(note)
       if (orbitSlots.value.includes(topic.id)) orbitGroupPulse.value = { id: topic.id, key: ++orbitGroupPulseKey }
-      else animateNewNote(topic.id, note.id)
+      if (!orbitSlots.value.includes(topic.id) || openOrbitTopics.value.has(topic.id)) animateNewNote(topic.id, note.id)
     } else {
       standaloneNotes.push(note)
       setNewNotePosition(note.id, item.position)
@@ -1687,7 +1709,7 @@ async function animateDelete(entry: DeletedEntry) {
     await effect?.play()
     preservePositionsOnNextRefresh()
     applyDelete(entry)
-    if (orbitFlyingTopicId.value === id) orbitFlyingTopicId.value = null
+    openOrbitTopics.value.delete(id)
     undoStack.push(entry)
     if (undoStack.length > 100) undoStack.shift()
     redoStack.length = 0
@@ -2292,11 +2314,11 @@ function toggleDesktop(panel: 'tree') {
           <div class="panel-title">{{ wormholeOpen ? 'Завершённые группы' : 'Группы и заметки' }}</div>
           <div class="tree-panel-actions" role="group" aria-label="Управление деревом">
             <button type="button" v-app-tooltip="'Свернуть все группы'" aria-label="Свернуть все группы"
-              :disabled="branchAnimating || allShownTopicsCollapsed" @click="setAllTopicsExpanded(false)">
+              :disabled="branchAnimating || orbitFlightBusy || (allShownTopicsCollapsed && !openOrbitTopics.size)" @click="setAllTopicsExpanded(false)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
             </button>
             <button type="button" v-app-tooltip="'Открыть все группы'" aria-label="Открыть все группы"
-              :disabled="branchAnimating || allShownTopicsExpanded" @click="setAllTopicsExpanded(true)">
+              :disabled="branchAnimating || orbitFlightBusy || allShownTopicsExpanded" @click="setAllTopicsExpanded(true)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 14 5-5 5 5" /></svg>
             </button>
             <button type="button" class="tree-panel-pin" :aria-pressed="treePinned"
@@ -2395,7 +2417,7 @@ function toggleDesktop(panel: 'tree') {
             :unlinking="fadingEdgeNoteIds" :palette="palette" :background="shownBackground" />
           <template #node-topic="{ data }">
             <Handle type="source" :position="Position.Right" class="graph-handle" />
-            <div class="topic-node-shell" :class="{ 'cleanup-dissolving': cleanupDissolvingIds.has(data.id), 'archive-restoring': restoringArchivedIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
+            <div class="topic-node-shell" :class="{ 'orbit-in-flight': orbitFlightVisual[data.id], 'cleanup-dissolving': cleanupDissolvingIds.has(data.id), 'archive-restoring': restoringArchivedIds.has(data.id) }" :data-cleanup-node-id="data.id" :style="nodeMotionStyle(data.id)">
               <button class="topic-node" :class="{ 'topic-completed': completedTopics.has(data.id), 'topic-selected': selectedTopicId === data.id, 'link-drop-target': noteLinkDrag?.targetId === data.id, 'linked-flash': recentlyLinkedTopicId === data.id }"
                 :data-topic-id="data.id" :aria-expanded="expanded.has(data.id)" @click.stop.prevent @dblclick.stop.prevent
                 @keydown.enter.prevent.stop="toggleTopicFromKeyboard(data.id)" @keydown.space.prevent.stop="toggleTopicFromKeyboard(data.id)">
@@ -2516,7 +2538,7 @@ function toggleDesktop(panel: 'tree') {
             </div>
           </template>
         </VueFlow>
-        <OrbitDock v-if="orbitActive" ref="orbitDock" :left="orbitLeft" :right="orbitRight" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :graph-drag-id="draggingId" :breathing="breathing" :focused-topic-id="orbitFlyingTopicId" :returning-topic-id="orbitReturningTopicId" :flight-visuals="orbitFlightVisual" :transfer-busy="orbitFlightBusy" :swap-ids="orbitSwapIds" :add-pulse="orbitGroupPulse"
+        <OrbitDock v-if="orbitActive" ref="orbitDock" :left="orbitLeft" :right="orbitRight" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :graph-drag-id="draggingId" :breathing="breathing" :open-topic-ids="openOrbitTopics" :flight-visuals="orbitFlightVisual" :transfer-busy="orbitFlightBusy" :swap-ids="orbitSwapIds" :add-pulse="orbitGroupPulse"
           @formation="updateOrbitFormation"
           @select="selectOrbitItem" @drop="dropFromOrbit" @add-note="addNoteToOrbitGroup" @remove="removeOrbitItem" />
         <LinkAnimation v-if="noteLinkDrag" class="note-link-preview-layer" :from="noteLinkPreviewFrom" :to="noteLinkDrag.point"

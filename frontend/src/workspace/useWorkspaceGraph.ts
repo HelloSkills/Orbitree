@@ -9,7 +9,7 @@ import { hasMagneticContact } from './graphMagneticField'
 import { frameGather, gatherEase, gatherMix, mixGatherCamera, type GatherNode } from './graphGather'
 
 type Topic = DemoTopic
-type BranchOptions = { concurrent?: boolean; fitCamera?: boolean; duration?: number; closeDuration?: number; initialDelay?: number; noteIds?: readonly string[]; rootTarget?: XYPosition }
+type BranchOptions = { concurrent?: boolean; fitCamera?: boolean; duration?: number; closeDuration?: number; initialDelay?: number; noteIds?: readonly string[]; rootTarget?: XYPosition; moveRoot?: (progress: number) => void; orbitInsets?: { left: number; right: number } }
 const noteSpacing = 230
 const firstRingOffsets = [
   { x: -1, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 },
@@ -319,7 +319,6 @@ export function useWorkspaceGraph(
     const incoming = { id: '__orbit-release__', ...position, ...size }
     const currentById = new Map(nodes.value.map(node => [node.id, node]))
     const bundles = visibleTopics.value
-      .filter(topic => !isolatedIds.value.has(topic.id))
       .map(topic => {
         const ids = [topic.id, ...(expanded.has(topic.id) ? topic.notes.map(note => note.id) : [])]
           .filter(id => !excludedIds.has(id))
@@ -703,7 +702,7 @@ export function useWorkspaceGraph(
       return node ? [nodeBox(node)] : []
     })
     const bundles = visibleTopics.value
-      .filter(other => other.id !== topic.id && !isolatedIds.value.has(other.id))
+      .filter(other => other.id !== topic.id)
       .map(other => ({ topic: other, boxes: bundleBoxes([other.id, ...(expanded.has(other.id) ? other.notes.map(note => note.id) : [])]) }))
       .filter(bundle => bundle.boxes.length)
     for (const note of visibleStandaloneNotes.value) {
@@ -784,12 +783,24 @@ export function useWorkspaceGraph(
     return moves
   }
 
-  function expansionViewport(topic: Topic, noteTargets: XYPosition[], spaceMoves: { id: string; start: XYPosition; delta: XYPosition }[], rootPositionOverride?: XYPosition) {
+  function expansionViewport(topic: Topic, noteTargets: XYPosition[], spaceMoves: { id: string; start: XYPosition; delta: XYPosition }[], options: BranchOptions) {
     const { width, height } = flow.dimensions.value
     if (!width || !height) return undefined
+    const { rootTarget, orbitInsets } = options
+    // Include stationary pins too. Moving groups are already counted at their
+    // planned destinations below, so don't also frame their old positions.
+    const moving = new Set(spaceMoves.map(move => move.id))
+    const otherPins = orbitInsets ? visibleTopics.value
+      .filter(other => other.id !== topic.id && isolatedIds.value.has(other.id))
+      .flatMap(other => [other.id, ...other.notes.map(note => note.id)])
+      .flatMap(id => {
+        const node = flow.findNode(id)
+        return node && !moving.has(id) ? [nodeBox(node)] : []
+      }) : []
     const boxes = [
+      ...otherPins,
       nodeBox({ ...(flow.findNode(topic.id) ?? { id: topic.id, type: 'topic', position: rootPosition(topic) }),
-        position: rootPositionOverride ?? rootPosition(topic) }),
+        position: rootTarget ?? rootPosition(topic) }),
       ...topic.notes.map((note, index) => {
         const node = flow.findNode(note.id) ?? noteNode(note, noteTargets[index])
         return nodeBox({ ...node, position: noteTargets[index] })
@@ -804,7 +815,7 @@ export function useWorkspaceGraph(
     const top = Math.min(...boxes.map(box => box.y))
     const bottom = Math.max(...boxes.map(box => box.y + box.height))
     const cameraStart = flow.getViewport()
-    const margin = { left: 24, right: 24, top: 24, bottom: 88 }
+    const margin = { left: orbitInsets?.left ?? 24, right: orbitInsets?.right ?? 24, top: 24, bottom: 88 }
     const screenLeft = left * cameraStart.zoom + cameraStart.x
     const screenRight = right * cameraStart.zoom + cameraStart.x
     const screenTop = top * cameraStart.zoom + cameraStart.y
@@ -821,7 +832,7 @@ export function useWorkspaceGraph(
     const centerY = (top + bottom) / 2
     const viewCenterY = (margin.top + height - margin.bottom) / 2
     const cameraEnd: ViewportTransform = {
-      x: width / 2 - centerX * zoom,
+      x: (margin.left + width - margin.right) / 2 - centerX * zoom,
       y: viewCenterY - centerY * zoom,
       zoom,
     }
@@ -872,7 +883,7 @@ export function useWorkspaceGraph(
     const finalTargets = allTargets.map(target => ({ x: target.x + rootTravel.x, y: target.y + rootTravel.y }))
     const spaceMoves = open && !requestedIds ? planExpansionSpace(topic, finalTargets, nodes.value, options.rootTarget) : []
     const cameraPlan = open && options.fitCamera !== false
-      ? expansionViewport(topic, finalTargets, spaceMoves, options.rootTarget) : undefined
+      ? expansionViewport(topic, finalTargets, spaceMoves, options) : undefined
     let reservation: Map<string, XYPosition> | undefined
     if (open) {
       reservation = new Map(notes.map((note, index) => [note.id, finalTargets[topic.notes.indexOf(note)]]))
@@ -908,10 +919,11 @@ export function useWorkspaceGraph(
       if (progress.value === lastFrameProgress) return
       lastFrameProgress = progress.value
       const settled = progress.value === 1
+      options.moveRoot?.(progress.value)
       const currentHome = options.rootTarget ? rootCenterForNote(topic) : home
       const closeTarget = open ? home : currentHome
       const noteProgress = open ? progress.value * progress.value * (3 - 2 * progress.value) : progress.value
-      const spaceProgress = open ? 1 - (1 - progress.value) ** 2 : progress.value
+      const spaceProgress = options.moveRoot ? noteProgress : open ? 1 - (1 - progress.value) ** 2 : progress.value
       if (cameraPlan) {
         void flow.setViewport(mixGatherCamera(cameraPlan.cameraStart, cameraPlan.cameraEnd, gatherEase(progress.value), cameraPlan.width, cameraPlan.height))
       }

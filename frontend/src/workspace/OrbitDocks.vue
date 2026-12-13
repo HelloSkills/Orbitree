@@ -3,7 +3,7 @@ import { nextTick, ref } from 'vue'
 import OrbitDock from './OrbitDock.vue'
 import { orbitCapacity, type OrbitFootprint, type OrbitItem } from './orbit'
 
-const props = defineProps<{ left: boolean; right: boolean; items: (OrbitItem | null)[]; graphDragging: boolean; graphDragId?: string; breathing: boolean; focusedTopicId?: string | null; returningTopicId?: string | null; flightVisuals?: Record<string, { dockOpacity: number }>; transferBusy?: boolean; swapIds?: string[]; addPulse?: { id: string; key: number } | null }>()
+const props = defineProps<{ left: boolean; right: boolean; items: (OrbitItem | null)[]; graphDragging: boolean; graphDragId?: string; breathing: boolean; openTopicIds: ReadonlySet<string>; flightVisuals?: Record<string, { dockOpacity: number }>; transferBusy?: boolean; swapIds?: string[]; addPulse?: { id: string; key: number } | null }>()
 const emit = defineEmits<{
   select: [id: string]; drop: [id: string, slot: number | null, point: { x: number; y: number } | OrbitFootprint]
   addNote: [id: string, event: MouseEvent]; remove: [id: string]
