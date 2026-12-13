@@ -5,6 +5,7 @@ import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
 import { graphZoomMin } from './graphZoom'
 import { useWorkspaceData } from './useWorkspaceData'
 import AppearanceDrawer from './AppearanceDrawer.vue'
+import AdminPanel from './AdminPanel.vue'
 import DrawerPanel from './DrawerPanel.vue'
 import CanvasEdges from './CanvasEdges.vue'
 import GraphBackground from './GraphBackground.vue'
@@ -37,7 +38,7 @@ import '@vue-flow/core/dist/style.css'
 import './workspace.css'
 import './graph-palettes.css'
 
-const props = defineProps<{ userId?: number; userName?: string; initData?: string }>()
+const props = defineProps<{ userId?: number; userName?: string; initData?: string; isAdmin?: boolean }>()
 const workspaceGrid = ref<HTMLDivElement | null>(null)
 const { visibleTopics, archivedTopics, visibleStandaloneNotes, archivedStandaloneNotes, archivedCount, archiveCompleted, forgetArchivedItems, restoreArchivedItems, storedLocally } = useWormhole(props.userId)
 const {
@@ -229,6 +230,24 @@ async function syncTelegramColors() {
 }
 watch([palette, wormholeOpen], syncTelegramColors, { flush: 'post' })
 onMounted(syncTelegramColors)
+
+let activityTimer: ReturnType<typeof setInterval> | undefined
+async function reportActivity() {
+  if (!props.initData || document.visibilityState !== 'visible') return
+  try {
+    await fetch('/api/telegram/activity', { method: 'POST', headers: { 'x-telegram-init-data': props.initData } })
+  } catch { /* activity is best effort; workspace remains usable offline */ }
+}
+function resumeActivity() { if (document.visibilityState === 'visible') void reportActivity() }
+onMounted(() => {
+  void reportActivity()
+  activityTimer = setInterval(() => void reportActivity(), 30_000)
+  document.addEventListener('visibilitychange', resumeActivity)
+})
+onBeforeUnmount(() => {
+  if (activityTimer) clearInterval(activityTimer)
+  document.removeEventListener('visibilitychange', resumeActivity)
+})
 const {
   flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics, resumePhysicsAfterRelease, animateNoteMerge, makeMergeSpace,
   toggleTopic: toggleGraphTopic, animateNewNote, animateNoteLink, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, forgetNodePositions, moveGraphCenterTo,
@@ -2167,6 +2186,7 @@ function toggleDesktop(panel: 'tree') {
         </NoteHint>
         <button class="mobile-panel-trigger" :aria-pressed="mobilePanel === 'tree'" @click="togglePanel('tree')">Дерево</button>
       </div>
+      <AdminPanel v-if="isAdmin" :init-data="initData" />
       <AppearanceDrawer :target="workspaceGrid" :error="error"
         :tooltips-enabled="tooltipsEnabled" @tooltips-enabled="setTooltipsEnabled"
         :orbit-enabled="orbitEnabled" :orbit-available="orbitDesktop" @orbit-enabled="changeOrbitEnabled"

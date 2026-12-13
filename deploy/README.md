@@ -63,6 +63,15 @@ node /srv/projects/orbitree/deploy/get-telegram-chat-id.js
 
 Put the numeric result into `.env` as `TELEGRAM_LINK_CHAT_ID=<id>`. Keep both values private. Optionally set `TELEGRAM_MENU_BUTTON_TEXT` (defaults to `Open App`). The notifier synchronizes the bot's menu button through Telegram Bot API `setChatMenuButton` whenever it runs, and sends the URL to this private chat only when the URL changes. The Quick Tunnel needs no Cloudflare account or token; its current `trycloudflare.com` URL appears in the `cloudflared` container logs.
 
+For the admin panel, open Orbitree in Telegram once as `@helloskills`, then read the verified account ID from the backend user database:
+
+```bash
+cd /srv/projects/orbitree
+docker compose exec backend node --input-type=module -e "import {DatabaseSync} from 'node:sqlite'; const db=new DatabaseSync('/app/data/users.sqlite',{readOnly:true}); console.log(db.prepare(\"SELECT telegram_id FROM users WHERE lower(json_extract(profile_json,'$.username'))='helloskills'\").all()); db.close()"
+```
+
+Set the returned number as `ADMIN_TELEGRAM_ID` in `.env`, keep `ADMIN_TELEGRAM_USERNAME=helloskills`, and redeploy. The server checks both values against Telegram's signed Mini App profile.
+
 ## Install the GitHub Actions runner
 
 In **HelloSkills/Orbitree → Settings → Actions → Runners**, choose **New self-hosted runner**, then **Linux** and **x64**. On the FIREBAT, follow GitHub's displayed download and configuration commands. The runner registration token is temporary; enter it only in the server terminal and do not share it.

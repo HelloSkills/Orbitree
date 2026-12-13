@@ -6,6 +6,8 @@ import { registerWorkspaceRoutes } from './workspaces/routes.js'
 
 export function buildApp({
   botToken = process.env.TELEGRAM_BOT_TOKEN,
+  adminTelegramId = process.env.ADMIN_TELEGRAM_ID || '',
+  adminUsername = process.env.ADMIN_TELEGRAM_USERNAME || 'helloskills',
   userDbPath = process.env.USER_DB_PATH || 'data/users.sqlite',
   workspaceDbPath = process.env.WORKSPACE_DB_PATH || 'data/workspaces.sqlite',
 } = {}) {
@@ -15,7 +17,7 @@ export function buildApp({
 
   app.addHook('onClose', async () => { users.close(); workspaces.close() })
   app.get('/api/health', async () => ({ ok: true }))
-  app.register(registerTelegramRoutes, { prefix: '/api/telegram', botToken, users })
+  app.register(registerTelegramRoutes, { prefix: '/api/telegram', botToken, users, adminTelegramId, adminUsername })
   app.register(registerWorkspaceRoutes, { prefix: '/api/workspace', botToken, workspaces })
 
   return app

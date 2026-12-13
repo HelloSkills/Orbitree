@@ -5,6 +5,8 @@ services:
     build: ./backend
     environment:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      ADMIN_TELEGRAM_ID: ${ADMIN_TELEGRAM_ID:-}
+      ADMIN_TELEGRAM_USERNAME: ${ADMIN_TELEGRAM_USERNAME:-helloskills}
     volumes:
       - user_data:/app/data
     restart: unless-stopped

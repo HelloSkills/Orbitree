@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 interface TelegramLogin {
   user: { id: number; firstName: string; username?: string }
   isNew: boolean
+  isAdmin: boolean
 }
 
 export function useTelegramLogin(initData: string) {
