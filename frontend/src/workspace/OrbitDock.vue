@@ -184,7 +184,7 @@ onBeforeUnmount(cancel)
           <template v-if="items[index]">
             <div class="orbit-card" :class="[`orbit-${items[index]!.kind}`, { 'orbit-transfer-hidden': swapIds?.includes(items[index]!.id), 'orbit-completed': items[index]!.completed, 'orbit-chain-active': items[index]!.id === focusedTopicId || items[index]!.id === returningTopicId }]"
               :style="{ opacity: flightVisuals?.[items[index]!.id]?.dockOpacity ?? (items[index]!.id === focusedTopicId || items[index]!.id === returningTopicId ? 0.16 : undefined), transition: 'border-color 200ms, box-shadow 180ms ease-out' }"
-              role="button" tabindex="0" :aria-label="`Закреп: ${items[index]!.title}.${items[index]!.completed ? ' Завершено.' : ''} Перетащите для перестановки или возврата на поле`"
+              role="button" tabindex="0" :aria-label="`Закреп: ${items[index]!.title}.${items[index]!.completed ? ' Завершено.' : ''}${items[index]!.hasImage ? ' Есть скриншот.' : ''}${items[index]!.subtaskCount ? ` Подзадачи: ${items[index]!.completedSubtaskCount ?? 0} из ${items[index]!.subtaskCount}.` : ''} Перетащите для перестановки или возврата на поле`"
               :data-orbit-id="items[index]!.id" @pointerdown="start($event, items[index]!)" @pointermove="move" @pointerup="finish" @pointercancel="cancel"
               @keydown.enter.self.prevent="emit('select', items[index]!.id)" @keydown.space.self.prevent="emit('select', items[index]!.id)"
               @keydown.up.self.prevent="emit('drop', items[index]!.id, index - 1, { x: 0, y: 0 })" @keydown.down.self.prevent="emit('drop', items[index]!.id, index + 1, { x: 0, y: 0 })">
@@ -196,7 +196,18 @@ onBeforeUnmount(cancel)
                 <span class="topic-label" :style="topicTitleStyle(items[index]!.title)">{{ items[index]!.title }}</span>
                 <small>{{ items[index]!.count }} заметок</small>
               </span>
-              <span v-else class="orbit-card-title">{{ items[index]!.title }}</span>
+              <span v-else class="orbit-note-content" :class="{ 'has-image': items[index]!.hasImage, 'has-list': items[index]!.subtaskCount }">
+                <span v-if="items[index]!.hasImage" class="orbit-content-icon" aria-hidden="true">
+                  <svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.8" /><circle cx="5" cy="6" r="1.1" /><path d="m2.5 11 3.2-3 2.2 2 2-1.6 3.6 3.1" /></svg>
+                </span>
+                <span v-if="items[index]!.subtaskCount" class="orbit-content-icon" aria-hidden="true">
+                  <svg viewBox="0 0 16 16"><path d="m1.5 4 1.2 1.2 2-2.2M7 4h7M1.5 9l1.2 1.2 2-2.2M7 9h7M1.5 14l1.2 1.2 2-2.2M7 14h7" /></svg>
+                </span>
+                <span class="orbit-card-title">{{ items[index]!.title }}</span>
+                <span v-if="items[index]!.subtaskCount" class="orbit-content-tooltip" role="tooltip">
+                  Подзадачи · {{ items[index]!.completedSubtaskCount ?? 0 }} из {{ items[index]!.subtaskCount }}
+                </span>
+              </span>
               <span v-if="items[index]!.completed" class="orbit-completion-badge" aria-hidden="true"><SmoothRing /><CompletionMark /></span>
               <button v-if="items[index]!.kind === 'topic'" type="button" class="topic-add-note orbit-action orbit-add-note" :aria-label="`Добавить заметку в ${items[index]!.title}`"
                 v-app-tooltip="'Добавить заметку'" @pointerdown.stop @mousedown.stop @click.stop="emit('addNote', items[index]!.id, $event)">
@@ -228,7 +239,15 @@ onBeforeUnmount(cancel)
           <span class="topic-label" :style="topicTitleStyle(ghost.title)">{{ ghost.title }}</span>
           <small>{{ ghost.count }} заметок</small>
         </span>
-        <span v-else class="orbit-card-title">{{ ghost.title }}</span>
+        <span v-else class="orbit-note-content" :class="{ 'has-image': ghost.hasImage, 'has-list': ghost.subtaskCount }">
+          <span v-if="ghost.hasImage" class="orbit-content-icon" aria-hidden="true">
+            <svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.8" /><circle cx="5" cy="6" r="1.1" /><path d="m2.5 11 3.2-3 2.2 2 2-1.6 3.6 3.1" /></svg>
+          </span>
+          <span v-if="ghost.subtaskCount" class="orbit-content-icon" aria-hidden="true">
+            <svg viewBox="0 0 16 16"><path d="m1.5 4 1.2 1.2 2-2.2M7 4h7M1.5 9l1.2 1.2 2-2.2M7 9h7M1.5 14l1.2 1.2 2-2.2M7 14h7" /></svg>
+          </span>
+          <span class="orbit-card-title">{{ ghost.title }}</span>
+        </span>
         <span v-if="ghost.completed" class="orbit-completion-badge" :style="{ color: drag.success, background: drag.badgeBackground }"><SmoothRing /><CompletionMark /></span>
       </div>
     </Teleport>
@@ -269,7 +288,15 @@ onBeforeUnmount(cancel)
 .orbit-topic.orbit-chain-active { --ring-color: var(--accent); }
 .orbit-empty { position: relative; --ring-color: color-mix(in srgb, var(--accent) 35%, transparent); border-color: transparent !important; }
 .orbit-hover .orbit-empty { --ring-color: var(--accent); }
-.orbit-card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; width: 100%; min-width: 0; max-width: calc(100% - 20px); max-height: 32px; overflow: hidden; overflow-wrap: anywhere; text-align: center; line-height: 16px; }
+.orbit-note-content { position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; min-width: 0; }
+.orbit-content-icon { display: grid; place-items: center; flex: none; width: 14px; height: 14px; transform: translateY(1px); }
+.orbit-content-icon svg { display: block; width: 14px; height: 14px; fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.orbit-card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; flex: 0 1 auto; width: auto; min-width: 0; max-width: 100%; max-height: 32px; overflow: hidden; overflow-wrap: anywhere; text-align: center; line-height: 16px; }
+.orbit-note-content.has-image .orbit-card-title,
+.orbit-note-content.has-list .orbit-card-title { max-width: calc(100% - 18px); }
+.orbit-note-content.has-image.has-list .orbit-card-title { max-width: calc(100% - 36px); }
+.orbit-content-tooltip { display: none; position: absolute; z-index: 6; top: calc(100% + 15px); left: 50%; width: max-content; max-width: min(240px, 70vw); padding: 6px 9px; transform: translateX(-50%); border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); box-shadow: 0 5px 16px #0007; font-size: 11px; line-height: 15px; pointer-events: none; }
+.orbit-card:hover .orbit-content-tooltip, .orbit-card:focus-visible .orbit-content-tooltip { display: block; }
 .orbit-card small { color: var(--muted); font-size: 10px; }
 .orbit-topic .orbit-topic-text { --topic-text-scale: 0.7931034483; flex-shrink: 0; }
 .orbit-topic .orbit-topic-text small { font-size: 11.6667px; line-height: 16px; }

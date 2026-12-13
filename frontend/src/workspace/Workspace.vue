@@ -151,7 +151,12 @@ const orbitItems = computed<(OrbitItem | null)[]>(() => orbitSlots.value.map(id 
   const topic = visibleTopics.value.find(item => item.id === id)
   if (topic) return { id, title: topic.title, kind: 'topic', count: topic.notes.length, completed: topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id)) }
   const note = [...visibleTopics.value.flatMap(topic => topic.notes), ...visibleStandaloneNotes.value].find(item => item.id === id)
-  return note ? { id, title: note.title, kind: 'note', completed: completed.has(id) } : null
+  return note ? {
+    id, title: note.title, kind: 'note', completed: completed.has(id),
+    hasImage: Boolean(note.image),
+    subtaskCount: note.subtasks?.length ?? 0,
+    completedSubtaskCount: note.subtasks?.filter(subtask => subtask.done).length ?? 0,
+  } : null
 }))
 const shownBackground = computed(() => wormholeOpen.value ? 'space' : background.value)
 const savedViews: { main?: ViewportTransform; wormhole?: ViewportTransform } = {}

@@ -41,7 +41,16 @@ export const orbitAnchors = Array.from({ length: orbitCapacity }, (_, index) => 
 // Keep the line's overhang equal above and below the outermost slots.
 export const orbitPath = `M${orbitXAt(-320)} 30 A${radius} ${radius} 0 0 1 ${orbitXAt(320)} 670`
 
-export interface OrbitItem { id: string; title: string; kind: 'topic' | 'note'; count?: number; completed: boolean }
+export interface OrbitItem {
+  id: string
+  title: string
+  kind: 'topic' | 'note'
+  count?: number
+  completed: boolean
+  hasImage?: boolean
+  subtaskCount?: number
+  completedSubtaskCount?: number
+}
 
 export type OrbitFootprint = { x: number; y: number; width: number; height: number }
 
