@@ -516,6 +516,8 @@
   100% { transform: scale(var(--merge-inverse-scale-x, 1.43003413), var(--merge-inverse-scale-y, .51724138)); }
 }
 @media (prefers-reduced-motion: reduce) {
+  .note-node .note-symbol,
+  .note-text .node-label { transition: none; }
   .note-node-shell.merging-into-topic > .note-node,
   .note-node-shell.merging-into-topic .note-text,
   .note-node-shell.merging-into-topic .merge-morph-ring rect,
@@ -599,15 +601,21 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   color: var(--success); font-size: 10px; font-weight: 800; line-height: 1;
 }
 .note-node.completed { --node-hover-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 20%, transparent); }
-.note-text { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 38px; min-width: 0; line-height: 19px; transform: translateZ(0); transform-origin: center; backface-visibility: hidden; will-change: transform; }
-.note-node .note-symbol { display: grid; place-items: center; flex: none; width: 16px; height: 16px; line-height: 1; transform: translateY(1px); }
+.note-text { display: flex; align-items: center; justify-content: center; gap: 0; width: 100%; height: 38px; min-width: 0; line-height: 19px; transform: translateZ(0); transform-origin: center; backface-visibility: hidden; will-change: transform; }
+.note-node .note-symbol { display: grid; place-items: center; flex: none; width: 0; height: 16px; margin-right: 0; overflow: hidden; opacity: 0; line-height: 1; transform: translateY(1px) scale(.72); transform-origin: center; transition: width 240ms ease, margin-right 240ms ease, opacity 180ms ease, transform 240ms cubic-bezier(.2,.7,.25,1); }
+.note-node .note-symbol.is-visible { width: 16px; margin-right: 6px; opacity: 1; transform: translateY(1px) scale(1); }
 .note-node .note-symbol svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 1020px), (pointer: coarse) {
+  .note-node .note-symbol.is-visible { transform: translateY(-1px) scale(1); }
+}
 .node-label {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
   flex: 0 1 auto; min-width: 0; max-width: 100%; max-height: 38px; line-height: 19px; overflow: hidden; overflow-wrap: anywhere; text-align: center;
 }
-.note-text:has(> .note-symbol) .node-label { max-width: calc(100% - 22px); }
-.note-text:has(> .note-symbol + .note-symbol) .node-label { max-width: calc(100% - 44px); }
+.note-text.has-note-image .node-label,
+.note-text.has-note-list .node-label { max-width: calc(100% - 22px); }
+.note-text.has-note-image.has-note-list .node-label { max-width: calc(100% - 44px); }
+.note-text .node-label { transition: max-width 240ms ease; }
 .node-tooltip { display: none; position: absolute; z-index: 2; bottom: calc(100% + 7px); left: 50%; transform: translateX(-50%); width: 224px; max-width: 66vw; padding: 10px; border: 2px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 5px 20px #0007; pointer-events: none; }
 .note-content-tooltip { display: none; position: absolute; z-index: 3; top: calc(100% + 20px); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(260px, 70vw); padding: 8px 11px; border: 2px solid var(--border); border-radius: 9px; background: var(--surface); box-shadow: 0 5px 20px #0007; color: var(--text); font-size: 12px; line-height: 17px; text-align: start; pointer-events: none; }
 .note-content-tooltip > span { display: block; overflow-wrap: anywhere; }

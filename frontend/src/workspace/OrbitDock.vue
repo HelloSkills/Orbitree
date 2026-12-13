@@ -197,10 +197,10 @@ onBeforeUnmount(cancel)
                 <small>{{ items[index]!.count }} заметок</small>
               </span>
               <span v-else class="orbit-note-content" :class="{ 'has-image': items[index]!.hasImage, 'has-list': items[index]!.subtaskCount }">
-                <span v-if="items[index]!.hasImage" class="orbit-content-icon" aria-hidden="true">
+                <span class="orbit-content-icon" :class="{ 'is-visible': items[index]!.hasImage }" aria-hidden="true">
                   <svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.8" /><circle cx="5" cy="6" r="1.1" /><path d="m2.5 11 3.2-3 2.2 2 2-1.6 3.6 3.1" /></svg>
                 </span>
-                <span v-if="items[index]!.subtaskCount" class="orbit-content-icon" aria-hidden="true">
+                <span class="orbit-content-icon" :class="{ 'is-visible': items[index]!.subtaskCount }" aria-hidden="true">
                   <svg viewBox="0 0 16 16"><path d="m1.5 4 1.2 1.2 2-2.2M7 4h7M1.5 9l1.2 1.2 2-2.2M7 9h7M1.5 14l1.2 1.2 2-2.2M7 14h7" /></svg>
                 </span>
                 <span class="orbit-card-title">{{ items[index]!.title }}</span>
@@ -240,10 +240,10 @@ onBeforeUnmount(cancel)
           <small>{{ ghost.count }} заметок</small>
         </span>
         <span v-else class="orbit-note-content" :class="{ 'has-image': ghost.hasImage, 'has-list': ghost.subtaskCount }">
-          <span v-if="ghost.hasImage" class="orbit-content-icon" aria-hidden="true">
+          <span class="orbit-content-icon" :class="{ 'is-visible': ghost.hasImage }" aria-hidden="true">
             <svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.8" /><circle cx="5" cy="6" r="1.1" /><path d="m2.5 11 3.2-3 2.2 2 2-1.6 3.6 3.1" /></svg>
           </span>
-          <span v-if="ghost.subtaskCount" class="orbit-content-icon" aria-hidden="true">
+          <span class="orbit-content-icon" :class="{ 'is-visible': ghost.subtaskCount }" aria-hidden="true">
             <svg viewBox="0 0 16 16"><path d="m1.5 4 1.2 1.2 2-2.2M7 4h7M1.5 9l1.2 1.2 2-2.2M7 9h7M1.5 14l1.2 1.2 2-2.2M7 14h7" /></svg>
           </span>
           <span class="orbit-card-title">{{ ghost.title }}</span>
@@ -288,13 +288,15 @@ onBeforeUnmount(cancel)
 .orbit-topic.orbit-chain-active { --ring-color: var(--accent); }
 .orbit-empty { position: relative; --ring-color: color-mix(in srgb, var(--accent) 35%, transparent); border-color: transparent !important; }
 .orbit-hover .orbit-empty { --ring-color: var(--accent); }
-.orbit-note-content { position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; min-width: 0; }
-.orbit-content-icon { display: grid; place-items: center; flex: none; width: 14px; height: 14px; transform: translateY(1px); }
+.orbit-note-content { position: relative; display: flex; align-items: center; justify-content: center; gap: 0; width: 100%; min-width: 0; }
+.orbit-content-icon { display: grid; place-items: center; flex: none; width: 0; height: 14px; margin-right: 0; overflow: hidden; opacity: 0; transform: translateY(1px) scale(.72); transform-origin: center; transition: width 240ms ease, margin-right 240ms ease, opacity 180ms ease, transform 240ms cubic-bezier(.2,.7,.25,1); }
+.orbit-content-icon.is-visible { width: 14px; margin-right: 4px; opacity: 1; transform: translateY(1px) scale(1); }
 .orbit-content-icon svg { display: block; width: 14px; height: 14px; fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .orbit-card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; flex: 0 1 auto; width: auto; min-width: 0; max-width: 100%; max-height: 32px; overflow: hidden; overflow-wrap: anywhere; text-align: center; line-height: 16px; }
 .orbit-note-content.has-image .orbit-card-title,
 .orbit-note-content.has-list .orbit-card-title { max-width: calc(100% - 18px); }
 .orbit-note-content.has-image.has-list .orbit-card-title { max-width: calc(100% - 36px); }
+.orbit-card-title { transition: max-width 240ms ease; }
 .orbit-content-tooltip { display: none; position: absolute; z-index: 6; top: calc(100% + 15px); left: 50%; width: max-content; max-width: min(240px, 70vw); padding: 6px 9px; transform: translateX(-50%); border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); box-shadow: 0 5px 16px #0007; font-size: 11px; line-height: 15px; pointer-events: none; }
 .orbit-card:hover .orbit-content-tooltip, .orbit-card:focus-visible .orbit-content-tooltip { display: block; }
 .orbit-card small { color: var(--muted); font-size: 10px; }
@@ -333,5 +335,8 @@ onBeforeUnmount(cancel)
 @keyframes orbit-breathe { 0%, 100% { opacity: .68; } 50% { opacity: 1; } }
 @keyframes orbit-rock-travel { from { offset-distance: 0%; opacity: .25; } to { offset-distance: 100%; opacity: .7; } }
 .orbit-drag-ghost { position: fixed; z-index: 40; pointer-events: none; transition: none; transform: none; }
-@media (prefers-reduced-motion: reduce) { .orbit-breathing .orbit-curve, .orbit-rocks i { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .orbit-content-icon, .orbit-card-title { transition: none; }
+  .orbit-breathing .orbit-curve, .orbit-rocks i { animation: none; }
+}
 </style>
