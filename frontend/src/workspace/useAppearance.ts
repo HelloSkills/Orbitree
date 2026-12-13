@@ -10,6 +10,7 @@ export const priorityAnimations = [
   { id: 'waves', label: 'Волны' },
 ] as const
 export type PriorityAnimation = typeof priorityAnimations[number]['id']
+export const defaultPriorityAnimation: PriorityAnimation = 'breath'
 export const priorityAnimationKey: InjectionKey<Readonly<Ref<PriorityAnimation>>> = Symbol('priorityAnimation')
 
 export const backgrounds = [
@@ -45,7 +46,7 @@ export function useAppearance() {
   const linkAnimation = ref<LinkAnimationKind>('helix')
   const linkSpeed = ref(defaultLinkSpeed)
   const deletionAnimation = ref<DeletionKind>('nova')
-  const priorityAnimation = ref<PriorityAnimation>('comet')
+  const priorityAnimation = ref<PriorityAnimation>(defaultPriorityAnimation)
   const breathing = ref(true)
   const breathingStrength = ref(defaultBreathingStrength)
   const magneticField = ref(true)

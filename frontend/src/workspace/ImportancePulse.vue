@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, inject } from 'vue'
-import { priorityAnimationKey, type PriorityAnimation } from './useAppearance'
+import { defaultPriorityAnimation, priorityAnimationKey, type PriorityAnimation } from './useAppearance'
 import type { Importance } from './demo'
 
 const props = defineProps<{ level?: Importance; variant?: PriorityAnimation }>()
 const selected = inject(priorityAnimationKey)
-const effect = computed(() => props.variant ?? selected?.value ?? 'comet')
+const effect = computed(() => props.variant ?? selected?.value ?? defaultPriorityAnimation)
 </script>
 
 <template>

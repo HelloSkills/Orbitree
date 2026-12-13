@@ -273,18 +273,6 @@ onUnmounted(() => {
                   </div>
                   <div v-else-if="tab.id === 'physics'" class="appearance-physics">
                     <section>
-                      <h3>Анимация приоритета</h3>
-                      <div class="chain-animation-options priority-options" role="group" aria-label="Анимация приоритета">
-                        <button v-for="item in priorityAnimations" :key="item.id" type="button"
-                          :aria-pressed="priorityAnimation === item.id" @click="emit('priorityAnimation', item.id)">
-                          <span>{{ item.label }}</span>
-                          <span class="priority-sample" aria-hidden="true">
-                            <ImportancePulse v-if="open && activeTab === index" :level="2" :variant="item.id" />
-                          </span>
-                        </button>
-                      </div>
-                    </section>
-                    <section>
                       <h3>Связи графа</h3>
                       <label class="appearance-speed">
                         <span>Скорость <span>{{ edgeSpeed }}%</span></span>
@@ -321,6 +309,18 @@ onUnmounted(() => {
                           <span>{{ item.label }}</span>
                           <span class="link-animation-miniature">
                             <LinkAnimation :animation="item.id" :speed="linkSpeed" :active="open && activeTab === index" miniature :color-key="colorKey" />
+                          </span>
+                        </button>
+                      </div>
+                    </section>
+                    <section>
+                      <h3>Анимация приоритета</h3>
+                      <div class="chain-animation-options priority-options" role="group" aria-label="Анимация приоритета">
+                        <button v-for="item in priorityAnimations" :key="item.id" type="button"
+                          :aria-pressed="priorityAnimation === item.id" @click="emit('priorityAnimation', item.id)">
+                          <span>{{ item.label }}</span>
+                          <span class="priority-sample" aria-hidden="true">
+                            <ImportancePulse v-if="open && activeTab === index" :level="2" :variant="item.id" />
                           </span>
                         </button>
                       </div>
@@ -758,11 +758,9 @@ onUnmounted(() => {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .appearance-physics .priority-options button {
-  justify-items: center;
   min-width: 0;
-  padding-inline: 2px;
+  overflow-wrap: anywhere;
   overflow: hidden;
-  font-size: 13px;
 }
 .priority-sample {
   display: block;
