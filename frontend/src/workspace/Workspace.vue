@@ -1057,7 +1057,7 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
   let deletion: ReturnType<typeof prepareDeletion> | undefined
   try {
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (mode !== 'archive' && !reduceMotion) {
+    if (mode === 'purge-archive' && !reduceMotion) {
       await collapseGroupsBeforeDelete(targets)
     }
     if (!reduceMotion) {
@@ -1080,7 +1080,7 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
           })
           return [{ id, element, drift }]
         })
-        if (mode !== 'archive') {
+        if (mode === 'purge-archive') {
           const roots = new Set([...targets.map(topic => topic.id), ...standaloneTargets.map(note => note.id)])
           deletion = prepareDeletion(dustTargets.filter(target => roots.has(target.id)), graph, deletionAnimation.value, viewport.value.zoom)
           deletionEffects.add(deletion)
