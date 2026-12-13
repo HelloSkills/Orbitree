@@ -269,7 +269,7 @@ onBeforeUnmount(cancel)
 .orbit-topic.orbit-chain-active { --ring-color: var(--accent); }
 .orbit-empty { position: relative; --ring-color: color-mix(in srgb, var(--accent) 35%, transparent); border-color: transparent !important; }
 .orbit-hover .orbit-empty { --ring-color: var(--accent); }
-.orbit-card-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; text-align: center; line-height: 16px; max-width: 100%; }
+.orbit-card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; width: 100%; min-width: 0; max-width: calc(100% - 20px); max-height: 32px; overflow: hidden; overflow-wrap: anywhere; text-align: center; line-height: 16px; }
 .orbit-card small { color: var(--muted); font-size: 10px; }
 .orbit-topic .orbit-topic-text { --topic-text-scale: 0.7931034483; flex-shrink: 0; }
 .orbit-topic .orbit-topic-text small { font-size: 11.6667px; line-height: 16px; }
