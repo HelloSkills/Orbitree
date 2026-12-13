@@ -1,7 +1,57 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { registerHooks } from 'node:module'
-import { normalizeOrbitSlots, placeInOrbit, orbitAnchors } from '../src/workspace/orbit.ts'
+import { normalizeOrbitSlots, placeInOrbit, orbitAnchors, orbitLaunchFrame, orbitNotesStart, orbitTransferFrame } from '../src/workspace/orbit.ts'
+
+test('the orbit spark arrives before the group and its notes appear', () => {
+  const start = orbitLaunchFrame(0)
+  assert.equal(start.dockOpacity, 1)
+  assert.equal(start.opacity, 0)
+  const flying = orbitLaunchFrame(0.23)
+  assert.ok(flying.travel > 0 && flying.travel < 1 && flying.spark > 0 && flying.trail > 0)
+  for (let frame = 0; frame <= 100; frame++) {
+    const state = orbitLaunchFrame(frame / 100)
+    if (state.travel < 1) assert.equal(state.opacity, 0)
+    if (state.opacity > 0) assert.equal(state.trail, 0)
+  }
+  const landing = orbitLaunchFrame(orbitNotesStart)
+  assert.equal(landing.travel, 1)
+  assert.ok(landing.opacity > 0 && landing.spark > 0)
+  const end = orbitLaunchFrame(1)
+  assert.equal(end.spark, 0)
+  assert.equal(end.opacity, 1)
+  assert.equal(end.scale, 1)
+})
+
+test('closing reverses the launch and the card is invisible throughout travel', () => {
+  for (let frame = 0; frame <= 100; frame++) {
+    const time = frame / 100
+    const launch = orbitLaunchFrame(1 - time)
+    const returning = orbitLaunchFrame(time, true)
+    assert.deepEqual(returning, { ...launch, travel: 1 - launch.travel })
+    if (returning.travel > 0) assert.equal(returning.opacity, 0)
+    if (returning.travel > 0 && returning.travel < 1) assert.ok(returning.spark > 0)
+  }
+})
+
+test('manual transfers shrink, travel as a spark, then grow at the other end', () => {
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-10)
+  near(orbitTransferFrame(0).scale, 1)
+  near(orbitTransferFrame(1).opacity, 1)
+  near(orbitTransferFrame(0.5).travel, 0.5)
+  for (let frame = 0; frame <= 100; frame++) {
+    const time = frame / 100
+    const state = orbitTransferFrame(time)
+    const opposite = orbitTransferFrame(1 - time)
+    near(state.travel, 1 - opposite.travel)
+    near(state.opacity, opposite.opacity)
+    near(state.scale, opposite.scale)
+    if (state.travel > 0 && state.travel < 1) {
+      assert.equal(state.opacity, 0)
+      assert.equal(state.spark, 1)
+    }
+  }
+})
 
 test('orbit has five vertically spaced anchors with room for cards', () => {
   assert.equal(orbitAnchors.length, 5)

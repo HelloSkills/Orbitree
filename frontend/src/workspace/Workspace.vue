@@ -20,7 +20,7 @@ import ImportancePicker from './ImportancePicker.vue'
 import ImportancePulse from './ImportancePulse.vue'
 import NoteHint from './NoteHint.vue'
 import SmoothRing from './SmoothRing.vue'
-import { normalizeOrbitSlots, placeInOrbit, orbitCapacity, type OrbitItem } from './orbit'
+import { normalizeOrbitSlots, placeInOrbit, orbitCapacity, orbitLaunchFrame, orbitNotesStart, orbitRevealEnd, orbitTransferDuration, orbitTransferFrame, orbitTransferSplit, type OrbitItem } from './orbit'
 import TreeNoteRow from './TreeNoteRow.vue'
 import TreePin from './TreePin.vue'
 import { useTreeOrder } from './useTreeOrder'
@@ -141,7 +141,7 @@ const openOrbitTopics = ref(new Set<string>())
 const orbitFlightBusy = ref(false)
 const orbitGroupPulse = ref<{ id: string; key: number } | null>(null)
 let orbitGroupPulseKey = 0
-const orbitFlightDuration = 0.94
+const orbitFlightDuration = 1.22
 const graphTopics = computed(() => !orbitActive.value ? shownTopics.value : shownTopics.value
   .filter(topic => !orbitIds.value.has(topic.id) || openOrbitTopics.value.has(topic.id)).map(topic => topic.notes.some(note => orbitIds.value.has(note.id))
     ? { ...topic, notes: topic.notes.filter(note => !orbitIds.value.has(note.id)) } : topic))
@@ -316,15 +316,47 @@ function orbitGraphSlot({ node }: OrbitGraphDrag) {
     width: box.width * camera.zoom, height: box.height * camera.zoom,
   }, node.id)
 }
-function startOrbitGraphDrag(event: OrbitGraphDrag) { startDrag(event) }
+let orbitPickup: { center: XYPosition; card: HTMLElement; image?: HTMLElement } | undefined
+function startOrbitGraphDrag(event: OrbitGraphDrag) {
+  const card = orbitActive.value && graphCardElement(event.node.id)
+  orbitPickup?.image?.remove()
+  orbitPickup = card ? { center: cardCenter(card), card } : undefined
+  startDrag(event)
+}
+// Over a free slot, show the pickup point just like the dimmed pin on a drag out.
+function showOrbitPickup(overSlot: boolean) {
+  if (!orbitPickup || !graphElement.value) return
+  if (overSlot && !orbitPickup.image) {
+    const { card, center } = orbitPickup
+    const image = card.cloneNode(true) as HTMLElement
+    image.inert = true
+    image.setAttribute('aria-hidden', 'true')
+    image.removeAttribute('data-topic-id')
+    image.removeAttribute('data-note-id')
+    image.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'))
+    Object.assign(image.style, {
+      position: 'fixed', pointerEvents: 'none', zIndex: '5', opacity: '0.42',
+      left: center.x - card.offsetWidth / 2 + 'px', top: center.y - card.offsetHeight / 2 + 'px',
+      transform: `scale(${viewport.value.zoom})`, transition: 'none',
+    })
+    graphElement.value.append(image)
+    orbitPickup.image = image
+  }
+  if (orbitPickup.image) orbitPickup.image.style.visibility = overSlot ? 'visible' : 'hidden'
+}
+onBeforeUnmount(() => orbitPickup?.image?.remove())
 function moveOrbitGraphDrag(event: OrbitGraphDrag) {
   dragNode(event)
-  orbitGraphSlot(event)
+  showOrbitPickup(orbitGraphSlot(event) != null)
 }
 function endOrbitGraphDrag(event: OrbitGraphDrag) {
   const slot = orbitGraphSlot(event)
+  showOrbitPickup(slot != null)
+  const image = orbitPickup?.image
+  orbitPickup = undefined
   endDrag(event)
-  if (slot != null) dockOnOrbit(event.node.id, slot, true)
+  if (slot != null) void dockOnOrbit(event.node.id, slot, true, image).finally(() => image?.remove())
+  else image?.remove()
   orbitDock.value?.clearHover()
 }
 function orbitCardElement(id: string) {
@@ -336,7 +368,6 @@ function graphCardElement(id: string) {
   return node?.querySelector<HTMLElement>('.topic-node, .note-node')
 }
 const orbitSwapIds = ref<string[]>([])
-const orbitReleaseDuration = 780
 const transferFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
 function transferSnapshot(element: HTMLElement) {
   const clone = element.cloneNode(true) as HTMLElement
@@ -365,140 +396,118 @@ function transferSnapshot(element: HTMLElement) {
   })
   return { element: clone, width: element.offsetWidth, height: element.offsetHeight }
 }
-async function animateOrbitTransfer(id: string, prepareTarget: () => Promise<HTMLElement | undefined>) {
-  await animateOrbitTransfers([id], async () => new Map([[id, await prepareTarget()]]))
-}
 function orbitTeleportAccent(element: HTMLElement) {
   return getComputedStyle(element).getPropertyValue('--accent').trim()
     || getComputedStyle(graphElement.value ?? document.documentElement).getPropertyValue('--accent').trim()
     || '#67e6d1'
 }
-function createOrbitPortal(rect: DOMRect, phase: 'depart' | 'arrive', duration: number, color: string, effects: HTMLElement[], animations: Animation[]) {
-  const portal = document.createElement('span')
-  portal.className = `orbit-teleport-portal orbit-teleport-${phase}`
-  portal.setAttribute('aria-hidden', 'true')
-  const diameter = Math.max(40, Math.min(140, Math.max(rect.width, rect.height)))
-  Object.assign(portal.style, {
-    left: rect.left + rect.width / 2 + 'px', top: rect.top + rect.height / 2 + 'px',
-    width: diameter + 'px', height: diameter + 'px',
-  })
-  portal.style.setProperty('--teleport-accent', color)
-  document.body.append(portal)
-  effects.push(portal)
-  const arriving = phase === 'arrive'
-  // The outgoing ring contracts to a point. The receiving ring opens from it.
-  const frames = [
-    { opacity: 0, transform: 'scale(1.18)' },
-    { opacity: 0.44, transform: 'scale(.94)', offset: 0.42 },
-    { opacity: 0.82, transform: 'scale(.36)', offset: 0.8 },
-    { opacity: 0, transform: 'scale(.08)' },
-  ]
-  animations.push(portal.animate(frames, {
-    direction: arriving ? 'reverse' : 'normal', fill: 'both',
-    delay: arriving ? duration * 0.32 : 0, duration: arriving ? duration * 0.68 : duration * 1.28,
-    easing: 'cubic-bezier(.42,0,.58,1)',
-  }))
+function cardCenter(card: HTMLElement) {
+  const box = card.getBoundingClientRect()
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
 }
 
-function createOrbitTeleportSpark(from: DOMRect, to: DOMRect, duration: number, color: string, effects: HTMLElement[], animations: Animation[]) {
-  const startX = from.left + from.width / 2
-  const startY = from.top + from.height / 2
-  const dx = to.left + to.width / 2 - startX
-  const dy = to.top + to.height / 2 - startY
-  const distance = Math.hypot(dx, dy)
-  if (distance < 8) return
-  const spark = document.createElement('span')
-  spark.className = 'orbit-teleport-spark'
-  spark.setAttribute('aria-hidden', 'true')
-  spark.style.setProperty('--teleport-accent', color)
-  spark.style.width = Math.min(84, distance * 0.24) + 'px'
-  document.body.append(spark)
-  effects.push(spark)
-  // Rotate the tail along the tangent of a single curve, with no corner at its midpoint.
-  const bend = Math.min(58, distance * 0.11) * (dx < 0 ? -1 : 1)
-  const angle = Math.atan2(dy, dx)
-  const frames = Array.from({ length: 33 }, (_, index) => {
-    const time = index / 32
-    const t = smoothOrbit(time)
-    const offset = 4 * bend * t * (1 - t)
-    const x = startX + dx * t - dy / distance * offset
-    const y = startY + dy * t + dx / distance * offset
-    const rotation = angle + Math.atan2(4 * bend * (1 - 2 * t), distance)
-    const strength = Math.sin(Math.PI * time)
-    return {
-      opacity: strength * 0.86,
-      transform: `translate3d(${x}px, ${y}px, 0) rotate(${rotation}rad) scaleX(${0.12 + 0.88 * strength})`,
-    }
-  })
-  animations.push(spark.animate(frames, { duration: duration * 0.62, fill: 'both' }))
+function sparkStyle(origin: XYPosition, point: XYPosition, opacity: number, trail: number) {
+  const dx = point.x - origin.x
+  const dy = point.y - origin.y
+  return {
+    opacity: String(opacity),
+    width: `${Math.min(80 * trail, Math.hypot(dx, dy))}px`,
+    transform: `translate3d(${point.x}px, ${point.y}px, 0) rotate(${Math.atan2(dy, dx)}rad)`,
+  }
 }
-async function animateOrbitTransfers(ids: string[], prepareTargets: () => Promise<Map<string, HTMLElement | undefined>>, duration = orbitReleaseDuration, onProgress?: (progress: number, time: number) => void) {
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const departDuration = reduced ? 0 : duration * 0.36
-  const arriveDuration = reduced ? 0 : duration * 0.64
-  const journeys = ids.flatMap(id => {
-    const source = Array.from(document.querySelectorAll<HTMLElement>('[data-orbit-drag-id]')).find(element => element.dataset.orbitDragId === id)
-      ?? graphCardElement(id) ?? orbitCardElement(id)
-    if (!source) return []
-    return [{ id, source, from: source.getBoundingClientRect() }]
-  })
-  const effects: HTMLElement[] = []
+
+async function animateOrbitTransfers(
+  ids: string[], prepareTargets: () => Promise<Map<string, HTMLElement | undefined>>,
+  options: { pickup?: HTMLElement; onProgress?: (progress: number, time: number) => void } = {},
+) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    await prepareTargets()
+    options.onProgress?.(1, 1)
+    return
+  }
   const animations: Animation[] = []
-  let progressFrame = 0
+  const journeys = ids.flatMap(id => {
+    // A drag preview already sits at the destination. Keep the original pickup point.
+    const preview = options.pickup ? graphCardElement(id) : Array.from(document.querySelectorAll<HTMLElement>('[data-orbit-drag-id]'))
+      .find(element => element.dataset.orbitDragId === id)
+    const source = options.pickup ?? (preview ? orbitCardElement(id) : graphCardElement(id) ?? orbitCardElement(id))
+    if (!source) return []
+    const from = cardCenter(source)
+    const spark = document.createElement('span')
+    spark.className = 'orbit-teleport-spark'
+    spark.setAttribute('aria-hidden', 'true')
+    spark.style.setProperty('--teleport-accent', orbitTeleportAccent(source))
+    return [{ id, source, preview, from, spark }]
+  })
+  const cards = new Set<HTMLElement>()
+  function cardAnimation(card: HTMLElement, opacity: number) {
+    cards.add(card)
+    card.classList.add('orbit-transfer-card')
+    return (frame: ReturnType<typeof orbitTransferFrame>) => {
+      card.style.setProperty('--transfer-scale', String(frame.scale))
+      card.style.setProperty('--transfer-opacity', String(frame.opacity * opacity))
+    }
+  }
+  const duration = orbitFlightDuration * 1000 * orbitTransferDuration
+  async function play(start: number, end: number, draw: (frame: ReturnType<typeof orbitTransferFrame>) => void) {
+    const began = performance.now()
+    const render = (time: number) => {
+      draw(orbitTransferFrame(time))
+      options.onProgress?.(time ** 3 * (time * (time * 6 - 15) + 10), time)
+    }
+    render(start)
+    await new Promise<void>(resolve => {
+      const tick = (now: number) => {
+        const time = Math.min(end, start + Math.max(0, now - began) / duration)
+        render(time)
+        if (time < end) requestAnimationFrame(tick)
+        else resolve()
+      }
+      requestAnimationFrame(tick)
+    })
+  }
   document.body.classList.add('orbit-transfer-active')
   orbitDock.value?.clearHover()
   try {
-    const totalDuration = departDuration + arriveDuration
-    const started = performance.now()
-    onProgress?.(0, 0)
-    if (onProgress && totalDuration) {
-      const progress = (now: number) => {
-        const time = Math.min(1, (now - started) / totalDuration)
-        const eased = time * time * time * (time * (time * 6 - 15) + 10)
-        onProgress(eased, time)
-        if (time < 1) progressFrame = requestAnimationFrame(progress)
-      }
-      progressFrame = requestAnimationFrame(progress)
-    }
-    if (departDuration) {
-      const departures = journeys.map(({ source, from }) => {
-        createOrbitPortal(from, 'depart', departDuration, orbitTeleportAccent(source), effects, animations)
-        const departure = source.animate([
-          { opacity: getComputedStyle(source).opacity, scale: '1' },
-          { opacity: 0, scale: '0.32' },
-        ], { duration: departDuration, easing: 'cubic-bezier(.52,0,.62,1)', fill: 'forwards' })
-        animations.push(departure)
-        return departure.finished.catch(() => {})
+    const departures = journeys.map(({ source, preview, spark }) => {
+      if (preview) animations.push(preview.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: 150, easing: 'ease-out', fill: 'forwards',
+      }))
+      document.body.append(spark)
+      return cardAnimation(source, Number(getComputedStyle(source).opacity))
+    })
+    await play(0, orbitTransferSplit, frame => {
+      journeys.forEach(({ from, spark }, index) => {
+        departures[index](frame)
+        Object.assign(spark.style, sparkStyle(from, from, frame.spark, 0))
       })
-      // Leave the contracting halo visible while the spark takes over.
-      await Promise.all(departures)
-    }
+    })
+    options.pickup?.remove()
     const targets = await prepareTargets()
     await nextTick()
-    if (arriveDuration) {
-      journeys.forEach(({ id, source, from }) => {
-        const target = targets.get(id)
-        if (!target) return
-        const to = target.getBoundingClientRect()
-        const color = orbitTeleportAccent(target)
-        createOrbitTeleportSpark(from, to, arriveDuration, color, effects, animations)
-        createOrbitPortal(to, 'arrive', arriveDuration, color, effects, animations)
-        const opacity = source === target ? '1' : getComputedStyle(target).opacity
-        animations.push(target.animate([
-          { opacity: 0, scale: '0.32' },
-          { opacity, scale: '1' },
-        ], {
-          delay: arriveDuration * 0.42, duration: arriveDuration * 0.58,
-          easing: 'cubic-bezier(.28,0,.18,1)', fill: 'both',
-        }))
-      })
-      await Promise.all(animations.map(animation => animation.finished.catch(() => {})))
-    }
-    onProgress?.(1, 1)
+    const arrivals = journeys.flatMap(({ id, from, spark }) => {
+      const target = targets.get(id)
+      if (!target) { spark.remove(); return [] }
+      return [{ from, to: cardCenter(target), spark, reveal: cardAnimation(target, 1) }]
+    })
+    await play(orbitTransferSplit, 1, frame => {
+      for (const { from, to, spark, reveal } of arrivals) {
+        const point = {
+          x: from.x + (to.x - from.x) * frame.travel,
+          y: from.y + (to.y - from.y) * frame.travel,
+        }
+        Object.assign(spark.style, sparkStyle(from, point, frame.spark, frame.trail))
+        reveal(frame)
+      }
+    })
   } finally {
-    cancelAnimationFrame(progressFrame)
     animations.forEach(animation => animation.cancel())
-    effects.forEach(effect => effect.remove())
+    cards.forEach(card => {
+      card.classList.remove('orbit-transfer-card')
+      card.style.removeProperty('--transfer-scale')
+      card.style.removeProperty('--transfer-opacity')
+    })
+    journeys.forEach(({ spark }) => spark.remove())
     document.body.classList.remove('orbit-transfer-active')
   }
 }
@@ -569,7 +578,7 @@ function detachOrbitNote(id: string) {
   standaloneNotes.push(note)
   edges.value = edges.value.filter(edge => !(edge.source === parent.id && edge.target === id))
 }
-async function dockOnOrbit(id: string, slot: number, fromGraph = false) {
+async function dockOnOrbit(id: string, slot: number, fromGraph = false, pickup?: HTMLElement) {
   if (!orbitActive.value || orbitFlightBusy.value || branchAnimating.value || cleanupRunning.value) return
   // A group on the canvas may use a free slot or return to its own reserved slot.
   if (fromGraph && orbitSlots.value[slot] && orbitSlots.value[slot] !== id) return
@@ -584,15 +593,16 @@ async function dockOnOrbit(id: string, slot: number, fromGraph = false) {
       return
     }
     const topic = topics.find(item => item.id === id)
+    stopPhysics()
     if (topic && expanded.has(id)) await toggleGraphTopic(id)
-    await animateOrbitTransfer(id, async () => {
+    await animateOrbitTransfers([id], async () => {
       openOrbitTopics.value.delete(id)
       detachOrbitNote(id)
       expanded.delete(id)
       orbitSlots.value = next
       await nextTick()
-      return orbitCardElement(id)
-    })
+      return new Map([[id, orbitCardElement(id)]])
+    }, { pickup })
   } finally { orbitFlightBusy.value = false }
 }
 async function dropFromOrbit(id: string, slot: number | null, point: XYPosition) {
@@ -626,7 +636,7 @@ async function dropFromOrbit(id: string, slot: number | null, point: XYPosition)
       resetBreathingOffset(id)
       await nextTick()
       return new Map([[id, graphCardElement(id) ?? undefined]])
-    }, orbitReleaseDuration)
+    })
   } finally { orbitFlightBusy.value = false }
 }
 async function changeOrbitEnabled(enabled: boolean, side?: 'left' | 'right') {
@@ -695,7 +705,7 @@ async function changeOrbitEnabled(enabled: boolean, side?: 'left' | 'right') {
       savePositions()
       await nextTick()
       return new Map(ids.map(id => [id, graphCardElement(id) ?? undefined]))
-    }, orbitReleaseDuration, (progress, time) => orbitDock.value?.releaseFrame(progress, time, side))
+    }, { onProgress: (progress, time) => orbitDock.value?.releaseFrame(progress, time, side) })
     if (side) setOrbitSide(side, false)
     else setOrbitEnabled(false)
     await nextTick()
@@ -716,10 +726,16 @@ function orbitHome(id: string) {
   return { x: point.x - 58, y: point.y - 58 }
 }
 const orbitFlightVisual = shallowRef<Record<string, { scale: number; opacity: number; dockOpacity: number; glow: number }>>({})
-function smoothOrbit(t: number) {
-  const x = Math.max(0, Math.min(1, t))
-  return x * x * (3 - 2 * x)
-}
+const orbitSpark = shallowRef<{ origin: XYPosition; position: XYPosition; opacity: number; trail: number }>()
+const orbitSparkStyle = computed(() => {
+  const spark = orbitSpark.value
+  if (!spark) return
+  // Project the same centre as Vue Flow on every frame, including automatic zoom.
+  const camera = flow.viewport.value
+  const x = camera.x + (spark.position.x + 58) * camera.zoom
+  const y = camera.y + (spark.position.y + 58) * camera.zoom
+  return sparkStyle(spark.origin, { x, y }, spark.opacity, spark.trail)
+})
 
 async function flyOrbitTopic(id: string, destination: XYPosition, returning: boolean) {
   const node = findNode(id)
@@ -727,36 +743,29 @@ async function flyOrbitTopic(id: string, destination: XYPosition, returning: boo
   const drift = returning ? nodeOffset(id) : undefined
   const start = { x: node.position.x + (drift?.x ?? 0), y: node.position.y + (drift?.y ?? 0) }
   resetBreathingOffset(id)
-  const slot = orbitSlots.value.indexOf(id)
-  const dockWidth = orbitDock.value?.getAnchorSize(slot) ?? 92
-  const duration = returning ? 0.86 : orbitFlightDuration
-  // Follow the same shallow arc in reverse. Leave time for the notes to fold in
-  // before the return, and for them to settle after landing on the canvas.
-  const bend = (slot % orbitCapacity < 2 ? 1 : -1) * Math.min(46, Math.hypot(destination.x - start.x, destination.y - start.y) * 0.14)
+  const duration = orbitFlightDuration
+  const camera = flow.getViewport()
+  const origin = { x: camera.x + (start.x + 58) * camera.zoom, y: camera.y + (start.y + 58) * camera.zoom }
   const moveRoot = (time: number) => {
-    const t = smoothOrbit((time - (returning ? 0.16 : 0)) / 0.84)
+    const launch = orbitLaunchFrame(time, returning)
+    const t = launch.travel
     const end = returning ? orbitHome(id) ?? destination : destination
-    const arc = 4 * t * (1 - t)
     const position = {
       x: start.x + (end.x - start.x) * t,
-      y: start.y + (end.y - start.y) * t + bend * arc,
+      y: start.y + (end.y - start.y) * t,
     }
-    const dockScale = dockWidth / (116 * flow.getViewport().zoom)
-    const onDock = returning ? t : 1 - t
-    const handoff = smoothOrbit((returning ? 1 - time : time) / 0.22)
-    orbitFlightVisual.value = { [id]: {
-      scale: 1 + (dockScale - 1) * onDock,
-      opacity: handoff, dockOpacity: 1 - 0.84 * handoff, glow: arc,
-    } }
+    orbitSpark.value = launch.spark > 0 ? { origin, position, opacity: launch.spark, trail: launch.trail } : undefined
+    orbitFlightVisual.value = { [id]: launch }
     flow.updateNode(id, { position, draggable: false })
     setNewTopicPosition(id, position)
+    return t
   }
   moveRoot(0)
   try {
     // One animation clock keeps the root, edges and children together even on slow frames.
     const branch = !returning || expanded.has(id)
       ? toggleGraphTopic(id, {
-          duration, closeDuration: duration, initialDelay: 0.22, rootTarget: destination, moveRoot,
+          duration, closeDuration: duration, initialDelay: orbitNotesStart, rootTarget: destination, moveRoot,
           orbitInsets: { left: orbitLeft.value ? 210 : 24, right: orbitRight.value ? 210 : 24 },
         })
       : undefined
@@ -768,9 +777,10 @@ async function flyOrbitTopic(id: string, destination: XYPosition, returning: boo
         const began = performance.now()
         await new Promise<void>(resolve => {
           const frame = (now: number) => {
-            const time = Math.min(1, (now - began) / (duration * 1000))
-            moveRoot(time)
-            if (time < 1) requestAnimationFrame(frame)
+            const time = Math.min(orbitRevealEnd, Math.max(0, (now - began) / (duration * 1000)))
+            // No notes to wait for on an empty branch.
+            moveRoot(returning ? 1 - orbitRevealEnd + time : time)
+            if (time < orbitRevealEnd) requestAnimationFrame(frame)
             else resolve()
           }
           requestAnimationFrame(frame)
@@ -782,6 +792,7 @@ async function flyOrbitTopic(id: string, destination: XYPosition, returning: boo
     if (returning) openOrbitTopics.value.delete(id)
     flow.updateNode(id, { draggable: true })
     resetBreathingOffset(id)
+    orbitSpark.value = undefined
     orbitFlightVisual.value = {}
   }
 }
@@ -2538,6 +2549,7 @@ function toggleDesktop(panel: 'tree') {
             </div>
           </template>
         </VueFlow>
+        <span v-if="orbitActive && orbitSparkStyle" class="orbit-teleport-spark orbit-launch-spark" :style="orbitSparkStyle" aria-hidden="true" />
         <OrbitDock v-if="orbitActive" ref="orbitDock" :left="orbitLeft" :right="orbitRight" :items="orbitItems" :graph-dragging="Boolean(draggingId)" :graph-drag-id="draggingId" :breathing="breathing" :open-topic-ids="openOrbitTopics" :flight-visuals="orbitFlightVisual" :transfer-busy="orbitFlightBusy" :swap-ids="orbitSwapIds" :add-pulse="orbitGroupPulse"
           @formation="updateOrbitFormation"
           @select="selectOrbitItem" @drop="dropFromOrbit" @add-note="addNoteToOrbitGroup" @remove="removeOrbitItem" />

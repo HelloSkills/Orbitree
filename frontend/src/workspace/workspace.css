@@ -575,26 +575,25 @@ body.orbit-transfer-active .topic-add-note,
 body.orbit-transfer-active .topic-node-actions,
 body.orbit-transfer-active .note-completion-action,
 body.orbit-transfer-active .note-link-action { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
-.orbit-teleport-portal, .orbit-teleport-spark {
+.orbit-transfer-card {
+  scale: var(--transfer-scale) !important; opacity: var(--transfer-opacity) !important;
+  transition: none !important; pointer-events: none !important;
+}
+.orbit-teleport-spark {
   position: fixed; z-index: 26; display: block; pointer-events: none; will-change: transform, opacity;
   --teleport-light: color-mix(in srgb, var(--teleport-accent) 60%, white);
   --teleport-glow: color-mix(in srgb, var(--teleport-accent) 48%, transparent);
-}
-.orbit-teleport-portal {
-  translate: -50% -50%; box-sizing: border-box; border: 1px solid var(--teleport-light); border-radius: 50%;
-  background: radial-gradient(circle, var(--teleport-light), var(--teleport-glow) 12%, transparent 62%);
-  box-shadow: 0 0 16px var(--teleport-glow), inset 0 0 14px var(--teleport-glow);
-}
-.orbit-teleport-portal::after {
-  content: ''; position: absolute; inset: 12%; border: 1px solid var(--teleport-glow); border-radius: 50%;
-}
-.orbit-teleport-spark {
   left: 0; top: -1px; height: 2px; translate: -100% 0; transform-origin: right center;
   background: linear-gradient(90deg, transparent, var(--teleport-glow) 58%, var(--teleport-light));
 }
+.orbit-teleport-spark.orbit-launch-spark {
+  position: absolute; z-index: 9; --teleport-accent: var(--accent);
+}
+.topic-node-shell.orbit-in-flight { pointer-events: none; }
 .orbit-teleport-spark::after {
-  content: ''; position: absolute; right: -3px; top: -2px; width: 6px; height: 6px; border-radius: 50%;
-  background: var(--teleport-light); box-shadow: 0 0 6px var(--teleport-accent), 0 0 14px 3px var(--teleport-glow);
+  content: ''; position: absolute; right: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%;
+  background: radial-gradient(circle, white 20%, var(--teleport-light) 70%);
+  box-shadow: 0 0 6px 1px var(--teleport-accent), 0 0 16px 4px var(--teleport-glow);
 }
 .workspace-graph .vue-flow__node.dragging .note-completion-action { pointer-events: none; }
 .note-node.attachment { background: var(--attachment); border-color: var(--attachment-border, color-mix(in srgb, var(--edge) 65%, var(--surface))); }

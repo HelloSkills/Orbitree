@@ -64,10 +64,6 @@ function getAnchorCenter(index: number) {
   const bounds = anchors.value[index]?.querySelector('.orbit-card')?.getBoundingClientRect()
   return bounds ? { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 } : undefined
 }
-function getAnchorSize(index: number) {
-  return anchors.value[index]?.querySelector('.orbit-card')?.getBoundingClientRect().width
-}
-
 function hitTest(card: OrbitFootprint, graphItemId?: string) {
   const { x, y, width, height } = card
   const bounds = scroller.value?.getBoundingClientRect()
@@ -110,7 +106,7 @@ function updateFormation(progress: number) {
   dustFormation.value = progress
   emit('formation', props.side ?? 'left', progress)
 }
-defineExpose({ hitTest, clearHover, finishDrag, getAnchorCenter, getAnchorSize, getOrbitPoint, releaseFrame, assemble })
+defineExpose({ hitTest, clearHover, finishDrag, getAnchorCenter, getOrbitPoint, releaseFrame, assemble })
 
 function start(event: PointerEvent, item: OrbitItem) {
   if (props.transferBusy) return

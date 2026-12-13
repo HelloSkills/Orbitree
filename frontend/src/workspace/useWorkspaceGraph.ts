@@ -9,7 +9,7 @@ import { hasMagneticContact } from './graphMagneticField'
 import { frameGather, gatherEase, gatherMix, mixGatherCamera, type GatherNode } from './graphGather'
 
 type Topic = DemoTopic
-type BranchOptions = { concurrent?: boolean; fitCamera?: boolean; duration?: number; closeDuration?: number; initialDelay?: number; noteIds?: readonly string[]; rootTarget?: XYPosition; moveRoot?: (progress: number) => void; orbitInsets?: { left: number; right: number } }
+type BranchOptions = { concurrent?: boolean; fitCamera?: boolean; duration?: number; closeDuration?: number; initialDelay?: number; noteIds?: readonly string[]; rootTarget?: XYPosition; moveRoot?: (progress: number) => number; orbitInsets?: { left: number; right: number } }
 const noteSpacing = 230
 const firstRingOffsets = [
   { x: -1, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 },
@@ -910,22 +910,26 @@ export function useWorkspaceGraph(
     if (generations.get(topic.id) !== generation) return
 
     const progress = { value: 0 }
-    const initialDelay = open ? (options.initialDelay ?? 0.12) : 0
+    const orbitFlight = Boolean(options.moveRoot)
+    const initialDelay = open || orbitFlight ? (options.initialDelay ?? 0.12) : 0
     // On large branches even the last note gets at least 30% of the animation to travel.
-    const stagger = Math.min(open ? 0.035 : 0.055, (0.7 - initialDelay) / Math.max(1, noteIds.length - 1))
+    const stagger = Math.min(open || orbitFlight ? 0.035 : 0.055, (0.7 - initialDelay) / Math.max(1, noteIds.length - 1))
     const lastNoteProgress = new Float64Array(noteIds.length)
     let lastFrameProgress = 0
     const move = () => {
       if (progress.value === lastFrameProgress) return
       lastFrameProgress = progress.value
       const settled = progress.value === 1
-      options.moveRoot?.(progress.value)
+      // Match the camera to the root so automatic framing keeps its screen path straight.
+      const flightProgress = options.moveRoot?.(progress.value)
       const currentHome = options.rootTarget ? rootCenterForNote(topic) : home
       const closeTarget = open ? home : currentHome
-      const noteProgress = open ? progress.value * progress.value * (3 - 2 * progress.value) : progress.value
-      const spaceProgress = options.moveRoot ? noteProgress : open ? 1 - (1 - progress.value) ** 2 : progress.value
+      // Reverse the same stagger and easing so all notes disappear before travel.
+      const noteProgress = orbitFlight && !open ? 1 - progress.value
+        : open && !orbitFlight ? gatherEase(progress.value) : progress.value
+      const spaceProgress = flightProgress ?? (open ? 1 - (1 - progress.value) ** 2 : progress.value)
       if (cameraPlan) {
-        void flow.setViewport(mixGatherCamera(cameraPlan.cameraStart, cameraPlan.cameraEnd, gatherEase(progress.value), cameraPlan.width, cameraPlan.height))
+        void flow.setViewport(mixGatherCamera(cameraPlan.cameraStart, cameraPlan.cameraEnd, flightProgress ?? gatherEase(progress.value), cameraPlan.width, cameraPlan.height))
       }
       for (const item of spaceMoves) {
         const position = {
@@ -938,7 +942,8 @@ export function useWorkspaceGraph(
       const currentTravel = { x: currentHome.x - home.x, y: currentHome.y - home.y }
       noteIds.forEach((id, index) => {
         const delay = initialDelay + index * stagger
-        const t = settled ? 1 : Math.max(0, Math.min(1, (noteProgress - delay) / (1 - delay)))
+        const local = Math.max(0, Math.min(1, (noteProgress - delay) / (1 - delay)))
+        const t = !orbitFlight ? local : open ? gatherEase(local) : 1 - gatherEase(local)
         // Even a still-hidden child must follow a flying root during its stagger delay.
         if (lastNoteProgress[index] === t && !settled && !options.rootTarget) return
         lastNoteProgress[index] = t
@@ -1004,7 +1009,7 @@ export function useWorkspaceGraph(
         return
       }
       tweens.set(topic.id, gsap.to(progress, {
-        value: 1, duration: open ? (options.duration ?? 1.1) : (options.closeDuration ?? 0.65), ease: open ? 'none' : 'sine.inOut',
+        value: 1, duration: open ? (options.duration ?? 1.1) : (options.closeDuration ?? 0.65), ease: open || orbitFlight ? 'none' : 'sine.inOut',
         onUpdate: move, onComplete: finish, onInterrupt: interrupted,
       }))
     })

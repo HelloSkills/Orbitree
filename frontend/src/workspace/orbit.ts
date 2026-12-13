@@ -23,6 +23,47 @@ export function placeInOrbit(slots: OrbitSlots, id: string, index: number): Orbi
   return next
 }
 
+function smoothOrbit(t: number) {
+  const x = Math.max(0, Math.min(1, t))
+  return x * x * (3 - 2 * x)
+}
+
+// All phases share one normalized clock, including the camera and empty groups.
+const departure = 0.05
+const arrival = 0.41
+const revealDuration = 0.26
+export const orbitRevealEnd = arrival + revealDuration
+const orbitTravelDuration = arrival - departure
+export const orbitNotesStart = arrival + 0.07
+export function orbitLaunchFrame(progress: number, returning = false) {
+  const time = returning ? 1 - progress : progress
+  const travel = smoothOrbit((time - departure) / orbitTravelDuration)
+  const reveal = smoothOrbit((time - arrival) / revealDuration)
+  const opacity = smoothOrbit((time - arrival) / 0.12)
+  return {
+    travel: returning ? 1 - travel : travel,
+    spark: smoothOrbit(time / 0.09) * (1 - opacity),
+    trail: 4 * travel * (1 - travel),
+    scale: 0.06 + 0.94 * reveal,
+    opacity,
+    dockOpacity: 1 - 0.84 * smoothOrbit(time / 0.16),
+    glow: 4 * reveal * (1 - reveal),
+  }
+}
+
+// A manual transfer has a full-size card at both ends and no branch tween.
+// Reuse the same contraction, flight and reveal as a pinned group.
+export const orbitTransferDuration = 2 * revealDuration + orbitTravelDuration
+export const orbitTransferSplit = revealDuration / orbitTransferDuration
+export function orbitTransferFrame(progress: number) {
+  const elapsed = progress * orbitTransferDuration
+  const shrinking = progress < orbitTransferSplit
+  const time = shrinking ? orbitRevealEnd - elapsed : departure + elapsed - revealDuration
+  const frame = orbitLaunchFrame(time)
+  const travel = shrinking ? 0 : frame.travel
+  return { travel, trail: shrinking ? 0 : frame.trail, scale: frame.scale, opacity: frame.opacity, spark: 1 - frame.opacity }
+}
+
 // One shallow, left-shifted circle supplies the visible arc and all five slots.
 // The anchors occupy y=90..610; the line extends equally by 60px at either end.
 const centerX = 100

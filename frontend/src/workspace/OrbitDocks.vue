@@ -36,7 +36,6 @@ function hitTest(card: OrbitFootprint, id?: string) {
 function clearHover() { leftDock.value?.clearHover(); rightDock.value?.clearHover() }
 function dock(slot: number) { return slot < orbitCapacity ? leftDock.value : rightDock.value }
 function getAnchorCenter(slot: number) { return dock(slot)?.getAnchorCenter(slot % orbitCapacity) }
-function getAnchorSize(slot: number) { return dock(slot)?.getAnchorSize(slot % orbitCapacity) }
 function getOrbitPoint(slot: number) { return dock(slot)?.getOrbitPoint(slot % orbitCapacity) }
 function releaseFrame(progress: number, time: number, side?: 'left' | 'right') {
   if (side !== 'right') leftDock.value?.releaseFrame(progress, time)
@@ -54,7 +53,7 @@ function drop(id: string, slot: number | null, point: { x: number; y: number } |
   }
   emit('drop', id, target, point)
 }
-defineExpose({ hitTest, clearHover, getAnchorCenter, getAnchorSize, getOrbitPoint, releaseFrame, assemble })
+defineExpose({ hitTest, clearHover, getAnchorCenter, getOrbitPoint, releaseFrame, assemble })
 </script>
 
 <template>
