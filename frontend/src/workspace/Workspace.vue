@@ -930,7 +930,8 @@ function handleGraphPointerUp(event: PointerEvent) {
       const source = standaloneNotes[noteIndex]
       const other = visibleStandaloneNotes.value.find(note => note.id === target.id)
       if (!other || source.id === other.id) return
-      mergingGroupTitle.value = nextGroupTitle(topics)
+      const groupTitle = nextGroupTitle(visibleTopics.value)
+      mergingGroupTitle.value = groupTitle
       mergingTargetId.value = other.id
       animateNoteMerge(source.id, other.id, async position => {
         // CSS morphing starts after Vue renders the class, later than the GSAP
@@ -943,7 +944,7 @@ function handleGraphPointerUp(event: PointerEvent) {
         const targetIndex = standaloneNotes.findIndex(note => note.id === other.id)
         mergingTargetId.value = ''
         if (sourceIndex < 0 || targetIndex < 0) return
-        const group: DemoTopic = { id: crypto.randomUUID(), title: nextGroupTitle(topics), notes: [other, source], text: '', links: [], images: [] }
+        const group: DemoTopic = { id: crypto.randomUUID(), title: groupTitle, notes: [other, source], text: '', links: [], images: [] }
         const drift = breathingOffset(other.id)
         setNewTopicPosition(group.id, { x: position.x + (drift?.x ?? 0), y: position.y + (drift?.y ?? 0) })
         standaloneNotes.splice(Math.max(sourceIndex, targetIndex), 1)
