@@ -445,7 +445,7 @@
   to { opacity: 1; transform: scale(1); }
 }
 .note-node-shell { position: relative; width: 166px; min-height: 60px; }
-.note-node { position: relative; width: 166px; min-height: 60px; padding: 10px 12px; background: var(--note-fill, color-mix(in srgb, var(--accent) 9%, var(--surface))); border-radius: 30px; text-align: center; }
+.note-node { position: relative; width: 166px; min-height: 60px; padding: 8px 12px; background: var(--note-fill, color-mix(in srgb, var(--accent) 9%, var(--surface))); border-radius: 30px; text-align: center; }
 .workspace button.note-link-action {
   position: absolute; z-index: 5; top: auto; bottom: -14px; left: 50%; display: grid; place-items: center;
   width: 26px; height: 26px; padding: 0; border: 1px solid var(--accent); border-radius: 50%;
@@ -596,12 +596,12 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   color: var(--success); font-size: 10px; font-weight: 800; line-height: 1;
 }
 .note-node.completed { --node-hover-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 20%, transparent); }
-.note-text { display: grid; place-items: center; width: 100%; height: 38px; min-width: 0; line-height: 19px; transform: translateZ(0); transform-origin: center; backface-visibility: hidden; will-change: transform; }
+.note-text { display: grid; place-items: center; width: 100%; height: 42px; min-width: 0; line-height: 21px; transform: translateZ(0); transform-origin: center; backface-visibility: hidden; will-change: transform; }
 .note-text:has(> .note-symbol) { grid-template-columns: 14px minmax(0, 1fr) 14px; column-gap: 4px; }
 .note-text:has(> .note-symbol)::after { content: ''; width: 14px; }
 .node-label {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
-  min-width: 0; max-height: 38px; line-height: 19px; overflow: hidden; overflow-wrap: anywhere; text-align: center;
+  min-width: 0; max-height: 42px; line-height: 21px; overflow: hidden; overflow-wrap: anywhere; text-align: center;
 }
 .node-tooltip { display: none; position: absolute; z-index: 2; bottom: calc(100% + 7px); left: 50%; transform: translateX(-50%); width: 224px; max-width: 66vw; padding: 10px; border: 2px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 5px 20px #0007; pointer-events: none; }
 .node-tooltip strong, .node-tooltip span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
