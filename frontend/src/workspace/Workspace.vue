@@ -1371,6 +1371,11 @@ function mergingMorphStyle(id: string) {
 const activeTopic = computed(() => shownTopics.value.find(topic => topic.notes.some(note => note.id === activeNote.value?.id)))
 const selectedTopic = computed(() => shownTopics.value.find(topic => topic.id === selectedTopicId.value))
 const noteIsComplete = (id: string) => wormholeOpen.value || completed.has(id)
+function subtaskProgressLabel(note: DemoNote) {
+  const subtasks = note.subtasks ?? []
+  const done = subtasks.filter(subtask => subtask.done).length
+  return `${done} из ${subtasks.length}`
+}
 const noteCount = (count: number) => `${count} ${count % 10 === 1 && count % 100 !== 11 ? 'заметка' : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14) ? 'заметки' : 'заметок'}`
 
 function screenPoint(event?: MouseEvent): XYPosition {
@@ -2440,7 +2445,7 @@ function toggleDesktop(panel: 'tree') {
                 </span>
                 <span class="node-tooltip" role="tooltip"><strong>{{ data.title }}</strong><span>{{ data.text }}</span></span>
                 <span v-if="data.image || data.subtasks?.length" class="note-content-tooltip" role="tooltip">
-                  <span v-if="data.subtasks?.length">Подзадачи · {{ data.subtasks.filter(item => item.done).length }} из {{ data.subtasks.length }}</span>
+                  <span v-if="data.subtasks?.length">Подзадачи · {{ subtaskProgressLabel(data) }}</span>
                   <span v-if="data.image">Скриншот</span>
                 </span>
               </button>
