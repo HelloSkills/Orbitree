@@ -3,7 +3,7 @@ import { nextTick, ref } from 'vue'
 import OrbitDock from './OrbitDock.vue'
 import { orbitCapacity, type OrbitFootprint, type OrbitItem } from './orbit'
 
-const props = defineProps<{ left: boolean; right: boolean; items: (OrbitItem | null)[]; graphDragging: boolean; graphDragId?: string; breathing: boolean; focusedTopicId?: string | null; returningTopicId?: string | null; flightVisuals?: Record<string, { dockOpacity: number }>; transferIds?: string[]; transferBusy?: boolean; swapIds?: string[]; addPulse?: { id: string; key: number } | null }>()
+const props = defineProps<{ left: boolean; right: boolean; items: (OrbitItem | null)[]; graphDragging: boolean; graphDragId?: string; breathing: boolean; focusedTopicId?: string | null; returningTopicId?: string | null; flightVisuals?: Record<string, { dockOpacity: number }>; transferBusy?: boolean; swapIds?: string[]; addPulse?: { id: string; key: number } | null }>()
 const emit = defineEmits<{
   select: [id: string]; drop: [id: string, slot: number | null, point: { x: number; y: number } | OrbitFootprint]
   addNote: [id: string, event: MouseEvent]; remove: [id: string]
@@ -48,6 +48,10 @@ async function assemble(side?: 'left' | 'right') {
 function drop(id: string, slot: number | null, point: { x: number; y: number } | OrbitFootprint, offset: number) {
   if (slot != null && (slot < 0 || slot >= orbitCapacity)) return
   const target = slot != null ? slot + offset : 'width' in point ? hitTest(point) : null
+  if (target != null) {
+    const sourceSlot = props.items.findIndex(item => item?.id === id)
+    if (sourceSlot >= 0) dock(sourceSlot)?.finishDrag(id)
+  }
   emit('drop', id, target, point)
 }
 defineExpose({ hitTest, clearHover, getAnchorCenter, getAnchorSize, getOrbitPoint, releaseFrame, assemble })

@@ -55,6 +55,7 @@ export function useWorkspaceGraph(
   const positions = new Map<string, XYPosition>()
   const tweens = new Map<string, gsap.core.Tween>()
   const linkTweens = new Map<string, gsap.core.Tween>()
+  const mergeSpaceTweens = new Map<string, gsap.core.Tween>()
   const transitioningTopics = reactive(new Set<string>())
   const expansionReservations = shallowRef(new Map<string, XYPosition>())
   const branchReservations = new Map<string, Map<string, XYPosition>>()
@@ -307,6 +308,115 @@ export function useWorkspaceGraph(
     linkTweens.set(sourceId, gsap.to(progress, {
       value: 1, duration: 0.84, ease: 'none', onUpdate: update, onComplete: finish,
     }))
+  }
+
+  function makeMergeSpace(position: XYPosition, excludedIds: ReadonlySet<string>, size: { width: number; height: number }): Promise<void> {
+    const clearance = 42
+    const incoming = { id: '__orbit-release__', ...position, ...size }
+    const currentById = new Map(nodes.value.map(node => [node.id, node]))
+    const bundles = visibleTopics.value
+      .filter(topic => !isolatedIds.value.has(topic.id))
+      .map(topic => {
+        const ids = [topic.id, ...(expanded.has(topic.id) ? topic.notes.map(note => note.id) : [])]
+          .filter(id => !excludedIds.has(id))
+        const boxes = ids.flatMap(id => {
+          const node = currentById.get(id) ?? flow.findNode(id)
+          return node ? [nodeBox(node)] : []
+        })
+        return { id: topic.id, boxes }
+      })
+      .filter(bundle => bundle.boxes.length)
+    for (const note of visibleStandaloneNotes.value) {
+      if (excludedIds.has(note.id)) continue
+      const node = currentById.get(note.id) ?? flow.findNode(note.id)
+      if (node) bundles.push({ id: note.id, boxes: [nodeBox(node)] })
+    }
+
+    const overlaps = (a: ReturnType<typeof nodeBox>, b: ReturnType<typeof nodeBox>, dx = 0, dy = 0) =>
+      Math.abs((a.x + dx + a.width / 2) - (b.x + b.width / 2)) < (a.width + b.width) / 2 + clearance
+      && Math.abs((a.y + dy + a.height / 2) - (b.y + b.height / 2)) < (a.height + b.height) / 2 + clearance
+    const occupied = [incoming]
+    const ordered = bundles.map(bundle => ({
+      ...bundle,
+      distance: Math.hypot(
+        bundle.boxes[0].x + bundle.boxes[0].width / 2 - (incoming.x + incoming.width / 2),
+        bundle.boxes[0].y + bundle.boxes[0].height / 2 - (incoming.y + incoming.height / 2),
+      ),
+    })).sort((a, b) => a.distance - b.distance)
+    const moves: Array<{ id: string; start: XYPosition; end: XYPosition }> = []
+    for (const bundle of ordered) {
+      const fits = (delta: XYPosition) => bundle.boxes.every(box =>
+        occupied.every(obstacle => !overlaps(box, obstacle, delta.x, delta.y)))
+      let selected = { x: 0, y: 0 }
+      if (!fits(selected)) {
+        let best = Infinity
+        // Test the nearest clear translations along the four axes, then diagonals.
+        const candidates = new Set<string>()
+        for (const box of bundle.boxes) for (const obstacle of occupied) {
+          const xs = [obstacle.x + obstacle.width + clearance - box.x, obstacle.x - clearance - (box.x + box.width)]
+          const ys = [obstacle.y + obstacle.height + clearance - box.y, obstacle.y - clearance - (box.y + box.height)]
+          for (const x of xs) { candidates.add(`${x},0`); for (const y of ys) candidates.add(`${x},${y}`) }
+          for (const y of ys) candidates.add(`0,${y}`)
+        }
+        for (const candidate of candidates) {
+          const [x, y] = candidate.split(',').map(Number)
+          const distance = Math.hypot(x, y)
+          if (distance < best && fits({ x, y })) { selected = { x, y }; best = distance }
+        }
+        // Dense layouts may need more than one node-width of travel.
+        for (let radius = 1; best === Infinity && radius <= 12; radius++) {
+          const distance = radius * 180
+          for (let step = -radius; step <= radius; step++) {
+            for (const candidate of [
+              { x: step * 180, y: -distance }, { x: step * 180, y: distance },
+              ...(Math.abs(step) < radius ? [{ x: -distance, y: step * 180 }, { x: distance, y: step * 180 }] : []),
+            ]) {
+              const score = Math.hypot(candidate.x, candidate.y)
+              if (score < best && fits(candidate)) { selected = candidate; best = score }
+            }
+          }
+        }
+      }
+      for (const box of bundle.boxes) {
+        const start = { x: box.x, y: box.y }
+        const end = { x: start.x + selected.x, y: start.y + selected.y }
+        if (selected.x || selected.y) moves.push({ id: box.id, start, end })
+      }
+      occupied.push(...bundle.boxes.map(box => ({ ...box, x: box.x + selected.x, y: box.y + selected.y })))
+    }
+    if (!moves.length) return Promise.resolve()
+
+    const progress = { value: 0 }
+    const render = () => {
+      const t = progress.value * progress.value * (3 - 2 * progress.value)
+      for (const move of moves) {
+        const position = {
+          x: move.start.x + (move.end.x - move.start.x) * t,
+          y: move.start.y + (move.end.y - move.start.y) * t,
+        }
+        positions.set(move.id, position)
+        flow.updateNode(move.id, { position })
+      }
+    }
+    return new Promise(resolve => {
+      let tween: gsap.core.Tween | undefined
+      const finish = () => {
+        render()
+        for (const move of moves) if (mergeSpaceTweens.get(move.id) === tween) mergeSpaceTweens.delete(move.id)
+        savePositions()
+        resolve()
+      }
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        progress.value = 1
+        finish()
+        return
+      }
+      tween = gsap.to(progress, { value: 1, duration: 0.26, ease: 'power2.inOut', onUpdate: render, onComplete: finish })
+      for (const move of moves) {
+        mergeSpaceTweens.get(move.id)?.kill()
+        mergeSpaceTweens.set(move.id, tween)
+      }
+    })
   }
 
   function addTopic(topic: Topic, targetNodes: Node[], targetEdges: Edge[]) {
@@ -1134,10 +1244,12 @@ export function useWorkspaceGraph(
     for (const topic of topics) cancelBranch(topic)
     for (const tween of linkTweens.values()) tween.kill()
     linkTweens.clear()
+    for (const tween of new Set(mergeSpaceTweens.values())) tween.kill()
+    mergeSpaceTweens.clear()
   })
 
   return {
-    flow, nodes, edges, expanded, draggingId, gathering, branchAnimating, transitioningTopics, expansionReservations, gatherTopics, cancelGather, stopPhysics, resumePhysicsAfterRelease, animateNoteMerge,
+    flow, nodes, edges, expanded, draggingId, gathering, branchAnimating, transitioningTopics, expansionReservations, gatherTopics, cancelGather, stopPhysics, resumePhysicsAfterRelease, animateNoteMerge, makeMergeSpace,
     toggleTopic, animateNewNote, animateNoteLink, prepareTopicsForCleanup, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag,
     setNewTopicPosition: (id: string, position: XYPosition) => positions.set(id, position), savePositions, forgetNodePositions, moveGraphCenterTo,
     canClickNode,
