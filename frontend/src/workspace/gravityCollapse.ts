@@ -2,7 +2,7 @@ export type CollapseTarget = { id: string; element: HTMLElement; drift?: () => {
 export const deletionAnimations = [
   { id: 'collapse', label: 'Коллапс' },
   { id: 'wormhole', label: 'Червоточина' },
-  { id: 'nova', label: 'Сверхновая' },
+  { id: 'nova', label: 'Звёздный взрыв' },
 ] as const
 export type DeletionKind = typeof deletionAnimations[number]['id']
 const duration = 750

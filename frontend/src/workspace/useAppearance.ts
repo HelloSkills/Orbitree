@@ -36,7 +36,7 @@ export function useAppearance() {
   const edgeSpeed = ref(defaultEdgeSpeed)
   const linkAnimation = ref<LinkAnimationKind>('helix')
   const linkSpeed = ref(defaultLinkSpeed)
-  const deletionAnimation = ref<DeletionKind>('collapse')
+  const deletionAnimation = ref<DeletionKind>('nova')
   const breathing = ref(true)
   const breathingStrength = ref(defaultBreathingStrength)
   const magneticField = ref(true)
