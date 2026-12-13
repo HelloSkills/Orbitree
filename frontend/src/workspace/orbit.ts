@@ -42,6 +42,7 @@ export const orbitAnchors = Array.from({ length: orbitCapacity }, (_, index) => 
 export const orbitPath = `M${orbitXAt(-320)} 30 A${radius} ${radius} 0 0 1 ${orbitXAt(320)} 670`
 
 export interface OrbitItem {
+  importance?: import('./demo').Importance
   id: string
   title: string
   kind: 'topic' | 'note'

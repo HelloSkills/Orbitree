@@ -3,6 +3,7 @@ import { topicTitleStyle } from './groupTitleStyle'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { orbitAnchors, orbitPath, orbitPointAt, orbitHitDistance, type OrbitFootprint, type OrbitItem } from './orbit'
 import CompletionMark from './CompletionMark.vue'
+import ImportancePulse from './ImportancePulse.vue'
 import SmoothRing from './SmoothRing.vue'
 import OrbitDust from './OrbitDust.vue'
 
@@ -189,6 +190,7 @@ onBeforeUnmount(cancel)
               @keydown.enter.self.prevent="emit('select', items[index]!.id)" @keydown.space.self.prevent="emit('select', items[index]!.id)"
               @keydown.up.self.prevent="emit('drop', items[index]!.id, index - 1, { x: 0, y: 0 })" @keydown.down.self.prevent="emit('drop', items[index]!.id, index + 1, { x: 0, y: 0 })">
               <SmoothRing v-if="items[index]!.kind === 'topic'" :diameter="92" :thickness="2" />
+              <ImportancePulse v-if="items[index]!.importance" :level="items[index]!.importance" />
               <span v-if="items[index]!.kind === 'topic' && addPulse?.id === items[index]!.id" :key="addPulse.key" class="orbit-add-ripple" aria-hidden="true">
                 <SmoothRing :diameter="106" :thickness="2" />
               </span>
@@ -235,6 +237,7 @@ onBeforeUnmount(cancel)
       <div v-if="drag?.moved && ghost" class="orbit-card orbit-drag-ghost" :class="`orbit-${ghost.kind}`" :data-orbit-drag-id="ghost.id" aria-hidden="true"
         :style="{ left: `${drag.x - drag.offsetX}px`, top: `${drag.y - drag.offsetY}px`, width: `${drag.width}px`, height: `${drag.height}px`, background: drag.background, borderColor: drag.borderColor, color: drag.color, font: drag.font, '--ring-color': drag.ringColor }">
         <SmoothRing v-if="ghost.kind === 'topic'" :diameter="92" :thickness="2" />
+        <ImportancePulse v-if="ghost.importance" :level="ghost.importance" />
         <span v-if="ghost.kind === 'topic'" class="topic-text orbit-topic-text">
           <span class="topic-label" :style="topicTitleStyle(ghost.title)">{{ ghost.title }}</span>
           <small>{{ ghost.count }} заметок</small>

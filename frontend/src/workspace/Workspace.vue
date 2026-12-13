@@ -16,6 +16,8 @@ import LinkAnimation from './LinkAnimation.vue'
 import BlackHole from './BlackHole.vue'
 import OrbitDock from './OrbitDocks.vue'
 import CompletionMark from './CompletionMark.vue'
+import ImportancePicker from './ImportancePicker.vue'
+import ImportancePulse from './ImportancePulse.vue'
 import NoteHint from './NoteHint.vue'
 import SmoothRing from './SmoothRing.vue'
 import { normalizeOrbitSlots, placeInOrbit, orbitCapacity, type OrbitItem } from './orbit'
@@ -146,14 +148,25 @@ const graphTopics = computed(() => !orbitActive.value ? shownTopics.value : show
     ? { ...topic, notes: topic.notes.filter(note => !orbitIds.value.has(note.id)) } : topic))
 const graphStandaloneNotes = computed(() => !orbitActive.value ? shownStandaloneNotes.value
   : shownStandaloneNotes.value.filter(note => !orbitIds.value.has(note.id)))
+const groupImportance = computed(() => new Map(topics.map(topic => {
+  let level = topic.importance
+  if (!expanded.has(topic.id)) {
+    for (const note of topic.notes) {
+      if (note.importance && (!level || note.importance > level)) level = note.importance
+    }
+  }
+  return [topic.id, level] as const
+})))
+const editedGroup = computed(() => topics.find(topic => topic.id === activeGroup.value?.id))
 const orbitItems = computed<(OrbitItem | null)[]>(() => orbitSlots.value.map(id => {
   if (!id) return null
   const topic = visibleTopics.value.find(item => item.id === id)
-  if (topic) return { id, title: topic.title, kind: 'topic', count: topic.notes.length, completed: topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id)) }
+  if (topic) return { id, title: topic.title, kind: 'topic', importance: groupImportance.value.get(id), count: topic.notes.length, completed: topic.notes.length > 0 && topic.notes.every(note => completed.has(note.id)) }
   const note = [...visibleTopics.value.flatMap(topic => topic.notes), ...visibleStandaloneNotes.value].find(item => item.id === id)
   return note ? {
     id, title: note.title, kind: 'note', completed: completed.has(id),
     hasImage: Boolean(note.image),
+    importance: note.importance,
     subtaskCount: note.subtasks?.length ?? 0,
     completedSubtaskCount: note.subtasks?.filter(subtask => subtask.done).length ?? 0,
   } : null
@@ -2384,6 +2397,7 @@ function toggleDesktop(panel: 'tree') {
                 :data-topic-id="data.id" :aria-expanded="expanded.has(data.id)" @click.stop.prevent @dblclick.stop.prevent
                 @keydown.enter.prevent.stop="toggleTopicFromKeyboard(data.id)" @keydown.space.prevent.stop="toggleTopicFromKeyboard(data.id)">
                 <SmoothRing :diameter="116" :thickness="2" />
+                <ImportancePulse v-if="!wormholeOpen && groupImportance.get(data.id)" :level="groupImportance.get(data.id)" />
                 <span class="node-sheen" aria-hidden="true"></span>
                 <span class="topic-text">
                   <span class="topic-label" :style="topicTitleStyle(data.title)">{{ data.title }}</span>
@@ -2435,6 +2449,7 @@ function toggleDesktop(panel: 'tree') {
                   <rect :x="mergingMorphRingRect.x" :y="mergingMorphRingRect.y" :width="mergingMorphRingRect.width" :height="mergingMorphRingRect.height" rx="29" ry="29" vector-effect="non-scaling-stroke" />
                 </svg>
                 <span class="node-sheen" aria-hidden="true"></span>
+                <ImportancePulse v-if="!wormholeOpen && data.importance" :level="data.importance" />
                 <span class="note-text" :class="{ 'has-note-image': data.image, 'has-note-list': data.subtasks?.length }">
                   <span class="note-symbol note-image-symbol" :class="{ 'is-visible': data.image }" aria-hidden="true">
                     <svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.8" /><circle cx="5" cy="6" r="1.1" /><path d="m2.5 11 3.2-3 2.2 2 2-1.6 3.6 3.1" /></svg>
@@ -2598,6 +2613,7 @@ function toggleDesktop(panel: 'tree') {
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12a3 3 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>
             </button>
             <div v-else class="panel-title detail-topic-placeholder">{{ activeGroup.title }}</div>
+            <ImportancePicker v-if="!wormholeOpen && editedGroup" v-model="editedGroup.importance" />
             <AutoGrowTextarea v-if="!wormholeOpen" v-model="activeGroupText" :note-id="activeGroup.id" class="detail-text detail-editor"
               placeholder="Информация о группе" aria-label="Информация о группе" />
             <div v-else-if="activeGroup.text" class="detail-text">{{ activeGroup.text }}</div>
@@ -2621,6 +2637,7 @@ function toggleDesktop(panel: 'tree') {
             <div v-else class="panel-title detail-topic-placeholder">{{ activeTopic?.title ?? 'Без группы' }}</div>
             <input v-if="!wormholeOpen" v-model="activeNote.title" placeholder="Название заметки" class="detail-title detail-input" maxlength="180" aria-label="Название заметки">
             <div v-else class="detail-title">{{ activeNote.title }}</div>
+            <ImportancePicker v-if="!wormholeOpen" v-model="activeNote.importance" />
             <AutoGrowTextarea v-if="!wormholeOpen" v-model="activeNote.text" :note-id="activeNote.id" class="detail-text detail-editor" placeholder="Текст заметки" aria-label="Текст заметки" />
             <div v-else class="detail-text">{{ activeNote.text }}</div>
             <NoteSubtasks :key="activeNote.id" v-model="activeNote.subtasks" :readonly="wormholeOpen" />

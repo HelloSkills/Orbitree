@@ -6,7 +6,10 @@ export interface Subtask {
   done: boolean
 }
 
+export type Importance = 1 | 2 | 3
+
 export interface DemoNote {
+  importance?: Importance
   id: string
   title: string
   text: string
@@ -16,6 +19,7 @@ export interface DemoNote {
 }
 
 export interface DemoTopic {
+  importance?: Importance
   id: string
   title: string
   notes: DemoNote[]
