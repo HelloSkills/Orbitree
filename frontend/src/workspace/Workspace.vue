@@ -514,6 +514,7 @@ async function animateOrbitTransfers(
 async function animateOrbitReorder(id: string, slot: number, next: (string | null)[]) {
   const from = orbitSlots.value.indexOf(id)
   if (from < 0 || from === slot) return
+  const outward = Math.floor(from / orbitCapacity) !== Math.floor(slot / orbitCapacity)
   const otherId = orbitSlots.value[slot]
   const journeys = [{ id, from, to: slot }, ...(otherId ? [{ id: otherId, from: slot, to: from }] : [])]
     .flatMap(journey => {
@@ -526,19 +527,39 @@ async function animateOrbitReorder(id: string, slot: number, next: (string | nul
         zIndex: '24', pointerEvents: 'none', willChange: 'transform', isolation: 'isolate' })
       snapshot.element.style.transform = 'scale(' + bounds.width / snapshot.width + ',' + bounds.height / snapshot.height + ')'
       snapshot.element.style.opacity = openOrbitTopics.value.has(journey.id) ? '0.16' : '1'
+      const spark = outward ? document.createElement('span') : undefined
+      if (spark) {
+        spark.className = 'orbit-teleport-spark orbit-swap-spark'
+        spark.setAttribute('aria-hidden', 'true')
+        spark.style.setProperty('--teleport-accent', orbitTeleportAccent(card))
+        document.body.append(spark)
+      }
       layer.setAttribute('aria-hidden', 'true')
       layer.append(snapshot.element)
       document.body.append(layer)
-      const place = (progress: number) => {
+      const place = (progress: number, drawSpark = true) => {
         const sameSide = Math.floor(journey.from / orbitCapacity) === Math.floor(journey.to / orbitCapacity)
         const start = orbitDock.value?.getOrbitPoint(journey.from)
         const end = orbitDock.value?.getOrbitPoint(journey.to)
         const point = sameSide ? orbitDock.value?.getOrbitPoint(journey.from + (journey.to - journey.from) * progress)
           : start && end ? { x: start.x + (end.x - start.x) * progress, y: start.y + (end.y - start.y) * progress } : undefined
-        if (point) layer.style.transform = 'translate3d(' + (point.x - bounds.width / 2) + 'px,' + (point.y - bounds.height / 2) + 'px,0)'
+        const scale = outward ? progress < 0.4 ? 1 - 0.94 * progress / 0.4 : progress > 0.6 ? 0.06 + 0.94 * (progress - 0.6) / 0.4 : 0.06 : 1
+        if (point) {
+          layer.style.transform = 'translate3d(' + (point.x - bounds.width / 2) + 'px,' + (point.y - bounds.height / 2) + 'px,0) scale(' + scale + ')'
+          layer.style.opacity = String(!outward || progress < 0.4 || progress > 0.6)
+        }
+        if (point && spark) {
+          const angle = Math.atan2((end?.y ?? point.y) - (start?.y ?? point.y), (end?.x ?? point.x) - (start?.x ?? point.x))
+          const pulse = Math.sin(Math.PI * progress)
+          const sparkWidth = 18 + pulse * 34
+          const arrivalFade = 1 - Math.min(1, Math.max(0, (progress - 0.78) / 0.22))
+          spark.style.opacity = String(drawSpark ? (0.72 + pulse * 0.28) * arrivalFade : 0)
+          spark.style.width = `${sparkWidth}px`
+          spark.style.transform = `translate3d(${point.x - sparkWidth / 2}px,${point.y - 1}px,0) rotate(${angle}rad)`
+        }
       }
       place(0)
-      return [{ ...journey, layer, place }]
+      return [{ ...journey, layer, spark, place }]
     })
   orbitSwapIds.value = journeys.map(journey => journey.id)
   document.body.classList.add('orbit-transfer-active')
@@ -552,7 +573,9 @@ async function animateOrbitReorder(id: string, slot: number, next: (string | nul
       const frame = (now: number) => {
         const t = reduced ? 1 : Math.min(1, (now - started) / duration)
         const eased = t * t * t * (t * (t * 6 - 15) + 10)
-        journeys.forEach(journey => journey.place(eased))
+        journeys.forEach(journey => {
+          journey.place(eased, true)
+        })
         if (t < 1) requestAnimationFrame(frame)
         else resolve()
       }
@@ -563,7 +586,7 @@ async function animateOrbitReorder(id: string, slot: number, next: (string | nul
     orbitSwapIds.value = []
     await nextTick()
   } finally {
-    journeys.forEach(journey => journey.layer.remove())
+    journeys.forEach(journey => { journey.layer.remove(); journey.spark?.remove() })
     orbitSwapIds.value = []
     document.body.classList.remove('orbit-transfer-active')
   }

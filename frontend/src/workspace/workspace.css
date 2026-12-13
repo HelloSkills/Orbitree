@@ -595,6 +595,8 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   background: radial-gradient(circle, white 20%, var(--teleport-light) 70%);
   box-shadow: 0 0 6px 1px var(--teleport-accent), 0 0 16px 4px var(--teleport-glow);
 }
+.orbit-teleport-spark.orbit-swap-spark { top: 0; translate: none; transform-origin: center; }
+.orbit-teleport-spark.orbit-swap-spark::after { left: calc(50% - 4px); right: auto; }
 .workspace-graph .vue-flow__node.dragging .note-completion-action { pointer-events: none; }
 .note-node.attachment { background: var(--attachment); border-color: var(--attachment-border, color-mix(in srgb, var(--edge) 65%, var(--surface))); }
 .note-node { --node-hover-shadow: 0 0 0 3px var(--selection-glow, color-mix(in srgb, var(--accent) 20%, transparent)), 0 0 18px color-mix(in srgb, var(--accent) 22%, transparent); }
