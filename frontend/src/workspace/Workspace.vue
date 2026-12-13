@@ -2431,11 +2431,11 @@ function toggleDesktop(panel: 'tree') {
                 </svg>
                 <span class="node-sheen" aria-hidden="true"></span>
                 <span class="note-text">
+                  <span v-if="data.image" class="note-symbol note-image-symbol" aria-hidden="true">
+                    <svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.8" /><circle cx="5" cy="6" r="1.1" /><path d="m2.5 11 3.2-3 2.2 2 2-1.6 3.6 3.1" /></svg>
+                  </span>
                   <span v-if="data.subtasks?.length" class="note-symbol note-list-symbol" aria-hidden="true">
                     <svg viewBox="0 0 16 16"><path d="m1.5 4 1.2 1.2 2-2.2M7 4h7M1.5 9l1.2 1.2 2-2.2M7 9h7M1.5 14l1.2 1.2 2-2.2M7 14h7" /></svg>
-                  </span>
-                  <span v-else-if="data.image" class="note-symbol note-image-symbol" aria-hidden="true">
-                    <svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.8" /><circle cx="5" cy="6" r="1.1" /><path d="m2.5 11 3.2-3 2.2 2 2-1.6 3.6 3.1" /></svg>
                   </span>
                   <span class="node-label">{{ data.title }}</span>
                 </span>
