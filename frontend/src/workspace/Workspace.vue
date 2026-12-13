@@ -32,6 +32,7 @@ import { frameGather } from './graphGather'
 import { setTelegramSurfaceColors } from '../WebApp'
 import { useWorkspaceGraph } from './useWorkspaceGraph'
 import { nextGroupTitle } from './groupTitle'
+import { topicTitleStyle } from './groupTitleStyle'
 import '@vue-flow/core/dist/style.css'
 import './workspace.css'
 import './graph-palettes.css'
@@ -297,7 +298,7 @@ function transferSnapshot(element: HTMLElement) {
     position: 'absolute', left: '0', top: '0', margin: '0', visibility: 'visible', opacity: '1',
     width: element.offsetWidth + 'px', height: element.offsetHeight + 'px',
     transform: 'none', transformOrigin: '0 0', boxShadow: 'none', outline: 'none',
-    mixBlendMode: 'plus-lighter',
+    mixBlendMode: element.matches('.topic-node, .orbit-topic') ? 'normal' : 'plus-lighter',
   })
   return { element: clone, width: element.offsetWidth, height: element.offsetHeight }
 }
@@ -342,6 +343,14 @@ async function animateOrbitTransfers(ids: string[], prepareTargets: () => Promis
       const target = targets.get(journey.id)
       if (!target) return []
       const destination = transferSnapshot(target)
+      if (journey.initial.element.matches('.topic-node, .orbit-topic') && destination.element.matches('.topic-node, .orbit-topic')) {
+        // The flight keeps the source text geometry, but its outline must
+        // already match the destination rather than switch on landing.
+        const sourceRing = journey.initial.element.querySelector<SVGCircleElement>(':scope > .smooth-ring circle')
+        const targetRing = destination.element.querySelector<SVGCircleElement>(':scope > .smooth-ring circle')
+        if (sourceRing && targetRing) sourceRing.style.stroke = targetRing.style.stroke
+        journey.initial.element.style.backgroundColor = destination.element.style.backgroundColor
+      }
       destination.element.style.opacity = '0'
       journey.overlay.append(destination.element)
       return [{ ...journey, target, destination }]
@@ -362,12 +371,28 @@ async function animateOrbitTransfers(ids: string[], prepareTargets: () => Promis
           const end = target.getBoundingClientRect()
           const rect = new DOMRect(from.left + (end.left - from.left) * eased, from.top + (end.top - from.top) * eased,
             from.width + (end.width - from.width) * eased, from.height + (end.height - from.height) * eased)
-          place(rect, 1 + 0.08 * Math.sin(Math.PI * t) ** 2)
+          const sameTopic = initial.element.matches('.topic-node, .orbit-topic') && destination.element.matches('.topic-node, .orbit-topic')
+          place(rect, sameTopic ? 1 : 1 + 0.08 * Math.sin(Math.PI * t) ** 2)
           destination.element.style.transform = 'scale(' + rect.width / destination.width + ',' + rect.height / destination.height + ')'
+          if (sameTopic) {
+            initial.element.style.opacity = '1'
+            destination.element.style.opacity = '0'
+            return
+          }
           const mix = Math.max(0, Math.min(1, (t - 0.3) / 0.7))
           const fade = mix * mix * (3 - 2 * mix)
           initial.element.style.opacity = String(1 - fade)
           destination.element.style.opacity = String(fade)
+          // Different layouts wrap titles differently. Never crossfade their
+          // text glyphs on top of each other while the card changes size.
+          const outgoing = Math.max(0, 1 - mix * 2)
+          const incoming = Math.max(0, mix * 2 - 1)
+          initial.element.querySelectorAll<HTMLElement>('.topic-text, .note-text, .orbit-card-title, small').forEach(element => {
+            element.style.opacity = String(outgoing * outgoing * (3 - 2 * outgoing))
+          })
+          destination.element.querySelectorAll<HTMLElement>('.topic-text, .note-text, .orbit-card-title, small').forEach(element => {
+            element.style.opacity = String(incoming * incoming * (3 - 2 * incoming))
+          })
         })
         if (t < 1) requestAnimationFrame(frame)
         else resolve()
@@ -377,6 +402,11 @@ async function animateOrbitTransfers(ids: string[], prepareTargets: () => Promis
     if (!relaxDuringFlight) ids.forEach(resetBreathingOffset)
     orbitTransferIds.value = []
     await nextTick()
+    moving.forEach(({ initial, destination, overlay }) => {
+      if (initial.element.matches('.topic-node, .orbit-topic') && destination.element.matches('.topic-node, .orbit-topic')) {
+        overlay.style.visibility = 'hidden'
+      }
+    })
     if (relaxDuringFlight && !reduced) {
       // Hand off to the live cards over a few frames. Keep following their
       // physics/breathing positions rather than removing a stale snapshot.
@@ -387,7 +417,8 @@ async function animateOrbitTransfers(ids: string[], prepareTargets: () => Promis
           moving.forEach(({ target, initial, destination, place, overlay }) => {
             const rect = target.getBoundingClientRect()
             place(rect, 1)
-            initial.element.style.opacity = '0'
+            const sameTopic = initial.element.matches('.topic-node, .orbit-topic') && destination.element.matches('.topic-node, .orbit-topic')
+            initial.element.style.opacity = sameTopic ? '1' : '0'
             destination.element.style.transform = 'scale(' + rect.width / destination.width + ',' + rect.height / destination.height + ')'
             overlay.style.opacity = String(1 - progress * progress * (3 - 2 * progress))
           })
@@ -993,11 +1024,6 @@ function toggleTopicFromKeyboard(id: string) {
   toggleTopic(id)
 }
 
-function topicTitleStyle(title: string) {
-  const longestWordLength = Math.max(1, ...title.trim().split(/\s+/).map(word => [...word].length))
-  const fontSize = Math.max(8, Math.min(14, 146 / longestWordLength))
-  return { fontSize: `${fontSize}px` }
-}
 
 function setAllTopicsExpanded(open: boolean) {
   for (const topic of shownTopics.value) {
