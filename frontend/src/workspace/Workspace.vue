@@ -157,6 +157,27 @@ const shownBackground = computed(() => wormholeOpen.value ? 'space' : background
 const savedViews: { main?: ViewportTransform; wormhole?: ViewportTransform } = {}
 const treeVisible = ref(false)
 const detailVisible = ref(false)
+const adminDrawerOpen = ref(false)
+const adminDesktopMedia = window.matchMedia('(min-width: 1021px) and (hover: hover) and (pointer: fine)')
+const adminDesktopAvailable = ref(adminDesktopMedia.matches)
+function updateAdminDesktopAvailability() {
+  adminDesktopAvailable.value = adminDesktopMedia.matches
+  if (!adminDesktopAvailable.value) adminDrawerOpen.value = false
+}
+function toggleAdminDrawer() {
+  if (!props.isAdmin || !adminDesktopAvailable.value) return
+  adminDrawerOpen.value = !adminDrawerOpen.value
+  if (adminDrawerOpen.value) {
+    treeVisible.value = false
+    detailVisible.value = false
+  }
+}
+function closeAdminDrawer() { adminDrawerOpen.value = false }
+function handleAdminOutsidePointer(event: PointerEvent) {
+  if (!adminDrawerOpen.value || !(event.target instanceof Element)) return
+  if (event.target.closest('.workspace-admin-drawer, .admin-trigger')) return
+  closeAdminDrawer()
+}
 const mobilePanel = ref<'graph' | 'tree' | 'detail'>('graph')
 const treePinned = ref(false)
 let detailDismissedOnPointer = false
@@ -1788,6 +1809,12 @@ function handleKeyboard(event: KeyboardEvent) {
     cancelDraft()
     return
   }
+  if (event.key === 'Escape' && adminDrawerOpen.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    closeAdminDrawer()
+    return
+  }
   if (event.altKey || event.repeat || wormholeOpen.value || cleanupRunning.value || deleteAllDialog.value?.open) return
   if ((event.ctrlKey || event.metaKey) && event.code === 'KeyV') {
     pasteShortcutExpiresAt = Date.now() + 1000
@@ -1868,6 +1895,8 @@ window.addEventListener('keydown', handleKeyboard, true)
 window.addEventListener('pointerdown', handleDraftOutsidePointer, true)
 window.addEventListener('paste', handlePaste)
 onMounted(() => {
+  adminDesktopMedia.addEventListener('change', updateAdminDesktopAvailability)
+  window.addEventListener('pointerdown', handleAdminOutsidePointer, true)
   window.addEventListener('resize', updateDraftViewport)
   window.visualViewport?.addEventListener('resize', updateDraftViewport)
   window.addEventListener('resize', positionGraphRename)
@@ -1878,6 +1907,8 @@ onMounted(() => {
   window.addEventListener('pointercancel', cancelNoteLinkDrag, true)
 })
 onBeforeUnmount(() => {
+  adminDesktopMedia.removeEventListener('change', updateAdminDesktopAvailability)
+  window.removeEventListener('pointerdown', handleAdminOutsidePointer, true)
   window.removeEventListener('resize', updateDraftViewport)
   window.visualViewport?.removeEventListener('resize', updateDraftViewport)
   window.removeEventListener('resize', positionGraphRename)
@@ -2156,6 +2187,7 @@ function handleWorkspaceGridClickCapture(event: MouseEvent) {
 }
 
 function toggleDesktop(panel: 'tree') {
+  if (adminDrawerOpen.value) closeAdminDrawer()
   treeVisible.value = !treeVisible.value
 }
 
@@ -2186,7 +2218,8 @@ function toggleDesktop(panel: 'tree') {
         </NoteHint>
         <button class="mobile-panel-trigger" :aria-pressed="mobilePanel === 'tree'" @click="togglePanel('tree')">Дерево</button>
       </div>
-      <AdminPanel v-if="isAdmin" :init-data="initData" />
+      <button v-if="isAdmin && adminDesktopAvailable" type="button" class="admin-trigger"
+        :aria-expanded="adminDrawerOpen" @click="toggleAdminDrawer">Админка</button>
       <AppearanceDrawer :target="workspaceGrid" :error="error"
         :tooltips-enabled="tooltipsEnabled" @tooltips-enabled="setTooltipsEnabled"
         :orbit-enabled="orbitEnabled" :orbit-available="orbitDesktop" @orbit-enabled="changeOrbitEnabled"
@@ -2223,6 +2256,10 @@ function toggleDesktop(panel: 'tree') {
           </button>
         </NoteHint>
       </nav>
+      <DrawerPanel v-if="isAdmin && adminDesktopAvailable" :open="adminDrawerOpen" side="right"
+        class="workspace-admin-drawer" @swipe-close="closeAdminDrawer">
+        <AdminPanel :init-data="initData" :open="adminDrawerOpen" />
+      </DrawerPanel>
       <DrawerPanel :open="isMobileWorkspace() ? mobilePanel === 'tree' : treeVisible" side="left" class="workspace-tree" @swipe-close="closeTreeFromSwipe">
         <div class="workspace-tree-content">
         <div class="tree-panel-heading">
