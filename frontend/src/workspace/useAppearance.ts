@@ -1,8 +1,16 @@
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, type InjectionKey, type Ref } from 'vue'
 import { setAppTooltipsEnabled } from './appTooltip'
 import { themeScheme, type ThemeScheme } from './ThemeScheme'
 import { linkAnimations, type LinkAnimationKind } from './linkAnimation'
 import { deletionAnimations, type DeletionKind } from './gravityCollapse'
+
+export const priorityAnimations = [
+  { id: 'comet', label: 'Комета' },
+  { id: 'breath', label: 'Дыхание' },
+  { id: 'waves', label: 'Волны' },
+] as const
+export type PriorityAnimation = typeof priorityAnimations[number]['id']
+export const priorityAnimationKey: InjectionKey<Readonly<Ref<PriorityAnimation>>> = Symbol('priorityAnimation')
 
 export const backgrounds = [
   { id: 'space', label: 'Космос' },
@@ -37,6 +45,7 @@ export function useAppearance() {
   const linkAnimation = ref<LinkAnimationKind>('helix')
   const linkSpeed = ref(defaultLinkSpeed)
   const deletionAnimation = ref<DeletionKind>('nova')
+  const priorityAnimation = ref<PriorityAnimation>('comet')
   const breathing = ref(true)
   const breathingStrength = ref(defaultBreathingStrength)
   const magneticField = ref(true)
@@ -55,6 +64,7 @@ export function useAppearance() {
         chainAnimation: chainAnimation.value, edgeSpeed: edgeSpeed.value,
         linkAnimation: linkAnimation.value, linkSpeed: linkSpeed.value,
         deletionAnimation: deletionAnimation.value,
+        priorityAnimation: priorityAnimation.value,
         breathing: breathing.value, breathingStrength: breathingStrength.value, magneticField: magneticField.value,
         infiniteCanvas: infiniteCanvas.value,
         orbitEnabled: orbitEnabled.value,
@@ -105,6 +115,12 @@ export function useAppearance() {
   function setDeletionAnimation(value: DeletionKind) {
     error.value = ''
     deletionAnimation.value = value
+    save()
+  }
+
+  function setPriorityAnimation(value: PriorityAnimation) {
+    error.value = ''
+    priorityAnimation.value = value
     save()
   }
 
@@ -161,9 +177,12 @@ export function useAppearance() {
         palette: AppearancePalette; background: Background; chainAnimation: ChainAnimation
         animatedEdges: boolean; edgeSpeed: number; linkAnimation: LinkAnimationKind; linkSpeed: number
         deletionAnimation: DeletionKind
+        priorityAnimation: PriorityAnimation
         breathing: boolean; breathingStrength: number; magneticField: boolean; infiniteCanvas: boolean; orbitEnabled: boolean; orbitLeft: boolean; orbitRight: boolean; tooltipsEnabled: boolean
       }>
       const savedPalette = palettes.find(item => item.id === saved.palette)
+      const savedPriority = priorityAnimations.find(item => item.id === saved.priorityAnimation)
+      if (savedPriority) priorityAnimation.value = savedPriority.id
       if (savedPalette) palette.value = savedPalette.id
       const choice = saved.background
       if (choice && backgrounds.some(item => item.id === choice)) background.value = choice
@@ -195,6 +214,7 @@ export function useAppearance() {
 
   return {
     deletionAnimation, setDeletionAnimation,
+    priorityAnimation, setPriorityAnimation,
     palette, background, error, chainAnimation, edgeSpeed, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed, breathing, breathingStrength,
     magneticField, infiniteCanvas, setInfiniteCanvas, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
     setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled,

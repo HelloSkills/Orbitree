@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { Handle, Position, VueFlow, type CoordinateExtent, type FlowEvents, type TransitionOptions, type ViewportTransform, type XYPosition } from '@vue-flow/core'
 import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
 import { graphZoomMin } from './graphZoom'
@@ -24,7 +24,7 @@ import { normalizeOrbitSlots, placeInOrbit, orbitCapacity, type OrbitItem } from
 import TreeNoteRow from './TreeNoteRow.vue'
 import TreePin from './TreePin.vue'
 import { useTreeOrder } from './useTreeOrder'
-import { useAppearance } from './useAppearance'
+import { priorityAnimationKey, useAppearance } from './useAppearance'
 import { useGraphBreathing } from './useGraphBreathing'
 import { useBlackHole } from './useBlackHole'
 import { prepareCleanupDecorations, prepareCleanupDust } from './cleanupDust'
@@ -45,11 +45,13 @@ const workspaceGrid = ref<HTMLDivElement | null>(null)
 const { visibleTopics, archivedTopics, visibleStandaloneNotes, archivedStandaloneNotes, archivedCount, archiveCompleted, forgetArchivedItems, restoreArchivedItems, storedLocally } = useWormhole(props.userId)
 const {
   deletionAnimation, setDeletionAnimation,
+  priorityAnimation, setPriorityAnimation,
   palette, background, error, chainAnimation, edgeSpeed, linkAnimation, linkSpeed, setLinkAnimation, setLinkSpeed, breathing, breathingStrength,
   magneticField, infiniteCanvas, setInfiniteCanvas, setPalette, setBackground, setChainAnimation, setEdgeSpeed,
   setBreathing, setBreathingStrength, setMagneticField, blackHoleEnabled,
   orbitEnabled, setOrbitEnabled, orbitLeft, orbitRight, setOrbitSide, tooltipsEnabled, setTooltipsEnabled,
 } = useAppearance()
+provide(priorityAnimationKey, priorityAnimation)
 const edgeAnimationDuration = computed(() => {
   const slowDuration = 6
   const fastDuration = 0.82 / 1.18
@@ -2254,6 +2256,7 @@ function toggleDesktop(panel: 'tree') {
         :edge-speed="edgeSpeed" @edge-speed="setEdgeSpeed" :edge-animation-duration="edgeAnimationDuration"
         :link-animation="linkAnimation" @link-animation="setLinkAnimation"
         :deletion-animation="deletionAnimation" @deletion-animation="setDeletionAnimation"
+        :priority-animation="priorityAnimation" @priority-animation="setPriorityAnimation"
         :link-speed="linkSpeed" @link-speed="setLinkSpeed" :color-key="palette"
         :infinite-canvas="infiniteCanvas" @infinite-canvas="setInfiniteCanvas"
         :breathing="breathing" @breathing="setBreathing"
