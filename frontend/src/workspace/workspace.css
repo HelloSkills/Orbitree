@@ -16,7 +16,8 @@
 }
 .workspace button { box-sizing: border-box; font: inherit; line-height: 20px; color: inherit; cursor: pointer; }
 .workspace button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.workspace-bar { display: flex; flex: 0 0 auto; flex-wrap: wrap; box-sizing: border-box; width: 100%; min-width: 0; justify-content: space-between; align-items: center; gap: 8px 12px; padding: calc(var(--app-safe-top) + 12px) calc(var(--app-safe-right) + 18px) 12px calc(var(--app-safe-left) + 18px); border-bottom: 2px solid var(--border); }
+.workspace-bar { position: absolute; z-index: 20; inset: 0 0 auto; display: flex; flex: 0 0 auto; flex-wrap: wrap; box-sizing: border-box; width: 100%; min-width: 0; justify-content: space-between; align-items: center; gap: 8px 12px; padding: calc(var(--app-safe-top) + 12px) calc(var(--app-safe-right) + 18px) 12px calc(var(--app-safe-left) + 18px); background: transparent; border: 0; pointer-events: none; }
+.workspace-bar > * { pointer-events: auto; }
 .workspace-brand { display: flex; align-items: center; gap: 9px; font-weight: 650; }
 .brand-orbit { display: block; flex: none; align-self: center; width: 34px; height: 28px; color: var(--accent); }
 .brand-mark { align-self: center; color: var(--accent); font-size: 20px; transform: translateY(-6px); }
@@ -1014,7 +1015,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   .workspace textarea { font-size: 16px; }
   .workspace-bar {
     --mobile-toolbar-height: 36px;
-    flex-wrap: nowrap; gap: 8px; border-bottom: 0;
+    position: relative; inset: auto; flex-wrap: nowrap; gap: 8px; background: transparent; border: 0; pointer-events: auto;
     padding: calc(var(--app-safe-top) + 3px) calc(var(--app-safe-right) + 6px) 3px calc(var(--app-safe-left) + 6px);
   }
   .workspace-brand { flex: 0 0 auto; align-self: center; align-items: center; height: var(--mobile-toolbar-height); font-size: 11px; line-height: 1; }
