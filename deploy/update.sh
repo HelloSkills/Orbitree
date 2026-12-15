@@ -37,6 +37,15 @@ if [[ -n "$tunnel_container_id" ]] &&
     fi
     sleep 3
   done
+  if [[ "$tunnel_was_healthy" != true ]]; then
+    last_tunnel_event="$(docker logs --tail 200 "$tunnel_container_id" 2>/dev/null | grep -E 'Registered tunnel connection|Unregistered tunnel connection' | tail -n 1 || true)"
+    if [[ "$last_tunnel_event" == *'Registered tunnel connection'* ]]; then
+      # A server-side DNS or HTTP probe can fail while cloudflared remains
+      # connected to Cloudflare. Keep that live connection to avoid URL churn.
+      tunnel_was_healthy=true
+      printf 'Keeping the active Cloudflare tunnel connection despite a failed HTTP probe.\n'
+    fi
+  fi
 fi
 
 # The old volume contains Telegram IDs, profiles and personal workspaces.
