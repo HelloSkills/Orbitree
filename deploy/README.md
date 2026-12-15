@@ -75,6 +75,6 @@ docker compose --profile tunnel ps
 docker compose --profile tunnel logs --no-color cloudflared | grep -Eo 'https://[a-z0-9]+(-[a-z0-9]+)+\.trycloudflare\.com' | tail -1
 ```
 
-Each push to `main` starts a deployment. When the cloudflared container starts with a new Quick Tunnel URL, the watcher sends that URL to the configured Telegram chat and updates the bot menu button. The last URL is saved locally so unchanged URLs do not produce duplicate messages.
+Each push to `main` starts a deployment. The deploy script updates the backend and frontend while leaving a running Cloudflare Quick Tunnel alone when its current URL still serves the app health check. This keeps the same public URL across routine pushes. If the tunnel is stopped or its URL no longer works, the script recreates it. When cloudflared starts with a new Quick Tunnel URL, the watcher sends that URL to the configured Telegram chat and updates the bot menu button. The last URL is saved locally so unchanged URLs do not produce duplicate messages.
 
 Deployments continue to remove obsolete admin identifiers and legacy application databases. They preserve the optional link-notifier credentials and last sent URL. Workspace data remains in the browser. The hosting platform and Cloudflare tunnel still carry network traffic and may process connection metadata such as IP addresses outside Orbitree's database and application logs.
