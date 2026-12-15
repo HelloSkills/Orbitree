@@ -4,14 +4,12 @@ services:
   backend:
     build: ./backend
     environment:
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
-      ADMIN_TELEGRAM_ID: ${ADMIN_TELEGRAM_ID:-}
-      ADMIN_TELEGRAM_USERNAME: ${ADMIN_TELEGRAM_USERNAME:-helloskills}
+      STATS_DB_PATH: /app/data/stats.sqlite
     volumes:
-      - user_data:/app/data
+      - aggregate_stats:/app/data
     restart: unless-stopped
     logging:
-      driver: local
+      driver: none
 
   frontend:
     build: ./frontend
@@ -24,7 +22,7 @@ services:
       timeout: 3s
       retries: 6
     logging:
-      driver: local
+      driver: none
 
   cloudflared:
     image: cloudflare/cloudflared:latest
@@ -38,4 +36,4 @@ services:
       driver: local
 
 volumes:
-  user_data:
+  aggregate_stats:

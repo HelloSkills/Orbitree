@@ -1,17 +1,32 @@
 import { computed, shallowRef } from 'vue'
 import { standaloneNotes, topics } from './demo'
 
-export function useWormhole(userId?: number) {
-  const key = `orbitree:wormhole:${userId ?? 'browser'}`
-  const archived = shallowRef(new Set<string>())
-  const storedLocally = shallowRef(true)
+const key = 'orbitree:wormhole:local'
 
+function readArchivedIds(): { ids: Set<string>; stored: boolean } {
+  const ids = new Set<string>()
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
-    if (Array.isArray(saved)) archived.value = new Set(saved.filter((id): id is string => typeof id === 'string'))
+    const current: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
+    if (Array.isArray(current)) current.filter((id): id is string => typeof id === 'string').forEach(id => ids.add(id))
+    const legacyKeys = Object.keys(localStorage).filter(item => item.startsWith('orbitree:wormhole:') && item !== key)
+    for (const legacyKey of legacyKeys) {
+      try {
+        const legacy: unknown = JSON.parse(localStorage.getItem(legacyKey) ?? '[]')
+        if (Array.isArray(legacy)) legacy.filter((id): id is string => typeof id === 'string').forEach(id => ids.add(id))
+      } catch { /* discard unreadable legacy archive entries */ }
+    }
+    if (legacyKeys.length || ids.size) localStorage.setItem(key, JSON.stringify([...ids]))
+    for (const legacyKey of legacyKeys) localStorage.removeItem(legacyKey)
+    return { ids, stored: true }
   } catch {
-    storedLocally.value = false
+    return { ids, stored: false }
   }
+}
+
+export function useWormhole() {
+  const saved = readArchivedIds()
+  const archived = shallowRef(saved.ids)
+  const storedLocally = shallowRef(saved.stored)
 
   const visibleTopics = computed(() => topics.filter(topic => !archived.value.has(topic.id)))
   const archivedTopics = computed(() => [...archived.value].reverse().flatMap(id => {

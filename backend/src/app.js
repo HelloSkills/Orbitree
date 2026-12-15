@@ -1,24 +1,16 @@
 import Fastify from 'fastify'
-import { createUserRepository } from './users/repository.js'
-import { registerTelegramRoutes } from './telegram/routes.js'
-import { createWorkspaceRepository } from './workspaces/repository.js'
-import { registerWorkspaceRoutes } from './workspaces/routes.js'
+import { createStatsRepository } from './stats/repository.js'
+import { registerStatsRoutes } from './stats/routes.js'
 
 export function buildApp({
-  botToken = process.env.TELEGRAM_BOT_TOKEN,
-  adminTelegramId = process.env.ADMIN_TELEGRAM_ID || '',
-  adminUsername = process.env.ADMIN_TELEGRAM_USERNAME || 'helloskills',
-  userDbPath = process.env.USER_DB_PATH || 'data/users.sqlite',
-  workspaceDbPath = process.env.WORKSPACE_DB_PATH || 'data/workspaces.sqlite',
+  statsDbPath = process.env.STATS_DB_PATH || 'data/stats.sqlite',
 } = {}) {
-  const app = Fastify({ logger: true, bodyLimit: 12_000_000 })
-  const users = createUserRepository(userDbPath)
-  const workspaces = createWorkspaceRepository(workspaceDbPath)
+  const app = Fastify({ logger: false, bodyLimit: 1024 })
+  const stats = createStatsRepository(statsDbPath)
 
-  app.addHook('onClose', async () => { users.close(); workspaces.close() })
+  app.addHook('onClose', async () => { stats.close() })
   app.get('/api/health', async () => ({ ok: true }))
-  app.register(registerTelegramRoutes, { prefix: '/api/telegram', botToken, users, adminTelegramId, adminUsername })
-  app.register(registerWorkspaceRoutes, { prefix: '/api/workspace', botToken, workspaces })
+  app.register(registerStatsRoutes, { prefix: '/api/stats', stats })
 
   return app
 }

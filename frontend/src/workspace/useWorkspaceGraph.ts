@@ -1075,9 +1075,7 @@ export function useWorkspaceGraph(
     pendingBranchTransitions.value++
     if (pendingBranchTransitions.value === 1) setGraphDraggable(false)
     const previousQueue = branchQueue
-    const transition = (options.concurrent ? Promise.resolve() : previousQueue).then(() => animateBranch(topic, open, options)).catch(error => {
-      console.error('Не удалось анимировать раскрытие группы', error)
-    }).finally(() => {
+    const transition = (options.concurrent ? Promise.resolve() : previousQueue).then(() => animateBranch(topic, open, options)).catch(() => undefined).finally(() => {
       const remaining = (pendingBranchCounts.get(id) ?? 1) - 1
       if (remaining) pendingBranchCounts.set(id, remaining)
       else { pendingBranchCounts.delete(id); pendingBranchTopics.delete(id) }

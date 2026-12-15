@@ -1,4 +1,4 @@
-import { onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import type { XYPosition } from '@vue-flow/core'
 import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
 import type { TreePreferences } from './useTreeOrder'
@@ -14,24 +14,58 @@ interface WorkspaceData {
   orbitSlots?: OrbitSlots
 }
 
-function storage(key: string, mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest): Promise<unknown> {
+const databaseName = 'orbitree-workspaces'
+const workspaceKey = 'workspace:local'
+
+function storage<T>(key: string, mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest): Promise<T> {
   return new Promise((resolve, reject) => {
-    const opening = indexedDB.open('orbitree-workspaces', 1)
-    opening.onupgradeneeded = () => opening.result.createObjectStore('workspaces')
+    const opening = indexedDB.open(databaseName, 1)
+    opening.onupgradeneeded = () => {
+      if (!opening.result.objectStoreNames.contains('workspaces')) opening.result.createObjectStore('workspaces')
+    }
     opening.onerror = () => reject(opening.error)
     opening.onsuccess = () => {
       const db = opening.result
       const transaction = db.transaction('workspaces', mode)
       const request = action(transaction.objectStore('workspaces'))
-      transaction.oncomplete = () => { db.close(); resolve(request.result) }
+      let result: unknown
+      request.addEventListener('success', () => { result = request.result }, { once: true })
+      transaction.oncomplete = () => { db.close(); resolve(result as T) }
       request.onerror = () => reject(request.error)
       transaction.onabort = () => { db.close(); reject(transaction.error) }
     }
   })
 }
 
-export function useWorkspaceData(userId?: number, initData?: string) {
-  const key = `user:${userId ?? 'browser'}`
+async function loadLocalWorkspace(): Promise<WorkspaceData | undefined> {
+  const current = await storage<WorkspaceData | undefined>(workspaceKey, 'readonly', store => store.get(workspaceKey))
+  const keys = await storage<IDBValidKey[]>(workspaceKey, 'readonly', store => store.getAllKeys())
+  const legacyKeys = keys.filter((key): key is string => typeof key === 'string' && key.startsWith('user:'))
+
+  let data = current
+  if (!data && legacyKeys.length) {
+    const legacyData = await Promise.all(legacyKeys.map(key =>
+      storage<WorkspaceData | undefined>(key, 'readonly', store => store.get(key))))
+    data = legacyData.filter((item): item is WorkspaceData => Boolean(item && Array.isArray(item.topics)))
+      .sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0))[0]
+    if (data) await storage(workspaceKey, 'readwrite', store => store.put(data, workspaceKey))
+  }
+
+  if (legacyKeys.length) {
+    await storage(workspaceKey, 'readwrite', store => {
+      const request = store.getAllKeys()
+      request.addEventListener('success', () => {
+        for (const key of request.result) {
+          if (typeof key === 'string' && key.startsWith('user:')) store.delete(key)
+        }
+      }, { once: true })
+      return request
+    })
+  }
+  return data
+}
+
+export function useWorkspaceData() {
   const completed = reactive(new Set<string>())
   const savedPositions = ref<Record<string, XYPosition>>({})
   const saveError = ref('')
@@ -39,10 +73,6 @@ export function useWorkspaceData(userId?: number, initData?: string) {
   const orbitSlots = ref<OrbitSlots>(normalizeOrbitSlots(undefined))
   const treePreferences = ref<TreePreferences>({ pinned: [], order: {} })
   let ready = false
-  let remoteTimer: ReturnType<typeof setTimeout> | undefined
-  let latest: WorkspaceData | undefined
-  let remoteQueue = Promise.resolve()
-
   function apply(data: WorkspaceData) {
     orbitSlots.value = normalizeOrbitSlots(data.orbitSlots)
     treePreferences.value = { pinned: data.treePreferences?.pinned ?? [], order: data.treePreferences?.order ?? {} }
@@ -60,52 +90,14 @@ export function useWorkspaceData(userId?: number, initData?: string) {
     }
   }
 
-  async function readRemote(): Promise<WorkspaceData | null> {
-    if (!initData) return null
-    const response = await fetch('/api/workspace/', { headers: { 'x-telegram-init-data': initData }, cache: 'no-store' })
-    if (!response.ok) throw new Error('remote read')
-    const result = await response.json() as { data: WorkspaceData | null }
-    return result.data
-  }
-
-  function writeRemote(data: WorkspaceData) {
-    if (!initData) return
-    remoteQueue = remoteQueue.then(async () => {
-      const response = await fetch('/api/workspace/', {
-        method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-telegram-init-data': initData },
-        body: JSON.stringify(data),
-      })
-      if (!response.ok) throw new Error('remote write')
-      saveError.value = ''
-    }).catch(() => { saveError.value = 'Изменения сохранены на устройстве, но сервер пока недоступен.' })
-  }
-
-  function scheduleRemote(data: WorkspaceData) {
-    if (!initData) return
-    latest = data
-    if (remoteTimer) clearTimeout(remoteTimer)
-    remoteTimer = setTimeout(() => {
-      if (!latest) return
-      const dataToSave = latest
-      latest = undefined
-      writeRemote(dataToSave)
-    }, 400)
-  }
-
-  void Promise.allSettled([
-    storage(key, 'readonly', store => store.get(key)),
-    readRemote(),
-  ]).then(([localResult, remoteResult]) => {
-    const local = localResult.status === 'fulfilled' ? localResult.value as WorkspaceData | undefined : undefined
-    const remote = remoteResult.status === 'fulfilled' ? remoteResult.value : null
-    const data = local && (!remote || (local.savedAt ?? 0) >= (remote.savedAt ?? 0)) ? local : remote
+  void loadLocalWorkspace().then(data => {
     if (data) apply(data)
     ready = true
     loaded.value = true
-    if (data && data === local && initData && (local?.savedAt ?? 0) > (remote?.savedAt ?? 0)) scheduleRemote(data)
-    if (data && data === remote) void storage(key, 'readwrite', store => store.put(data, key))
-    if (localResult.status === 'rejected') saveError.value = 'Не удалось открыть локальное хранилище.'
-    else if (remoteResult.status === 'rejected' && initData) saveError.value = 'Сервер временно недоступен. Данные сохранены на устройстве.'
+  }).catch(() => {
+    saveError.value = 'Не удалось открыть локальное хранилище.'
+    ready = true
+    loaded.value = true
   })
 
   watch([topics, standaloneNotes, completed, savedPositions, treePreferences, orbitSlots], () => {
@@ -118,15 +110,9 @@ export function useWorkspaceData(userId?: number, initData?: string) {
       orbitSlots: normalizeOrbitSlots(orbitSlots.value),
       treePreferences: JSON.parse(JSON.stringify(treePreferences.value)) as TreePreferences,
     }
-    void storage(key, 'readwrite', store => store.put(snapshot, key)).then(() => { saveError.value = '' })
+    void storage(workspaceKey, 'readwrite', store => store.put(snapshot, workspaceKey)).then(() => { saveError.value = '' })
       .catch(() => { saveError.value = 'Не удалось сохранить изменения на этом устройстве.' })
-    scheduleRemote(snapshot)
   }, { deep: true, flush: 'sync' })
-
-  onBeforeUnmount(() => {
-    if (remoteTimer) clearTimeout(remoteTimer)
-    if (latest) writeRemote(latest)
-  })
 
   return { completed, savedPositions, saveError, loaded, treePreferences, orbitSlots }
 }

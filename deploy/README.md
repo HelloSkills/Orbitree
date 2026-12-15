@@ -1,5 +1,7 @@
 # Deploy Orbitree to the FIREBAT server
 
+Orbitree stores workspace content in the browser's IndexedDB. The server stores only today's aggregate count of browsers that opened the app. A local date flag prevents repeat counting in the same browser on the same UTC day. No notes, Telegram data or account identifiers reach the server. HTTP access logs and application request logs are disabled. Cloudflare and the platform hosting the tunnel still handle connection metadata needed to deliver web traffic.
+
 GitHub Actions starts a deployment job on each push to `main`. A self-hosted GitHub Actions runner on the FIREBAT receives jobs over outbound HTTPS, so the server does not need a publicly reachable SSH port. The runner is for this private repository; do not add workflows that run untrusted pull request code on it.
 
 ## One-time server setup
@@ -45,32 +47,13 @@ chmod 600 ~/.ssh/config ~/.ssh/orbitree_deploy
 ssh-keyscan github.com >> ~/.ssh/known_hosts
 ```
 
-Clone the project and set the Telegram bot token locally on the server (never commit `.env`):
+Clone the project. No application credentials or `.env` file are required:
 
 ```bash
 sudo install -d -o helloskills -g helloskills /srv/projects
 git clone git@github.com:HelloSkills/Orbitree.git /srv/projects/orbitree
 cd /srv/projects/orbitree
-cp .env.example .env
-nano .env
 ```
-
-Paste the existing `TELEGRAM_BOT_TOKEN` value into `.env` if Telegram login is enabled. To receive a message when the Quick Tunnel URL changes, open the Orbitree bot's private chat in Telegram, press **Start**, and send `/start`. Then run this on the FIREBAT:
-
-```bash
-node /srv/projects/orbitree/deploy/get-telegram-chat-id.js
-```
-
-Put the numeric result into `.env` as `TELEGRAM_LINK_CHAT_ID=<id>`. Keep both values private. Optionally set `TELEGRAM_MENU_BUTTON_TEXT` (defaults to `Open App`). The notifier synchronizes the bot's menu button through Telegram Bot API `setChatMenuButton` whenever it runs, and sends the URL to this private chat only when the URL changes. The Quick Tunnel needs no Cloudflare account or token; its current `trycloudflare.com` URL appears in the `cloudflared` container logs.
-
-For the admin panel, open Orbitree in Telegram once as `@helloskills`, then read the verified account ID from the backend user database:
-
-```bash
-cd /srv/projects/orbitree
-docker compose exec backend node --input-type=module -e "import {DatabaseSync} from 'node:sqlite'; const db=new DatabaseSync('/app/data/users.sqlite',{readOnly:true}); console.log(db.prepare(\"SELECT telegram_id FROM users WHERE lower(json_extract(profile_json,'$.username'))='helloskills'\").all()); db.close()"
-```
-
-Set the returned number as `ADMIN_TELEGRAM_ID` in `.env`, keep `ADMIN_TELEGRAM_USERNAME=helloskills`, and redeploy. The server checks both values against Telegram's signed Mini App profile.
 
 ## Install the GitHub Actions runner
 
@@ -83,6 +66,16 @@ sudo ./svc.sh install helloskills
 sudo ./svc.sh start
 ```
 
+Before the first deployment after the privacy change, remove the old system services if they were installed previously:
+
+```bash
+sudo systemctl disable --now orbitree-notify-tunnel.service orbitree-watch-tunnel.service
+sudo rm -f /etc/systemd/system/orbitree-notify-tunnel.service /etc/systemd/system/orbitree-watch-tunnel.service
+sudo systemctl daemon-reload
+```
+
+The deploy script attempts this cleanup when the runner has non-interactive administrator access. If it cannot remove the old units, it still clears the credentials and personal databases, then reports that the units need manual cleanup.
+
 Run the first deployment and verify the runner is online in GitHub:
 
 ```bash
@@ -92,14 +85,8 @@ docker compose --profile tunnel ps
 docker compose --profile tunnel logs --no-color cloudflared | grep -Eo 'https://[a-z0-9]+(-[a-z0-9]+)+\.trycloudflare\.com' | tail -1
 ```
 
-Install the boot-time URL change notifier once:
+Each push to `main` starts a deployment. The workflow summary shows the current Quick Tunnel URL. Quick Tunnel URLs can change after a server reboot, deployment or `cloudflared` restart, so update the Mini App URL in BotFather when that happens.
 
-```bash
-sudo install -m 0644 deploy/orbitree-notify-tunnel.service /etc/systemd/system/
-sudo install -m 0644 deploy/orbitree-watch-tunnel.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now orbitree-notify-tunnel.service
-sudo systemctl enable --now orbitree-watch-tunnel.service
-```
+The first deployment after the privacy change stops the old notifier services, removes Telegram credentials and admin identifiers from `.env`, deletes the old `orbitree_user_data` volume and any legacy SQLite files in `backend/data`, then starts the new daily aggregate counter. The old volume contains account profiles and workspaces. Notes and groups previously stored only on the server are erased by this migration. Browser-local workspace data is retained and moved to one device-local workspace key.
 
-After that, each push to `main` starts a deployment. The workflow summary shows the current Mini App URL. When the URL changes after a server reboot, deployment, or `cloudflared` restart, the bot's menu button is updated automatically and the new URL is sent to the configured private chat. The profile's **Open App** button (Main Mini App) is a separate BotFather setting; Telegram's public Bot API does not expose a method to change its URL. Update that URL in BotFather manually if you keep using Quick Tunnels.
+The counter estimates active browsers today. It cannot count people exactly because it has no account or device identifier. A person using more than one browser or device may be counted more than once. The hosting platform and Cloudflare tunnel still carry network traffic and may process connection metadata such as IP addresses outside Orbitree's database and application logs.

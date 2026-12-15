@@ -5,7 +5,7 @@ import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
 import { graphZoomMin } from './graphZoom'
 import { useWorkspaceData } from './useWorkspaceData'
 import AppearanceDrawer from './AppearanceDrawer.vue'
-import AdminPanel from './AdminPanel.vue'
+import StatsPanel from './StatsPanel.vue'
 import DrawerPanel from './DrawerPanel.vue'
 import CanvasEdges from './CanvasEdges.vue'
 import GraphBackground from './GraphBackground.vue'
@@ -40,9 +40,8 @@ import '@vue-flow/core/dist/style.css'
 import './workspace.css'
 import './graph-palettes.css'
 
-const props = defineProps<{ userId?: number; userName?: string; initData?: string; isAdmin?: boolean }>()
 const workspaceGrid = ref<HTMLDivElement | null>(null)
-const { visibleTopics, archivedTopics, visibleStandaloneNotes, archivedStandaloneNotes, archivedCount, archiveCompleted, forgetArchivedItems, restoreArchivedItems, storedLocally } = useWormhole(props.userId)
+const { visibleTopics, archivedTopics, visibleStandaloneNotes, archivedStandaloneNotes, archivedCount, archiveCompleted, forgetArchivedItems, restoreArchivedItems, storedLocally } = useWormhole()
 const {
   deletionAnimation, setDeletionAnimation,
   priorityAnimation, setPriorityAnimation,
@@ -63,7 +62,7 @@ const gridColor = computed(() => ({
   ocean: '#69e2d543', amethyst: '#ffabd23f', aqua: '#68e6e044',
 })[palette.value])
 
-const { completed, savedPositions, saveError, loaded, treePreferences, orbitSlots } = useWorkspaceData(props.userId, props.initData)
+const { completed, savedPositions, saveError, loaded, treePreferences, orbitSlots } = useWorkspaceData()
 const orbitIds = computed(() => new Set(orbitSlots.value.filter((id): id is string => Boolean(id))))
 const orbitProtectedIds = computed(() => new Set([
   ...orbitIds.value,
@@ -174,26 +173,20 @@ const shownBackground = computed(() => wormholeOpen.value ? 'space' : background
 const savedViews: { main?: ViewportTransform; wormhole?: ViewportTransform } = {}
 const treeVisible = ref(false)
 const detailVisible = ref(false)
-const adminDrawerOpen = ref(false)
-const adminDesktopMedia = window.matchMedia('(min-width: 1021px) and (hover: hover) and (pointer: fine)')
-const adminDesktopAvailable = ref(adminDesktopMedia.matches)
-function updateAdminDesktopAvailability() {
-  adminDesktopAvailable.value = adminDesktopMedia.matches
-  if (!adminDesktopAvailable.value) adminDrawerOpen.value = false
-}
-function toggleAdminDrawer() {
-  if (!props.isAdmin || !adminDesktopAvailable.value) return
-  adminDrawerOpen.value = !adminDrawerOpen.value
-  if (adminDrawerOpen.value) {
+const statsDrawerOpen = ref(false)
+function toggleStatsDrawer() {
+  if (!orbitDesktop.value) return
+  statsDrawerOpen.value = !statsDrawerOpen.value
+  if (statsDrawerOpen.value) {
     treeVisible.value = false
     detailVisible.value = false
   }
 }
-function closeAdminDrawer() { adminDrawerOpen.value = false }
-function handleAdminOutsidePointer(event: PointerEvent) {
-  if (!adminDrawerOpen.value || !(event.target instanceof Element)) return
-  if (event.target.closest('.workspace-admin-drawer, .admin-trigger')) return
-  closeAdminDrawer()
+function closeStatsDrawer() { statsDrawerOpen.value = false }
+function handleStatsOutsidePointer(event: PointerEvent) {
+  if (!statsDrawerOpen.value || !(event.target instanceof Element)) return
+  if (event.target.closest('.workspace-stats-drawer, .stats-trigger')) return
+  closeStatsDrawer()
 }
 const mobilePanel = ref<'graph' | 'tree' | 'detail'>('graph')
 const treePinned = ref(false)
@@ -269,22 +262,18 @@ async function syncTelegramColors() {
 watch([palette, wormholeOpen], syncTelegramColors, { flush: 'post' })
 onMounted(syncTelegramColors)
 
-let activityTimer: ReturnType<typeof setInterval> | undefined
-async function reportActivity() {
-  if (!props.initData || document.visibilityState !== 'visible') return
-  try {
-    await fetch('/api/telegram/activity', { method: 'POST', headers: { 'x-telegram-init-data': props.initData } })
-  } catch { /* activity is best effort; workspace remains usable offline */ }
-}
-function resumeActivity() { if (document.visibilityState === 'visible') void reportActivity() }
 onMounted(() => {
-  void reportActivity()
-  activityTimer = setInterval(() => void reportActivity(), 30_000)
-  document.addEventListener('visibilitychange', resumeActivity)
-})
-onBeforeUnmount(() => {
-  if (activityTimer) clearInterval(activityTimer)
-  document.removeEventListener('visibilitychange', resumeActivity)
+  const countKey = 'orbitree:activity-day'
+  const day = new Date().toISOString().slice(0, 10)
+  try {
+    if (localStorage.getItem(countKey) === day) return
+    localStorage.setItem(countKey, day)
+  } catch { return }
+  void fetch('/api/stats/active-device', { method: 'POST', keepalive: true })
+    .then(response => { if (!response.ok) throw new Error('activity counter unavailable') })
+    .catch(() => {
+      try { if (localStorage.getItem(countKey) === day) localStorage.removeItem(countKey) } catch { /* browser storage may be disabled */ }
+    })
 })
 const {
   flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics, resumePhysicsAfterRelease, animateNoteMerge, makeMergeSpace,
@@ -1890,10 +1879,10 @@ function handleKeyboard(event: KeyboardEvent) {
     cancelDraft()
     return
   }
-  if (event.key === 'Escape' && adminDrawerOpen.value) {
+  if (event.key === 'Escape' && statsDrawerOpen.value) {
     event.preventDefault()
     event.stopPropagation()
-    closeAdminDrawer()
+    closeStatsDrawer()
     return
   }
   if (event.altKey || event.repeat || wormholeOpen.value || cleanupRunning.value || deleteAllDialog.value?.open) return
@@ -1976,8 +1965,7 @@ window.addEventListener('keydown', handleKeyboard, true)
 window.addEventListener('pointerdown', handleDraftOutsidePointer, true)
 window.addEventListener('paste', handlePaste)
 onMounted(() => {
-  adminDesktopMedia.addEventListener('change', updateAdminDesktopAvailability)
-  window.addEventListener('pointerdown', handleAdminOutsidePointer, true)
+  window.addEventListener('pointerdown', handleStatsOutsidePointer, true)
   window.addEventListener('resize', updateDraftViewport)
   window.visualViewport?.addEventListener('resize', updateDraftViewport)
   window.addEventListener('resize', positionGraphRename)
@@ -1988,8 +1976,7 @@ onMounted(() => {
   window.addEventListener('pointercancel', cancelNoteLinkDrag, true)
 })
 onBeforeUnmount(() => {
-  adminDesktopMedia.removeEventListener('change', updateAdminDesktopAvailability)
-  window.removeEventListener('pointerdown', handleAdminOutsidePointer, true)
+  window.removeEventListener('pointerdown', handleStatsOutsidePointer, true)
   window.removeEventListener('resize', updateDraftViewport)
   window.visualViewport?.removeEventListener('resize', updateDraftViewport)
   window.removeEventListener('resize', positionGraphRename)
@@ -2268,7 +2255,7 @@ function handleWorkspaceGridClickCapture(event: MouseEvent) {
 }
 
 function toggleDesktop(panel: 'tree') {
-  if (adminDrawerOpen.value) closeAdminDrawer()
+  if (statsDrawerOpen.value) closeStatsDrawer()
   treeVisible.value = !treeVisible.value
 }
 
@@ -2285,7 +2272,7 @@ function toggleDesktop(panel: 'tree') {
           <circle cx="20" cy="16" r="11" />
           <ellipse cx="20" cy="16" rx="19" ry="6" transform="rotate(-30 20 16)" />
         </svg>
-        <span class="brand-name">Orbitree</span><span v-if="wormholeOpen || userName" class="workspace-demo">{{ wormholeOpen ? 'Архив' : `@${userName}` }}</span>
+        <span class="brand-name">Orbitree</span><span v-if="wormholeOpen" class="workspace-demo">Архив</span>
       </div>
       <div class="workspace-tools">
       <div class="workspace-actions mobile-actions">
@@ -2299,8 +2286,8 @@ function toggleDesktop(panel: 'tree') {
         </NoteHint>
         <button class="mobile-panel-trigger" :aria-pressed="mobilePanel === 'tree'" @click="togglePanel('tree')">Дерево</button>
       </div>
-      <button v-if="isAdmin && adminDesktopAvailable" type="button" class="admin-trigger"
-        :aria-expanded="adminDrawerOpen" @click="toggleAdminDrawer">Админка</button>
+      <button v-if="orbitDesktop" type="button" class="stats-trigger"
+        :aria-expanded="statsDrawerOpen" @click="toggleStatsDrawer">Статистика</button>
       <AppearanceDrawer :target="workspaceGrid" :error="error"
         :tooltips-enabled="tooltipsEnabled" @tooltips-enabled="setTooltipsEnabled"
         :orbit-enabled="orbitEnabled" :orbit-available="orbitDesktop" @orbit-enabled="changeOrbitEnabled"
@@ -2338,9 +2325,9 @@ function toggleDesktop(panel: 'tree') {
           </button>
         </NoteHint>
       </nav>
-      <DrawerPanel v-if="isAdmin && adminDesktopAvailable" :open="adminDrawerOpen" side="right"
-        class="workspace-admin-drawer" @swipe-close="closeAdminDrawer">
-        <AdminPanel :init-data="initData" :open="adminDrawerOpen" />
+      <DrawerPanel v-if="orbitDesktop" :open="statsDrawerOpen" side="right"
+        class="workspace-stats-drawer" @swipe-close="closeStatsDrawer">
+        <StatsPanel :open="statsDrawerOpen" />
       </DrawerPanel>
       <DrawerPanel :open="isMobileWorkspace() ? mobilePanel === 'tree' : treeVisible" side="left" class="workspace-tree" @swipe-close="closeTreeFromSwipe">
         <div class="workspace-tree-content">
