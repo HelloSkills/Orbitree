@@ -3,10 +3,6 @@ name: orbitree
 services:
   backend:
     build: ./backend
-    environment:
-      STATS_DB_PATH: /app/data/stats.sqlite
-    volumes:
-      - aggregate_stats:/app/data
     restart: unless-stopped
     logging:
       driver: none
@@ -35,5 +31,3 @@ services:
     logging:
       driver: local
 
-volumes:
-  aggregate_stats:

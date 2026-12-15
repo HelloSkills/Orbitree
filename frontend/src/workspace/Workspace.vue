@@ -5,7 +5,6 @@ import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
 import { graphZoomMin } from './graphZoom'
 import { useWorkspaceData } from './useWorkspaceData'
 import AppearanceDrawer from './AppearanceDrawer.vue'
-import StatsPanel from './StatsPanel.vue'
 import DrawerPanel from './DrawerPanel.vue'
 import CanvasEdges from './CanvasEdges.vue'
 import GraphBackground from './GraphBackground.vue'
@@ -173,21 +172,6 @@ const shownBackground = computed(() => wormholeOpen.value ? 'space' : background
 const savedViews: { main?: ViewportTransform; wormhole?: ViewportTransform } = {}
 const treeVisible = ref(false)
 const detailVisible = ref(false)
-const statsDrawerOpen = ref(false)
-function toggleStatsDrawer() {
-  if (!orbitDesktop.value) return
-  statsDrawerOpen.value = !statsDrawerOpen.value
-  if (statsDrawerOpen.value) {
-    treeVisible.value = false
-    detailVisible.value = false
-  }
-}
-function closeStatsDrawer() { statsDrawerOpen.value = false }
-function handleStatsOutsidePointer(event: PointerEvent) {
-  if (!statsDrawerOpen.value || !(event.target instanceof Element)) return
-  if (event.target.closest('.workspace-stats-drawer, .stats-trigger')) return
-  closeStatsDrawer()
-}
 const mobilePanel = ref<'graph' | 'tree' | 'detail'>('graph')
 const treePinned = ref(false)
 let detailDismissedOnPointer = false
@@ -262,19 +246,6 @@ async function syncTelegramColors() {
 watch([palette, wormholeOpen], syncTelegramColors, { flush: 'post' })
 onMounted(syncTelegramColors)
 
-onMounted(() => {
-  const countKey = 'orbitree:activity-day'
-  const day = new Date().toISOString().slice(0, 10)
-  try {
-    if (localStorage.getItem(countKey) === day) return
-    localStorage.setItem(countKey, day)
-  } catch { return }
-  void fetch('/api/stats/active-device', { method: 'POST', keepalive: true })
-    .then(response => { if (!response.ok) throw new Error('activity counter unavailable') })
-    .catch(() => {
-      try { if (localStorage.getItem(countKey) === day) localStorage.removeItem(countKey) } catch { /* browser storage may be disabled */ }
-    })
-})
 const {
   flow, nodes, edges, expanded, draggingId, branchAnimating, transitioningTopics, expansionReservations, gathering, gatherTopics, cancelGather, stopPhysics, resumePhysicsAfterRelease, animateNoteMerge, makeMergeSpace,
   toggleTopic: toggleGraphTopic, animateNewNote, animateNoteLink, noteTarget, setNewNotePosition, preservePositionsOnNextRefresh, startDrag, dragNode, endDrag, canClickNode, setNewTopicPosition, savePositions, forgetNodePositions, moveGraphCenterTo,
@@ -1879,12 +1850,6 @@ function handleKeyboard(event: KeyboardEvent) {
     cancelDraft()
     return
   }
-  if (event.key === 'Escape' && statsDrawerOpen.value) {
-    event.preventDefault()
-    event.stopPropagation()
-    closeStatsDrawer()
-    return
-  }
   if (event.altKey || event.repeat || wormholeOpen.value || cleanupRunning.value || deleteAllDialog.value?.open) return
   if ((event.ctrlKey || event.metaKey) && event.code === 'KeyV') {
     pasteShortcutExpiresAt = Date.now() + 1000
@@ -1965,7 +1930,6 @@ window.addEventListener('keydown', handleKeyboard, true)
 window.addEventListener('pointerdown', handleDraftOutsidePointer, true)
 window.addEventListener('paste', handlePaste)
 onMounted(() => {
-  window.addEventListener('pointerdown', handleStatsOutsidePointer, true)
   window.addEventListener('resize', updateDraftViewport)
   window.visualViewport?.addEventListener('resize', updateDraftViewport)
   window.addEventListener('resize', positionGraphRename)
@@ -1976,7 +1940,6 @@ onMounted(() => {
   window.addEventListener('pointercancel', cancelNoteLinkDrag, true)
 })
 onBeforeUnmount(() => {
-  window.removeEventListener('pointerdown', handleStatsOutsidePointer, true)
   window.removeEventListener('resize', updateDraftViewport)
   window.visualViewport?.removeEventListener('resize', updateDraftViewport)
   window.removeEventListener('resize', positionGraphRename)
@@ -2255,7 +2218,6 @@ function handleWorkspaceGridClickCapture(event: MouseEvent) {
 }
 
 function toggleDesktop(panel: 'tree') {
-  if (statsDrawerOpen.value) closeStatsDrawer()
   treeVisible.value = !treeVisible.value
 }
 
@@ -2286,8 +2248,6 @@ function toggleDesktop(panel: 'tree') {
         </NoteHint>
         <button class="mobile-panel-trigger" :aria-pressed="mobilePanel === 'tree'" @click="togglePanel('tree')">Дерево</button>
       </div>
-      <button v-if="orbitDesktop" type="button" class="stats-trigger"
-        :aria-expanded="statsDrawerOpen" @click="toggleStatsDrawer">Статистика</button>
       <AppearanceDrawer :target="workspaceGrid" :error="error"
         :tooltips-enabled="tooltipsEnabled" @tooltips-enabled="setTooltipsEnabled"
         :orbit-enabled="orbitEnabled" :orbit-available="orbitDesktop" @orbit-enabled="changeOrbitEnabled"
@@ -2325,10 +2285,6 @@ function toggleDesktop(panel: 'tree') {
           </button>
         </NoteHint>
       </nav>
-      <DrawerPanel v-if="orbitDesktop" :open="statsDrawerOpen" side="right"
-        class="workspace-stats-drawer" @swipe-close="closeStatsDrawer">
-        <StatsPanel :open="statsDrawerOpen" />
-      </DrawerPanel>
       <DrawerPanel :open="isMobileWorkspace() ? mobilePanel === 'tree' : treeVisible" side="left" class="workspace-tree" @swipe-close="closeTreeFromSwipe">
         <div class="workspace-tree-content">
         <div class="tree-panel-heading">

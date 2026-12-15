@@ -29,16 +29,16 @@
   min-height: 42px; padding: 8px 12px; text-align: center;
   border: 2px solid var(--border); background: var(--surface); border-radius: 8px;
 }
-.workspace-actions button, .workspace .appearance-trigger, .workspace .stats-trigger, .workspace .desktop-corner-button,
+.workspace-actions button, .workspace .appearance-trigger, .workspace .desktop-corner-button,
 .workspace .graph-actions .fit-button { border-radius: 999px; }
-.workspace-actions button[aria-pressed="true"], .workspace .appearance-trigger[aria-expanded="true"], .workspace .stats-trigger[aria-expanded="true"] {
+.workspace-actions button[aria-pressed="true"], .workspace .appearance-trigger[aria-expanded="true"] {
   background: var(--active); border-color: var(--accent); color: var(--accent);
 }
 .workspace .desktop-corner-button svg, .appearance-trigger > span[aria-hidden] { color: var(--accent); }
 .workspace :is(input, textarea) { caret-color: var(--accent); }
 .workspace ::selection { color: var(--text); background: color-mix(in srgb, var(--accent) 32%, var(--surface)); }
 @media (hover: hover) {
-  .workspace :is(.appearance-trigger, .stats-trigger, .mobile-panel-trigger, .fit-button):enabled:hover {
+  .workspace :is(.appearance-trigger, .mobile-panel-trigger, .fit-button):enabled:hover {
     background: var(--hover); border-color: var(--accent);
   }
 }
@@ -55,7 +55,6 @@
 .workspace .desktop-corner-button:hover, .workspace .desktop-corner-button:focus-visible { opacity: 1; border-color: var(--accent); background: color-mix(in srgb, var(--surface) 88%, transparent); }
 .workspace .desktop-corner-button[aria-pressed="true"] { opacity: .94; border-color: color-mix(in srgb, var(--accent) 70%, var(--border)); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
 .workspace .desktop-corner-button:disabled { opacity: .42; cursor: not-allowed; }
-.workspace .stats-trigger { min-height: 42px; padding: 8px 12px; border: 2px solid var(--border); background: var(--surface); color: var(--text); white-space: nowrap; }
 .desktop-corner-button svg { display: block; width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .tree-corner-button { left: 24px; }
 .archive-corner-button { right: 24px; }
@@ -72,7 +71,6 @@
 .workspace-drawer-enter-to, .workspace-drawer-leave-from { transform: translateX(0); }
 .workspace-drawer-open { transform: translateX(0); }
 .workspace-drawer.workspace-detail { --drawer-width: min(400px, 100vw); }
-.workspace-drawer.workspace-stats-drawer { --drawer-width: min(400px, 80vw); }
 .workspace-tree { min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .workspace-tree-content {
   --tree-scroll-thumb: color-mix(in srgb, var(--muted) 30%, transparent);
