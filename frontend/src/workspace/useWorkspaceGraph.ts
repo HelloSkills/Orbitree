@@ -9,7 +9,7 @@ import { hasMagneticContact } from './graphMagneticField'
 import { frameGather, gatherEase, gatherMix, mixGatherCamera, type GatherNode } from './graphGather'
 
 type Topic = DemoTopic
-type BranchOptions = { concurrent?: boolean; fitCamera?: boolean; keepCameraCenter?: boolean; allowSpaceMoves?: boolean; duration?: number; closeDuration?: number; initialDelay?: number; noteIds?: readonly string[]; rootTarget?: XYPosition; moveRoot?: (progress: number) => number; orbitInsets?: { left: number; right: number } }
+type BranchOptions = { concurrent?: boolean; fitCamera?: boolean; keepCameraCenter?: boolean; duration?: number; closeDuration?: number; initialDelay?: number; noteIds?: readonly string[]; rootTarget?: XYPosition; moveRoot?: (progress: number) => number; orbitInsets?: { left: number; right: number } }
 const noteSpacing = 230
 const firstRingOffsets = [
   { x: -1, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 },
@@ -899,8 +899,7 @@ export function useWorkspaceGraph(
     }
     const targets = notes.map(note => allTargets[topic.notes.indexOf(note)])
     const finalTargets = allTargets.map(target => ({ x: target.x + rootTravel.x, y: target.y + rootTravel.y }))
-    const spaceMoves = open && !requestedIds && options.allowSpaceMoves !== false
-      ? planExpansionSpace(topic, finalTargets, nodes.value, options.rootTarget) : []
+    const spaceMoves = open && !requestedIds ? planExpansionSpace(topic, finalTargets, nodes.value, options.rootTarget) : []
     const cameraPlan = open && options.fitCamera !== false
       ? expansionViewport(topic, finalTargets, spaceMoves, options) : undefined
     let reservation: Map<string, XYPosition> | undefined
