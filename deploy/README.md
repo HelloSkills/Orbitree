@@ -1,6 +1,6 @@
 # Deploy Orbitree to the FIREBAT server
 
-Orbitree stores workspace content in the browser's IndexedDB and localStorage. The backend exposes only a health endpoint and stores no application data. No analytics, user identifiers, notes or Telegram account data are sent to the backend. HTTP access logs and application request logs are disabled. Cloudflare and the platform hosting the tunnel still handle connection metadata needed to deliver web traffic.
+Orbitree stores workspace content in the browser's IndexedDB and localStorage. The backend exposes only a health endpoint and stores no application data. The optional deployment notifier sends only a changed Cloudflare Quick Tunnel URL to the configured Telegram chat and updates the bot's Mini App menu button. It does not send workspace contents or profile data. HTTP access logs and application request logs are disabled.
 
 GitHub Actions starts a deployment job on each push to `main`. A self-hosted GitHub Actions runner on the FIREBAT receives jobs over outbound HTTPS, so the server does not need a publicly reachable SSH port. The runner is for this private repository; do not add workflows that run untrusted pull request code on it.
 
@@ -47,7 +47,7 @@ chmod 600 ~/.ssh/config ~/.ssh/orbitree_deploy
 ssh-keyscan github.com >> ~/.ssh/known_hosts
 ```
 
-Clone the project. No application credentials or `.env` file are required:
+Clone the project. The app itself does not need `.env`; Telegram link notifications require `TELEGRAM_BOT_TOKEN` and `TELEGRAM_LINK_CHAT_ID` from `.env.example`:
 
 ```bash
 sudo install -d -o helloskills -g helloskills /srv/projects
@@ -66,16 +66,6 @@ sudo ./svc.sh install helloskills
 sudo ./svc.sh start
 ```
 
-Before the first deployment after the privacy change, remove the old system services if they were installed previously:
-
-```bash
-sudo systemctl disable --now orbitree-notify-tunnel.service orbitree-watch-tunnel.service
-sudo rm -f /etc/systemd/system/orbitree-notify-tunnel.service /etc/systemd/system/orbitree-watch-tunnel.service
-sudo systemctl daemon-reload
-```
-
-The deploy script attempts this cleanup when the runner has non-interactive administrator access. If it cannot remove the old units, it still clears the credentials and personal databases, then reports that the units need manual cleanup.
-
 Run the first deployment and verify the runner is online in GitHub:
 
 ```bash
@@ -85,6 +75,6 @@ docker compose --profile tunnel ps
 docker compose --profile tunnel logs --no-color cloudflared | grep -Eo 'https://[a-z0-9]+(-[a-z0-9]+)+\.trycloudflare\.com' | tail -1
 ```
 
-Each push to `main` starts a deployment. The workflow summary shows the current Quick Tunnel URL. Quick Tunnel URLs can change after a server reboot, deployment or `cloudflared` restart, so update the Mini App URL in BotFather when that happens.
+Each push to `main` starts a deployment. When the cloudflared container starts with a new Quick Tunnel URL, the watcher sends that URL to the configured Telegram chat and updates the bot menu button. The last URL is saved locally so unchanged URLs do not produce duplicate messages.
 
-The first deployment after the privacy change stops the old notifier services, removes Telegram credentials and admin identifiers from `.env`, deletes old application-data volumes and legacy SQLite files in `backend/data`. Browser-local workspace data is retained and moved to one device-local workspace key. The hosting platform and Cloudflare tunnel still carry network traffic and may process connection metadata such as IP addresses outside Orbitree's database and application logs.
+Deployments continue to remove obsolete admin identifiers and legacy application databases. They preserve the optional link-notifier credentials and last sent URL. Workspace data remains in the browser. The hosting platform and Cloudflare tunnel still carry network traffic and may process connection metadata such as IP addresses outside Orbitree's database and application logs.
