@@ -9,7 +9,7 @@ import { hasMagneticContact } from './graphMagneticField'
 import { frameGather, gatherEase, gatherMix, mixGatherCamera, type GatherNode } from './graphGather'
 
 type Topic = DemoTopic
-type BranchOptions = { concurrent?: boolean; fitCamera?: boolean; duration?: number; closeDuration?: number; initialDelay?: number; noteIds?: readonly string[]; rootTarget?: XYPosition; moveRoot?: (progress: number) => number; orbitInsets?: { left: number; right: number } }
+type BranchOptions = { concurrent?: boolean; fitCamera?: boolean; keepCameraCenter?: boolean; allowSpaceMoves?: boolean; duration?: number; closeDuration?: number; initialDelay?: number; noteIds?: readonly string[]; rootTarget?: XYPosition; moveRoot?: (progress: number) => number; orbitInsets?: { left: number; right: number } }
 const noteSpacing = 230
 const firstRingOffsets = [
   { x: -1, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 },
@@ -823,7 +823,7 @@ export function useWorkspaceGraph(
     if (screenLeft >= margin.left && screenRight <= width - margin.right
       && screenTop >= margin.top && screenBottom <= height - margin.bottom) return undefined
 
-    const zoom = Math.max(graphZoomMin, Math.min(
+    let zoom = Math.max(graphZoomMin, Math.min(
       cameraStart.zoom,
       (width - margin.left - margin.right) / Math.max(1, right - left),
       (height - margin.top - margin.bottom) / Math.max(1, bottom - top),
@@ -831,10 +831,28 @@ export function useWorkspaceGraph(
     const centerX = (left + right) / 2
     const centerY = (top + bottom) / 2
     const viewCenterY = (margin.top + height - margin.bottom) / 2
-    const cameraEnd: ViewportTransform = {
-      x: (margin.left + width - margin.right) / 2 - centerX * zoom,
-      y: viewCenterY - centerY * zoom,
-      zoom,
+    let cameraEnd: ViewportTransform
+    if (options.keepCameraCenter) {
+      const screenCenterX = width / 2
+      const screenCenterY = height / 2
+      const worldCenterX = (screenCenterX - cameraStart.x) / cameraStart.zoom
+      const worldCenterY = (screenCenterY - cameraStart.y) / cameraStart.zoom
+      const fitLeft = worldCenterX > left ? (screenCenterX - margin.left) / (worldCenterX - left) : Infinity
+      const fitRight = right > worldCenterX ? (width - margin.right - screenCenterX) / (right - worldCenterX) : Infinity
+      const fitTop = worldCenterY > top ? (screenCenterY - margin.top) / (worldCenterY - top) : Infinity
+      const fitBottom = bottom > worldCenterY ? (height - margin.bottom - screenCenterY) / (bottom - worldCenterY) : Infinity
+      zoom = Math.max(graphZoomMin, Math.min(cameraStart.zoom, zoom, fitLeft, fitRight, fitTop, fitBottom))
+      cameraEnd = {
+        x: screenCenterX - worldCenterX * zoom,
+        y: screenCenterY - worldCenterY * zoom,
+        zoom,
+      }
+    } else {
+      cameraEnd = {
+        x: (margin.left + width - margin.right) / 2 - centerX * zoom,
+        y: viewCenterY - centerY * zoom,
+        zoom,
+      }
     }
     return { cameraStart, cameraEnd, width, height }
   }
@@ -881,7 +899,8 @@ export function useWorkspaceGraph(
     }
     const targets = notes.map(note => allTargets[topic.notes.indexOf(note)])
     const finalTargets = allTargets.map(target => ({ x: target.x + rootTravel.x, y: target.y + rootTravel.y }))
-    const spaceMoves = open && !requestedIds ? planExpansionSpace(topic, finalTargets, nodes.value, options.rootTarget) : []
+    const spaceMoves = open && !requestedIds && options.allowSpaceMoves !== false
+      ? planExpansionSpace(topic, finalTargets, nodes.value, options.rootTarget) : []
     const cameraPlan = open && options.fitCamera !== false
       ? expansionViewport(topic, finalTargets, spaceMoves, options) : undefined
     let reservation: Map<string, XYPosition> | undefined

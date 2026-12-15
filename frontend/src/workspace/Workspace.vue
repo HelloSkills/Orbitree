@@ -748,14 +748,14 @@ async function flyOrbitTopic(id: string, destination: XYPosition, returning: boo
     // One animation clock keeps the root, edges and children together even on slow frames.
     const branch = !returning || expanded.has(id)
       ? toggleGraphTopic(id, {
-          duration, closeDuration: duration, initialDelay: orbitNotesStart, rootTarget: destination, moveRoot,
+          duration, closeDuration: duration, keepCameraCenter: true, allowSpaceMoves: false,
+          initialDelay: orbitNotesStart, rootTarget: destination, moveRoot,
           orbitInsets: { left: orbitLeft.value ? 210 : 24, right: orbitRight.value ? 210 : 24 },
         })
       : undefined
     if (branch) await branch
     else {
       // Empty groups have no branch tween to drive the flight.
-      const space = returning ? undefined : makeMergeSpace(destination, new Set([id]), { width: 116, height: 116 })
       if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         const began = performance.now()
         await new Promise<void>(resolve => {
@@ -769,7 +769,6 @@ async function flyOrbitTopic(id: string, destination: XYPosition, returning: boo
           requestAnimationFrame(frame)
         })
       } else moveRoot(1)
-      await space
     }
   } finally {
     if (returning) openOrbitTopics.value.delete(id)
