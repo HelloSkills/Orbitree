@@ -59,10 +59,14 @@
 .workspace-bar .mobile-panel-trigger,
 .workspace-bar .archive-mobile-hint .wormhole-tab { opacity: .3; transition: opacity 160ms ease, border-color 160ms ease, background-color 160ms ease; }
 .workspace-bar .appearance-trigger:hover, .workspace-bar .appearance-trigger:focus-visible, .workspace-bar .appearance-trigger[aria-expanded="true"],
-.workspace .desktop-corner-button:hover, .workspace .desktop-corner-button:focus-visible,
+.workspace .tree-corner-button:hover, .workspace .tree-corner-button:focus-visible,
 .workspace-bar .mobile-panel-trigger:hover, .workspace-bar .mobile-panel-trigger:focus-visible,
-.workspace-bar .mobile-panel-trigger[aria-pressed="true"], .workspace-bar .archive-mobile-hint .wormhole-tab:hover,
-.workspace-bar .archive-mobile-hint .wormhole-tab:focus-visible, .workspace-bar .archive-mobile-hint .wormhole-tab[aria-pressed="true"] { opacity: .3; }
+.workspace-bar .mobile-panel-trigger[aria-pressed="true"] { opacity: 1; }
+.workspace .archive-corner-button:not(:disabled):hover, .workspace .archive-corner-button:not(:disabled):focus-visible,
+.workspace .archive-corner-button:not(:disabled)[aria-pressed="true"],
+.workspace-bar .archive-mobile-hint .wormhole-tab:not(:disabled):hover,
+.workspace-bar .archive-mobile-hint .wormhole-tab:not(:disabled):focus-visible,
+.workspace-bar .archive-mobile-hint .wormhole-tab:not(:disabled)[aria-pressed="true"] { opacity: 1; }
 .workspace .desktop-corner-button[aria-pressed="true"] { opacity: .3; border-color: color-mix(in srgb, var(--accent) 70%, var(--border)); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
 .workspace .desktop-corner-button:disabled { opacity: .42; cursor: not-allowed; }
 .desktop-corner-button svg { display: block; width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
