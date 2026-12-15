@@ -37,6 +37,13 @@ function storage<T>(key: string, mode: IDBTransactionMode, action: (store: IDBOb
   })
 }
 
+function normalizeNote(note: DemoNote): DemoNote {
+  const images = Array.isArray(note.images) ? note.images.filter(image => typeof image === 'string') : []
+  if (!images.length && typeof note.image === 'string' && note.image) images.push(note.image)
+  const { image: _legacyImage, ...rest } = note
+  return { ...rest, images }
+}
+
 async function loadLocalWorkspace(): Promise<WorkspaceData | undefined> {
   const current = await storage<WorkspaceData | undefined>(workspaceKey, 'readonly', store => store.get(workspaceKey))
   const keys = await storage<IDBValidKey[]>(workspaceKey, 'readonly', store => store.getAllKeys())
@@ -79,11 +86,12 @@ export function useWorkspaceData() {
     savedPositions.value = data.positions ?? {}
     if (Array.isArray(data.topics)) topics.splice(0, topics.length, ...data.topics.map(topic => ({
       ...topic,
+      notes: Array.isArray(topic.notes) ? topic.notes.map(normalizeNote) : [],
       text: typeof topic.text === 'string' ? topic.text : '',
       links: Array.isArray(topic.links) ? topic.links : [],
       images: Array.isArray(topic.images) ? topic.images : [],
     })))
-    if (Array.isArray(data.standaloneNotes)) standaloneNotes.splice(0, standaloneNotes.length, ...data.standaloneNotes)
+    if (Array.isArray(data.standaloneNotes)) standaloneNotes.splice(0, standaloneNotes.length, ...data.standaloneNotes.map(normalizeNote))
     if (Array.isArray(data.completed)) {
       completed.clear()
       data.completed.filter(id => typeof id === 'string').forEach(id => completed.add(id))

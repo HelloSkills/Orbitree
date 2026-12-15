@@ -121,7 +121,7 @@ watch(loaded, ready => {
 })
 const imageGallery = computed(() => activeGroup.value
   ? activeGroup.value.images ?? []
-  : activeNote.value?.image ? [activeNote.value.image] : [])
+  : activeNote.value?.images?.length ? activeNote.value.images : activeNote.value?.image ? [activeNote.value.image] : [])
 const currentGalleryImage = computed(() => imageGallery.value[imageIndex.value])
 const wormholeOpen = ref(false)
 const shownTopics = computed(() => wormholeOpen.value ? archivedTopics.value : visibleTopics.value)
@@ -162,7 +162,7 @@ const orbitItems = computed<(OrbitItem | null)[]>(() => orbitSlots.value.map(id 
   const note = [...visibleTopics.value.flatMap(topic => topic.notes), ...visibleStandaloneNotes.value].find(item => item.id === id)
   return note ? {
     id, title: note.title, kind: 'note', completed: completed.has(id),
-    hasImage: Boolean(note.image),
+    hasImage: Boolean(note.images?.length || note.image),
     importance: note.importance,
     subtaskCount: note.subtasks?.length ?? 0,
     completedSubtaskCount: note.subtasks?.filter(subtask => subtask.done).length ?? 0,
@@ -197,7 +197,7 @@ const topicTitleDraft = ref('')
 const topicRenameScreen = ref<XYPosition>({ x: 12, y: 12 })
 const graphRenameForm = ref<HTMLFormElement>()
 const draft = ref<{ kind: 'topic' | 'note'; topicId?: string; title: string; screen: XYPosition; position: XYPosition }>()
-const draftImage = ref<string>()
+const draftImages = ref<string[]>([])
 let pendingTopicPointer: { id: string; pointerId: number; x: number; y: number } | undefined
 let pendingNotePointer: { note: DemoNote; pointerId: number; x: number; y: number; moved: boolean; dismissDetail: boolean } | undefined
 const noteLinkDrag = ref<{
@@ -1151,7 +1151,7 @@ function deleteBoardItems(targets: DemoTopic[], standaloneTargets: DemoNote[]) {
   undoStack.length = 0
   redoStack.length = 0
   draft.value = undefined
-  draftImage.value = undefined
+  draftImages.value = []
   renamingTopicId.value = ''
 }
 
@@ -1512,7 +1512,7 @@ async function beginCreate(kind: 'topic' | 'note', topicId?: string, event?: Mou
 function selectDraftKind(kind: 'topic' | 'note') {
   if (!draft.value) return
   draft.value.kind = kind
-  if (kind === 'topic') draftImage.value = undefined
+  if (kind === 'topic') draftImages.value = []
 }
 
 function handleDraftKindKeydown(event: KeyboardEvent) {
@@ -1600,7 +1600,7 @@ function commitDraft() {
     const topic = topics.find(candidate => candidate.id === item.topicId)
     const note: DemoNote = {
       id: crypto.randomUUID(), title: title || new Date().toLocaleString('ru-RU'), text: '',
-      ...(draftImage.value ? { image: draftImage.value } : {}),
+      ...(draftImages.value.length ? { images: [...draftImages.value] } : {}),
     }
     if (topic) {
       topic.notes.push(note)
@@ -1610,7 +1610,7 @@ function commitDraft() {
       standaloneNotes.push(note)
       setNewNotePosition(note.id, item.position)
     }
-    draftImage.value = undefined
+    draftImages.value = []
   }
   draft.value = undefined
   draftInput.value?.blur()
@@ -1619,7 +1619,7 @@ function commitDraft() {
 function cancelDraft() {
   if (!draft.value) return
   draft.value = undefined
-  draftImage.value = undefined
+  draftImages.value = []
   draftInput.value?.blur()
 }
 
@@ -1896,12 +1896,10 @@ async function handlePaste(event: ClipboardEvent) {
     try { topic.images.push(...await Promise.all(files.map(readImage))) } catch { /* Leave existing images untouched on read failure. */ }
     return
   }
-  const file = files[0]
-  if (!file) return
   const note = activeNote.value
-  if (note && !note.image && !draft.value && inDetail) {
+  if (note && !draft.value && inDetail) {
     event.preventDefault()
-    await attachNoteImage(note, file)
+    await attachNoteImages(note, files)
     return
   }
   if (inDetail) return
@@ -1909,16 +1907,16 @@ async function handlePaste(event: ClipboardEvent) {
   const noteTopic = creatingNote?.topicId ? topics.find(item => item.id === creatingNote.topicId) : selectedTopic.value
   event.preventDefault()
   try {
-    const image = await readImage(file)
+    const images = await Promise.all(files.map(readImage))
     if (!noteTopic) {
-      draftImage.value = image
+      draftImages.value.push(...images)
       if (!creatingNote) await beginCreate('note', undefined)
       return
     }
     const note: DemoNote = {
       id: crypto.randomUUID(),
       title: creatingNote?.title.trim() || new Date().toLocaleString('ru-RU'),
-      text: '', image,
+      text: '', images,
     }
     draft.value = undefined
     noteTopic.notes.push(note)
@@ -1986,6 +1984,7 @@ async function toggleWormhole() {
 function selectNote(note: DemoNote, expandParent = true, event?: MouseEvent) {
   const keepDetailClosed = event ? detailDismissedClicks.has(event) : false
   activeGroup.value = undefined
+  imageIndex.value = 0
   imageOpen.value = false
   activeNote.value = note
   selectedTopicId.value = ''
@@ -2021,10 +2020,13 @@ function moveGalleryImage(direction: -1 | 1) {
   imageIndex.value = (imageIndex.value + direction + count) % count
 }
 
-async function attachNoteImage(note: DemoNote, file: File) {
+async function attachNoteImages(note: DemoNote, files: File[]) {
   try {
-    const image = await readImage(file)
-    if (!note.image) note.image = image
+    const images = await Promise.all(files.map(readImage))
+    if (!note.images?.length && note.image) note.images = [note.image]
+    else note.images ??= []
+    delete note.image
+    note.images.push(...images)
   } catch {
     window.alert('Не удалось прочитать изображение. Выберите другой файл.')
   }
@@ -2038,7 +2040,7 @@ async function addDetailImages(event: Event) {
   if (wormholeOpen.value || !files.length) return
   const note = activeNote.value
   if (!topic) {
-    if (note && !note.image) await attachNoteImage(note, files[0])
+    if (note) await attachNoteImages(note, files)
     return
   }
   try {
@@ -2050,8 +2052,13 @@ async function addDetailImages(event: Event) {
 function removeDetailImage(index: number) {
   if (wormholeOpen.value) return
   if (!activeGroup.value && activeNote.value) {
+    const images = activeNote.value.images?.length ? activeNote.value.images : activeNote.value.image ? [activeNote.value.image] : []
+    images.splice(index, 1)
     delete activeNote.value.image
-    imageOpen.value = false
+    if (images.length) activeNote.value.images = images
+    else delete activeNote.value.images
+    if (imageIndex.value >= images.length) imageIndex.value = Math.max(0, images.length - 1)
+    if (!images.length) imageOpen.value = false
     return
   }
   const images = activeGroup.value?.images
@@ -2445,15 +2452,15 @@ function toggleDesktop(panel: 'tree') {
           <template #node-note="{ data }">
             <Handle type="target" :position="Position.Left" class="graph-handle" />
             <div class="note-node-shell" :class="{ 'link-source-active': noteLinkDrag?.noteId === data.id, 'link-drop-target': noteLinkDrag?.targetId === data.id, 'merging-into-topic': mergingTargetId === data.id, 'cleanup-dissolving': cleanupDissolvingIds.has(data.id), 'archive-restoring': restoringArchivedIds.has(data.id) }" :data-merge-title="`${mergingGroupTitle}\n2 заметки`" :data-cleanup-node-id="data.id" :style="[nodeMotionStyle(data.id), mergingMorphStyle(data.id)]">
-              <button class="note-node" :class="{ attachment: data.image, selected: activeNote?.id === data.id, completed: noteIsComplete(data.id) }"
+              <button class="note-node" :class="{ attachment: data.images?.length || data.image, selected: activeNote?.id === data.id, completed: noteIsComplete(data.id) }"
                 :aria-pressed="activeNote?.id === data.id" @click="handleNoteClick(data, $event)" @dblclick.stop.prevent>
                 <svg v-if="mergingTargetId === data.id" class="merge-morph-ring" :viewBox="`0 0 ${mergingMorphSize.width} ${mergingMorphSize.height}`" preserveAspectRatio="none" aria-hidden="true">
                   <rect :x="mergingMorphRingRect.x" :y="mergingMorphRingRect.y" :width="mergingMorphRingRect.width" :height="mergingMorphRingRect.height" rx="29" ry="29" vector-effect="non-scaling-stroke" />
                 </svg>
                 <span class="node-sheen" aria-hidden="true"></span>
                 <ImportancePulse v-if="!wormholeOpen && data.importance" :level="data.importance" />
-                <span class="note-text" :class="{ 'has-note-image': data.image, 'has-note-list': data.subtasks?.length }">
-                  <span class="note-symbol note-image-symbol" :class="{ 'is-visible': data.image }" aria-hidden="true">
+                <span class="note-text" :class="{ 'has-note-image': data.images?.length || data.image, 'has-note-list': data.subtasks?.length }">
+                  <span class="note-symbol note-image-symbol" :class="{ 'is-visible': data.images?.length || data.image }" aria-hidden="true">
                     <svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.8" /><circle cx="5" cy="6" r="1.1" /><path d="m2.5 11 3.2-3 2.2 2 2-1.6 3.6 3.1" /></svg>
                   </span>
                   <span class="note-symbol note-list-symbol" :class="{ 'is-visible': data.subtasks?.length }" aria-hidden="true">
@@ -2531,9 +2538,11 @@ function toggleDesktop(panel: 'tree') {
           @pointerdown.stop @mousedown.stop @dblclick.stop
           @submit.prevent="commitDraft">
           <input ref="draftInput" :value="draft?.title ?? ''" @input="updateDraftTitle" @keydown="handleDraftInputKeydown" maxlength="180" required enterkeyhint="done" placeholder="Название" aria-label="Название">
-          <div v-if="draft?.kind === 'note' && draftImage" class="draft-image-preview">
-            <img :src="draftImage" alt="Предпросмотр добавленного скриншота">
-            <span>Скриншот добавлен. Введите название</span>
+          <div v-if="draft?.kind === 'note' && draftImages.length" class="draft-image-preview">
+            <div class="draft-image-thumbnails">
+              <img v-for="(image, index) in draftImages" :key="index" :src="image" :alt="`Предпросмотр скриншота ${index + 1}`">
+            </div>
+            <span>{{ draftImages.length === 1 ? 'Скриншот добавлен.' : `Добавлено скриншотов: ${draftImages.length}.` }} Введите название</span>
           </div>
           <div v-if="!draft?.topicId" class="draft-kind-switch" role="group" aria-label="Что создать" @keydown="handleDraftKindKeydown">
             <button type="button" class="draft-kind-option" :class="{ active: draft?.kind === 'note' }"
@@ -2542,7 +2551,7 @@ function toggleDesktop(panel: 'tree') {
               :aria-pressed="draft?.kind === 'topic'" @pointerdown.prevent @mousedown.prevent @click="activateDraftKind('topic')">Создать группу</button>
           </div>
           <span class="draft-help">
-            <span class="draft-help-row">{{ draft?.kind === 'note' ? (draftImage ? 'Enter — создать заметку · Esc — отменить' : 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить') : 'Enter — создать группу · Esc — отменить' }}</span>
+            <span class="draft-help-row">{{ draft?.kind === 'note' ? (draftImages.length ? 'Enter — создать заметку · Esc — отменить' : 'Enter — создать · Ctrl+V — вставить скриншот · Esc — отменить') : 'Enter — создать группу · Esc — отменить' }}</span>
             <span v-if="!draft?.topicId && !isMobileDraft()" class="draft-help-row">←/→ выбрать тип</span>
           </span>
         </form>
@@ -2648,7 +2657,7 @@ function toggleDesktop(panel: 'tree') {
               :active="isMobileWorkspace() ? mobilePanel === 'detail' : detailVisible" />
           </template>
             <section v-if="imageGallery.length || !wormholeOpen" class="topic-image-section" aria-label="Скриншоты">
-              <h3 class="detail-heading">{{ activeGroup ? 'Скриншоты' : 'Скриншот' }} <small v-if="activeGroup && imageGallery.length">{{ imageGallery.length }}</small></h3>
+              <h3 class="detail-heading">Скриншоты <small v-if="imageGallery.length">{{ imageGallery.length }}</small></h3>
               <div v-if="imageGallery.length" class="topic-image-list">
                 <div v-for="(image, index) in imageGallery" :key="`${(activeGroup || activeNote)?.id}-image-${index}`" class="topic-image-item">
                   <button type="button" class="topic-image-preview" :aria-label="`Открыть скриншот ${index + 1} из ${imageGallery.length}`"
@@ -2659,8 +2668,8 @@ function toggleDesktop(panel: 'tree') {
                     @click="removeDetailImage(index)">×</button>
                 </div>
               </div>
-              <template v-if="!wormholeOpen && (activeGroup || !imageGallery.length)">
-              <input ref="detailImageInput" class="topic-image-input" type="file" accept="image/*" :multiple="!!activeGroup"
+              <template v-if="!wormholeOpen && (activeGroup || activeNote)">
+              <input ref="detailImageInput" class="topic-image-input" type="file" accept="image/*" multiple
                 aria-label="Выбрать скриншот" @change="addDetailImages">
               <button type="button" class="topic-image-add" @click="detailImageInput?.click()">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4"/><circle cx="9" cy="10" r="1.5"/><path d="m5 18 5-5 3 3 4-5 4 5"/></svg>

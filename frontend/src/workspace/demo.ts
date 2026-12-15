@@ -13,6 +13,8 @@ export interface DemoNote {
   id: string
   title: string
   text: string
+  images?: string[]
+  /** Legacy single-image field migrated to `images` when workspace data loads. */
   image?: string
   subtasks?: Subtask[]
   links?: string[]

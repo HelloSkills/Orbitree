@@ -790,6 +790,7 @@ body.orbit-transfer-active .note-link-action { visibility: hidden !important; op
   border: 2px solid color-mix(in srgb, var(--accent) 45%, var(--border));
   border-radius: 16px; background: color-mix(in srgb, var(--accent) 10%, var(--surface));
 }
+.draft-image-thumbnails { display: flex; flex: none; flex-wrap: wrap; gap: 4px; max-width: 124px; max-height: 92px; overflow: auto; }
 .draft-image-preview img {
   display: block; flex: none; width: 58px; height: 42px; object-fit: cover;
   border: 2px solid var(--border); border-radius: 12px; background: var(--surface);
