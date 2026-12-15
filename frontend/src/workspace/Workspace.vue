@@ -750,7 +750,6 @@ async function flyOrbitTopic(id: string, destination: XYPosition, returning: boo
       ? toggleGraphTopic(id, {
           duration, closeDuration: duration, keepCameraCenter: true,
           initialDelay: orbitNotesStart, rootTarget: destination, moveRoot,
-          orbitInsets: { left: orbitLeft.value ? 210 : 24, right: orbitRight.value ? 210 : 24 },
         })
       : undefined
     if (branch) await branch

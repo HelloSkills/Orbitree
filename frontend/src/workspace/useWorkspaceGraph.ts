@@ -9,7 +9,7 @@ import { hasMagneticContact } from './graphMagneticField'
 import { frameGather, gatherEase, gatherMix, mixGatherCamera, type GatherNode } from './graphGather'
 
 type Topic = DemoTopic
-type BranchOptions = { concurrent?: boolean; fitCamera?: boolean; keepCameraCenter?: boolean; duration?: number; closeDuration?: number; initialDelay?: number; noteIds?: readonly string[]; rootTarget?: XYPosition; moveRoot?: (progress: number) => number; orbitInsets?: { left: number; right: number } }
+type BranchOptions = { concurrent?: boolean; fitCamera?: boolean; keepCameraCenter?: boolean; duration?: number; closeDuration?: number; initialDelay?: number; noteIds?: readonly string[]; rootTarget?: XYPosition; moveRoot?: (progress: number) => number }
 const noteSpacing = 230
 const firstRingOffsets = [
   { x: -1, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 },
@@ -786,26 +786,15 @@ export function useWorkspaceGraph(
   function expansionViewport(topic: Topic, noteTargets: XYPosition[], spaceMoves: { id: string; start: XYPosition; delta: XYPosition }[], options: BranchOptions) {
     const { width, height } = flow.dimensions.value
     if (!width || !height) return undefined
-    const { rootTarget, orbitInsets } = options
-    // Include stationary pins too. Moving groups are already counted at their
-    // planned destinations below, so don't also frame their old positions.
-    const moving = new Set(spaceMoves.map(move => move.id))
-    const otherPins = orbitInsets ? visibleTopics.value
-      .filter(other => other.id !== topic.id && isolatedIds.value.has(other.id))
-      .flatMap(other => [other.id, ...other.notes.map(note => note.id)])
-      .flatMap(id => {
-        const node = flow.findNode(id)
-        return node && !moving.has(id) ? [nodeBox(node)] : []
-      }) : []
+    const { rootTarget } = options
     const boxes = [
-      ...otherPins,
       nodeBox({ ...(flow.findNode(topic.id) ?? { id: topic.id, type: 'topic', position: rootPosition(topic) }),
         position: rootTarget ?? rootPosition(topic) }),
       ...topic.notes.map((note, index) => {
         const node = flow.findNode(note.id) ?? noteNode(note, noteTargets[index])
         return nodeBox({ ...node, position: noteTargets[index] })
       }),
-      ...spaceMoves.flatMap(item => {
+      ...(options.keepCameraCenter ? [] : spaceMoves).flatMap(item => {
         const node = flow.findNode(item.id) ?? nodes.value.find(candidate => candidate.id === item.id)
         return node ? [nodeBox({ ...node, position: { x: item.start.x + item.delta.x, y: item.start.y + item.delta.y } })] : []
       }),
@@ -815,7 +804,10 @@ export function useWorkspaceGraph(
     const top = Math.min(...boxes.map(box => box.y))
     const bottom = Math.max(...boxes.map(box => box.y + box.height))
     const cameraStart = flow.getViewport()
-    const margin = { left: orbitInsets?.left ?? 24, right: orbitInsets?.right ?? 24, top: 24, bottom: 88 }
+    // Orbit launches only need to fit the arriving branch within the viewport.
+    const margin = options.keepCameraCenter
+      ? { left: 0, right: 0, top: 0, bottom: 0 }
+      : { left: 24, right: 24, top: 24, bottom: 88 }
     const screenLeft = left * cameraStart.zoom + cameraStart.x
     const screenRight = right * cameraStart.zoom + cameraStart.x
     const screenTop = top * cameraStart.zoom + cameraStart.y
