@@ -6,6 +6,7 @@ import { graphZoomMin } from './graphZoom'
 import { useWorkspaceData } from './useWorkspaceData'
 import AppearanceDrawer from './AppearanceDrawer.vue'
 import DrawerPanel from './DrawerPanel.vue'
+import WorkspaceBackup from './WorkspaceBackup.vue'
 import CanvasEdges from './CanvasEdges.vue'
 import GraphBackground from './GraphBackground.vue'
 import AutoGrowTextarea from './AutoGrowTextarea.vue'
@@ -61,7 +62,7 @@ const gridColor = computed(() => ({
   ocean: '#69e2d543', amethyst: '#ffabd23f', aqua: '#68e6e044',
 })[palette.value])
 
-const { completed, savedPositions, saveError, loaded, treePreferences, orbitSlots } = useWorkspaceData()
+const { completed, savedPositions, saveError, loaded, treePreferences, orbitSlots, snapshot, restore } = useWorkspaceData()
 const orbitIds = computed(() => new Set(orbitSlots.value.filter((id): id is string => Boolean(id))))
 const orbitProtectedIds = computed(() => new Set([
   ...orbitIds.value,
@@ -2312,6 +2313,7 @@ function toggleDesktop(panel: 'tree') {
             </button>
           </div>
         </div>
+        <WorkspaceBackup :snapshot="snapshot" :restore="restore" :disabled="!loaded || cleanupRunning || orbitFlightBusy || gathering" />
         <div v-if="saveError" class="workspace-save-error" role="status">{{ saveError }}</div>
         <div v-if="wormholeOpen && !storedLocally" class="panel-title" role="status">Архив доступен только в текущем сеансе.</div>
         <div v-for="topic in treeTopics" :key="topic.id" class="tree-group">

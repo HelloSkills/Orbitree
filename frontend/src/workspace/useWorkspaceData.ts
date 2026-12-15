@@ -4,7 +4,7 @@ import { standaloneNotes, topics, type DemoNote, type DemoTopic } from './demo'
 import type { TreePreferences } from './useTreeOrder'
 import { normalizeOrbitSlots, type OrbitSlots } from './orbit'
 
-interface WorkspaceData {
+export interface WorkspaceData {
   topics: DemoTopic[]
   standaloneNotes?: DemoNote[]
   completed: string[]
@@ -27,7 +27,9 @@ function storage<T>(key: string, mode: IDBTransactionMode, action: (store: IDBOb
     opening.onsuccess = () => {
       const db = opening.result
       const transaction = db.transaction('workspaces', mode)
-      const request = action(transaction.objectStore('workspaces'))
+      let request: IDBRequest
+      try { request = action(transaction.objectStore('workspaces')) }
+      catch (error) { transaction.abort(); db.close(); reject(error); return }
       let result: unknown
       request.addEventListener('success', () => { result = request.result }, { once: true })
       transaction.oncomplete = () => { db.close(); resolve(result as T) }
@@ -108,9 +110,8 @@ export function useWorkspaceData() {
     loaded.value = true
   })
 
-  watch([topics, standaloneNotes, completed, savedPositions, treePreferences, orbitSlots], () => {
-    if (!ready) return
-    const snapshot: WorkspaceData = {
+  function snapshot(): WorkspaceData {
+    return {
       topics: JSON.parse(JSON.stringify(topics)) as DemoTopic[], completed: [...completed],
       standaloneNotes: JSON.parse(JSON.stringify(standaloneNotes)) as DemoNote[],
       positions: JSON.parse(JSON.stringify(savedPositions.value)) as Record<string, XYPosition>,
@@ -118,9 +119,41 @@ export function useWorkspaceData() {
       orbitSlots: normalizeOrbitSlots(orbitSlots.value),
       treePreferences: JSON.parse(JSON.stringify(treePreferences.value)) as TreePreferences,
     }
-    void storage(workspaceKey, 'readwrite', store => store.put(snapshot, workspaceKey)).then(() => { saveError.value = '' })
+  }
+
+  async function restore(data: WorkspaceData, appearance: object, archive: string[]) {
+    const settings = new Map([
+      ['orbitree:appearance', JSON.stringify(appearance)],
+      ['orbitree:wormhole:local', JSON.stringify(archive)],
+    ])
+    const previous = new Map<string, string | null>()
+    ready = false
+    try {
+      await storage(workspaceKey, 'readwrite', store => {
+        const request = store.put(data, workspaceKey)
+        for (const [key, value] of settings) {
+          previous.set(key, localStorage.getItem(key))
+          localStorage.setItem(key, value)
+        }
+        return request
+      })
+    } catch (error) {
+      ready = true
+      for (const [key, value] of previous) {
+        if (value === null) localStorage.removeItem(key)
+        else localStorage.setItem(key, value)
+      }
+      throw error
+    }
+    window.location.reload()
+  }
+
+  watch([topics, standaloneNotes, completed, savedPositions, treePreferences, orbitSlots], () => {
+    if (!ready) return
+    const data = snapshot()
+    void storage(workspaceKey, 'readwrite', store => store.put(data, workspaceKey)).then(() => { saveError.value = '' })
       .catch(() => { saveError.value = 'Не удалось сохранить изменения на этом устройстве.' })
   }, { deep: true, flush: 'sync' })
 
-  return { completed, savedPositions, saveError, loaded, treePreferences, orbitSlots }
+  return { completed, savedPositions, saveError, loaded, treePreferences, orbitSlots, snapshot, restore }
 }
