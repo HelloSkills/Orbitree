@@ -1156,6 +1156,144 @@ function deleteBoardItems(targets: DemoTopic[], standaloneTargets: DemoNote[]) {
   renamingTopicId.value = ''
 }
 
+function playArchiveComets(targets: { element: HTMLElement; drift?: () => XYPosition }[]) {
+  const button = Array.from(document.querySelectorAll<HTMLElement>('.archive-corner-button, .wormhole-tab'))
+    .find(item => item.getBoundingClientRect().width > 0)
+  if (!button) return
+
+  const zoom = viewport.value.zoom
+  const flights = targets.flatMap(({ element, drift }) => {
+    const card = element.querySelector<HTMLElement>('.note-node, .topic-node')
+    if (!card) return []
+    const box = card.getBoundingClientRect()
+    if (!box.width || !box.height || box.right < 0 || box.bottom < 0 || box.left > innerWidth || box.top > innerHeight) return []
+    const snapshot = transferSnapshot(card)
+    const shell = document.createElement('div')
+    shell.setAttribute('aria-hidden', 'true')
+    shell.inert = true
+    Object.assign(shell.style, {
+      position: 'fixed', pointerEvents: 'none', zIndex: '25', transformOrigin: 'center',
+      left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px',
+    })
+    snapshot.element.style.transform = `scale(${box.width / snapshot.width}, ${box.height / snapshot.height})`
+    shell.append(snapshot.element)
+    const spark = document.createElement('span')
+    spark.className = 'orbit-teleport-spark'
+    spark.setAttribute('aria-hidden', 'true')
+    spark.style.setProperty('--teleport-accent', orbitTeleportAccent(card))
+
+    return [{ shell, spark, box, drift, order: Math.random(), bend: Math.random() * 2 - 1 }]
+  }).sort((a, b) => a.order - b.order)
+  if (!flights.length) return
+
+  const stagger = Math.min(115, 1150 / Math.max(1, flights.length - 1))
+  const clamp = (n: number) => Math.max(0, Math.min(1, n))
+  const smooth = (n: number) => n * n * (3 - 2 * n)
+  const shrinkMs = orbitFlightDuration * 1000 * orbitTransferDuration * orbitTransferSplit
+  const accent = orbitTeleportAccent(button)
+  const offset = Math.random()
+  function impact(rect: DOMRect, index: number) {
+    // Space consecutive hits along the rounded shoulder and top, clear of the count badge.
+    const r = rect.height / 2
+    const arc = r * Math.PI / 2
+    const fraction = (offset + index * .61803398875) % 1
+    const distance = (arc + Math.max(0, rect.width - 2 * r)) * (.03 + .94 * fraction)
+    const angle = Math.PI + Math.min(distance / r, Math.PI / 2)
+    return {
+      x: rect.left + r + r * Math.cos(angle) + Math.max(0, distance - arc),
+      y: rect.top + r + r * Math.sin(angle),
+      angle,
+    }
+  }
+
+  function scatterStardust(hit: ReturnType<typeof impact>) {
+    const burst = document.createElement('span')
+    burst.setAttribute('aria-hidden', 'true')
+    Object.assign(burst.style, {
+      position: 'fixed', pointerEvents: 'none', zIndex: '27',
+      left: hit.x + 'px', top: hit.y + 'px',
+    })
+    document.body.append(burst)
+    const particles = []
+    for (let i = -3; i <= 3; i++) {
+      const mote = document.createElement('span')
+      const angle = hit.angle + i * .42 + (Math.random() - .5) * .26
+      const speed = 19 + Math.random() * 34
+      Object.assign(mote.style, {
+        position: 'absolute', top: '-1px', left: '-8px', width: '9px', height: '2.5px',
+        transformOrigin: 'right center', borderRadius: '50%',
+        background: `linear-gradient(90deg, transparent, ${accent}, white)`,
+        boxShadow: `2px 0 5px ${accent}`,
+      })
+      burst.append(mote)
+      const frames = Array.from({ length: 19 }, (_, step) => {
+        const t = step / 18
+        const d = speed * (1 - (1 - t) ** 3)
+        const x = d * Math.cos(angle)
+        const y = d * Math.sin(angle) + 22 * t * t
+        return {
+          transform: `translate(${x}px, ${y}px) rotate(${angle}rad) scale(${1 - t}, ${1 - t * .6})`,
+          opacity: (1 - t) ** 2,
+        }
+      })
+      particles.push(mote.animate(frames, { duration: 540, fill: 'forwards' }).finished)
+    }
+    void Promise.allSettled(particles).then(() => burst.remove())
+  }
+
+  const start = performance.now()
+  return new Promise<void>(resolve => {
+    function tick(now: number) {
+      const rect = button!.getBoundingClientRect()
+      let pending = false
+      flights.forEach(({ shell, spark, box, drift, bend }, index) => {
+        const elapsed = now - start - index * stagger
+        if (elapsed >= shrinkMs + 660) {
+          if (spark.isConnected) {
+            spark.remove()
+            if (rect.height) scatterStardust(impact(rect, index))
+          }
+          shell.remove()
+          return
+        }
+        pending = true
+        if (!shell.isConnected && elapsed < shrinkMs) document.body.append(shell)
+        const delta = drift?.()
+        const ox = (delta?.x ?? 0) * zoom
+        const oy = (delta?.y ?? 0) * zoom
+        if (elapsed < shrinkMs) shell.style.translate = `${ox}px ${oy}px`
+        if (elapsed < 0) return
+        if (!spark.isConnected) document.body.append(spark)
+        const x = box.left + box.width / 2 + ox
+        const y = box.top + box.height / 2 + oy
+        if (elapsed < shrinkMs) {
+          const frame = orbitTransferFrame(elapsed / shrinkMs * orbitTransferSplit)
+          shell.style.transform = `scale(${frame.scale})`
+          shell.style.opacity = String(frame.opacity)
+          Object.assign(spark.style, sparkStyle({ x, y }, { x, y }, frame.spark, 0))
+          return
+        }
+        shell.remove()
+        if (!rect.height) return
+        const end = impact(rect, index)
+        const t = smooth((elapsed - shrinkMs) / 660)
+        const dx = end.x - x
+        const dy = end.y - y
+        // Limit the vertical spread and taper it to zero at both ends.
+        const radius = Math.min(100, innerHeight * .12, Math.hypot(dx, dy) * .18)
+        const lift = Math.max(-Math.max(0, innerHeight - y) / 2, Math.min(Math.max(0, y) / 2, radius * (.32 + .68 * bend)))
+        const point = { x: x + dx * t, y: y + dy * t - 4 * lift * t * (1 - t) }
+        const tangent = { x: point.x - dx, y: point.y - dy + 4 * lift * (1 - 2 * t) }
+        Object.assign(spark.style, sparkStyle(tangent, point, clamp((1 - t) * 180), Math.sin(Math.PI * t)))
+      })
+      if (pending) requestAnimationFrame(tick)
+      else resolve()
+    }
+    tick(start)
+  })
+}
+
+
 async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
   if (!loaded.value || cleanupRunning.value || cleanupAnimationActive.value || wormholeOpen.value !== (mode === 'purge-archive') || blackHoleActive.value || gathering.value || branchAnimating.value) return
   const targets = [...(mode === 'purge-archive' ? archivedTopics.value : mode === 'delete' ? visibleTopics.value : clearableTopics.value)].filter(topic => !orbitProtectedRoots.value.has(topic.id))
@@ -1177,8 +1315,8 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
   let deletion: ReturnType<typeof prepareDeletion> | undefined
   try {
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (mode === 'purge-archive' && !reduceMotion) {
-      await collapseGroupsBeforeDelete(targets)
+    if (!reduceMotion && (mode === 'archive' || mode === 'purge-archive')) {
+      await collapseOpenGroups(targets, mode === 'archive' ? undefined : .24)
     }
     if (!reduceMotion) {
       await nextTick()
@@ -1189,7 +1327,10 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
       if (graph && graphRect) {
         const elements = new Map(Array.from(graph.querySelectorAll<HTMLElement>('[data-cleanup-node-id]'))
           .map(element => [element.dataset.cleanupNodeId ?? '', element]))
-        const members = [...targets.flatMap(topic => [topic.id, ...topic.notes.map(note => note.id)]), ...standaloneTargets.map(note => note.id)]
+        const members = [
+          ...targets.flatMap(topic => mode === 'archive' ? [topic.id] : [topic.id, ...topic.notes.map(note => note.id)]),
+          ...standaloneTargets.map(note => note.id),
+        ]
         const dustTargets = members.flatMap(id => {
           const element = elements.get(id)
           if (!element) return []
@@ -1200,7 +1341,9 @@ async function sweepWorkspace(mode: 'archive' | 'delete' | 'purge-archive') {
           })
           return [{ id, element, drift }]
         })
-        if (mode === 'purge-archive') {
+        if (mode === 'archive') {
+          dustPlayback = playArchiveComets(dustTargets)
+        } else if (mode === 'purge-archive') {
           const roots = new Set([...targets.map(topic => topic.id), ...standaloneTargets.map(note => note.id)])
           deletion = prepareDeletion(dustTargets.filter(target => roots.has(target.id)), graph, deletionAnimation.value, viewport.value.zoom)
           deletionEffects.add(deletion)
@@ -1661,9 +1804,9 @@ function applyDelete(entry: DeletedEntry) {
   }
 }
 
-async function collapseGroupsBeforeDelete(groups: DemoTopic[]) {
+async function collapseOpenGroups(groups: DemoTopic[], closeDuration?: number) {
   await Promise.all(groups.filter(topic => expanded.has(topic.id)).map(topic =>
-    toggleGraphTopic(topic.id, { concurrent: true, fitCamera: false, closeDuration: .24 })))
+    toggleGraphTopic(topic.id, { concurrent: true, fitCamera: false, closeDuration })))
   await nextTick()
 }
 
@@ -1686,7 +1829,7 @@ async function animateDelete(entry: DeletedEntry) {
     if (isMobileWorkspace()) mobilePanel.value = 'graph'
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (!reduced) {
-      if (entry.kind === 'topic') await collapseGroupsBeforeDelete([entry.topic])
+      if (entry.kind === 'topic') await collapseOpenGroups([entry.topic], .24)
       else if (entry.kind === 'note') {
         unlinkingNoteIds.value = new Set(unlinkingNoteIds.value).add(id)
         fadingLink = true
@@ -2594,7 +2737,7 @@ function toggleDesktop(panel: 'tree') {
               :aria-describedby="tooltipsEnabled && !clearableTopics.length && !clearableStandaloneNotes.length ? 'cleanup-tooltip' : undefined">
               <button class="fit-button cleanup-button" :disabled="!loaded || cleanupAnimationActive || cleanupRunning || branchAnimating || blackHoleActive || gathering || (!clearableTopics.length && !clearableStandaloneNotes.length)"
                 @click="sweepWorkspace('archive')" aria-label="Очистить: отправить завершённые группы в архив">
-                {{ cleanupAnimationActive && cleanupMode === 'archive' ? 'Распад…' : 'Очистить' }}
+                {{ cleanupAnimationActive && cleanupMode === 'archive' ? 'В архив…' : 'Очистить' }}
               </button>
               <span v-if="tooltipsEnabled && !clearableTopics.length && !clearableStandaloneNotes.length" id="cleanup-tooltip" class="cleanup-tooltip" role="tooltip">
                 <span>Очищаются группы, в которых завершены все заметки,</span>

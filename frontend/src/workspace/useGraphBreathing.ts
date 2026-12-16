@@ -168,7 +168,7 @@ export function useGraphBreathing(
 
   function driftOffset(id: string, { time, amplitude, variation }: typeof motion.value): XYPosition {
     let hash = 2166136261
-    for (const char of phaseIds.get(id) ?? id) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619)
+    for (const char of id) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619)
     const phase = (hash >>> 0) / 4294967296 * Math.PI * 2
     const drift = time * 0.69
     const irregularity = variation * 0.37
@@ -188,7 +188,7 @@ export function useGraphBreathing(
       return
     }
     const rest = movingBoxes.value
-    const deltas = rest.map(box => driftOffset(box.id, current))
+    const deltas = rest.map(box => driftOffset(phaseIds.get(box.id) ?? box.id, current))
     const fixed = frozenBoxes.value.map(box => {
       const offset = offsets.value.get(box.id)
       return offset ? { ...box, x: box.x + offset.x, y: box.y + offset.y } : box
@@ -244,9 +244,10 @@ export function useGraphBreathing(
   // without retaining their collision boxes or changing the remaining nodes.
   function captureDrift(id: string) {
     if (!offset(id) || !target()) return
-    const origin = driftOffset(id, motion.value)
+    const phaseId = phaseIds.get(id) ?? id
+    const origin = driftOffset(phaseId, motion.value)
     return () => {
-      const current = driftOffset(id, motion.value)
+      const current = driftOffset(phaseId, motion.value)
       return { x: current.x - origin.x, y: current.y - origin.y }
     }
   }
