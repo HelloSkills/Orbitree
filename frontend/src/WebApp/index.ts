@@ -1,35 +1,21 @@
 import { onMounted, onBeforeUnmount } from 'vue'
-
-interface TelegramWebApp {
-  isFullscreen: boolean
-  isVersionAtLeast(version: string): boolean
-  ready(): void
-  expand(): void
-  requestFullscreen(): void
-  disableVerticalSwipes(): void
-  setBackgroundColor(color: string): void
-  setHeaderColor(color: string): void
-  setBottomBarColor(color: string): void
-  onEvent(event: string, handler: () => void): void
-  offEvent(event: string, handler: () => void): void
-}
+import WebApp from '@twa-dev/sdk'
 
 try { sessionStorage.removeItem('initParams') } catch { /* browser storage may be disabled */ }
 try {
   if (location.hash.includes('tgWebAppData=')) history.replaceState(history.state, '', `${location.pathname}${location.search}`)
 } catch { /* the current document URL may not be mutable */ }
 
-function getTelegramWebApp() {
-  return (window as Window & { Telegram?: { WebApp?: TelegramWebApp } }).Telegram?.WebApp
-}
-
 let initialized = false
+
+function isTelegramWebApp() {
+  return Boolean((window as Window & { Telegram?: { WebApp?: unknown } }).Telegram?.WebApp)
+}
 
 // Match the native WebView backing and bottom bar to the app instead of showing
 // Telegram's chat wallpaper at the edges during fullscreen/rotation.
 export function setTelegramSurfaceColors(header: string, canvas: string) {
-  const webApp = getTelegramWebApp()
-  if (!webApp) return
+  if (!isTelegramWebApp()) return
   const toHex = (color: string): `#${string}` | undefined => {
     if (/^#[0-9a-f]{6}$/i.test(color)) return color as `#${string}`
     const rgb = color.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/)
@@ -38,44 +24,44 @@ export function setTelegramSurfaceColors(header: string, canvas: string) {
   }
   const canvasHex = toHex(canvas)
   const headerHex = toHex(header)
-  if (canvasHex && webApp.isVersionAtLeast('6.1')) webApp.setBackgroundColor(canvasHex)
-  if (headerHex && webApp.isVersionAtLeast('6.9')) webApp.setHeaderColor(headerHex)
-  if (canvasHex && webApp.isVersionAtLeast('7.10')) webApp.setBottomBarColor(canvasHex)
+  if (canvasHex && WebApp.isVersionAtLeast('6.1')) WebApp.setBackgroundColor(canvasHex)
+  if (headerHex && WebApp.isVersionAtLeast('6.9')) WebApp.setHeaderColor(headerHex)
+  if (canvasHex && WebApp.isVersionAtLeast('7.10')) WebApp.setBottomBarColor(canvasHex)
 }
 
 export function useTelegramWebApp() {
-  const webApp = getTelegramWebApp()
-  document.documentElement.dataset.telegramApp = String(Boolean(webApp))
+  const telegramApp = isTelegramWebApp()
+  document.documentElement.dataset.telegramApp = String(telegramApp)
   const syncFullscreen = () => {
-    document.documentElement.dataset.telegramFullscreen = String(Boolean(webApp?.isFullscreen))
+    document.documentElement.dataset.telegramFullscreen = String(Boolean(WebApp.isFullscreen))
   }
-  const expand = () => webApp?.expand()
+  const expand = () => WebApp.expand()
 
   onMounted(() => {
-    if (!webApp || initialized) return
+    if (!telegramApp || initialized) return
     initialized = true
     setTelegramSurfaceColors('#191925', '#12121e')
-    webApp.ready()
+    WebApp.ready()
     syncFullscreen()
 
     try {
-      if (webApp.isVersionAtLeast('8.0')) {
-        webApp.onEvent('fullscreenChanged', syncFullscreen)
-        webApp.onEvent('fullscreenFailed', expand)
-        webApp.requestFullscreen()
+      if (WebApp.isVersionAtLeast('8.0')) {
+        WebApp.onEvent('fullscreenChanged', syncFullscreen)
+        WebApp.onEvent('fullscreenFailed', expand)
+        WebApp.requestFullscreen()
       } else {
-        webApp.expand()
+        WebApp.expand()
       }
     } catch {
-      webApp.expand()
+      WebApp.expand()
     }
 
-    if (webApp.isVersionAtLeast('7.7')) webApp.disableVerticalSwipes()
+    if (WebApp.isVersionAtLeast('7.7')) WebApp.disableVerticalSwipes()
   })
 
   onBeforeUnmount(() => {
-    webApp?.offEvent('fullscreenChanged', syncFullscreen)
-    webApp?.offEvent('fullscreenFailed', expand)
+    WebApp.offEvent('fullscreenChanged', syncFullscreen)
+    WebApp.offEvent('fullscreenFailed', expand)
     delete document.documentElement.dataset.telegramFullscreen
     delete document.documentElement.dataset.telegramApp
     initialized = false
